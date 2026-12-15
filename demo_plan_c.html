@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>像素猫窝 - 方案 C 实景演示 Demo</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #231915;
+      color: #f6e7cb;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      padding: 20px;
+    }
+    .container {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 28px;
+      max-width: 720px;
+      width: 100%;
+    }
+    .phone-frame {
+      width: 270px;
+      border-radius: 18px;
+      overflow: hidden;
+      border: 3px solid #5a3d31;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+      background: #2b211e;
+      cursor: pointer;
+      position: relative;
+      flex-shrink: 0;
+    }
+    canvas.pixel {
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+    .badge {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: rgba(0, 0, 0, 0.65);
+      color: #ffe6a7;
+      font-size: 12px;
+      font-weight: 600;
+      pointer-events: none;
+    }
+    .panel {
+      flex: 1;
+      min-width: 260px;
+      max-width: 340px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .panel-header {
+      padding-bottom: 12px;
+      border-bottom: 1px solid #4a3329;
+    }
+    .panel-title {
+      font-size: 18px;
+      font-weight: 700;
+      color: #ffe6a7;
+    }
+    .panel-desc {
+      margin-top: 6px;
+      font-size: 13px;
+      line-height: 1.6;
+      color: #cbb59d;
+    }
+    .btn-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .btn {
+      width: 100%;
+      padding: 11px 14px;
+      border-radius: 10px;
+      border: 1px solid #5a3d31;
+      background: #33241e;
+      color: #f6e7cb;
+      font-size: 13px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      transition: background 0.15s, border-color 0.15s, transform 0.08s;
+    }
+    .btn:hover {
+      background: #443027;
+      border-color: #d4a373;
+    }
+    .btn:active {
+      transform: scale(0.98);
+    }
+    .btn-label {
+      font-weight: 600;
+    }
+    .btn-tag {
+      font-size: 12px;
+      color: #cbb59d;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+    .hint {
+      font-size: 12px;
+      color: #a89078;
+      line-height: 1.6;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Live 9:16 Pixel Preview -->
+    <div id="phoneWrap" class="phone-frame" title="点点画面里的小猫可以撸猫">
+      <canvas id="scene" width="108" height="192" class="pixel"></canvas>
+      <span class="badge">方案 C 实景演示</span>
+    </div>
+
+    <!-- Interactive Control Panel -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">像素猫窝 · 融合视角 Demo</div>
+        <p class="panel-desc">
+          上半面墙能爬高（猫爬架 / 窗台 / 沙发），下半大空间能自由摆家具、满地跑酷。点下面按钮直接看效果：
+        </p>
+      </div>
+
+      <div class="btn-list">
+        <button id="btnJump" class="btn">
+          <span class="btn-label">让橘猫跳高 / 跳下</span>
+          <span class="btn-tag">爬架·窗台</span>
+        </button>
+
+        <button id="btnZoom" class="btn">
+          <span class="btn-label">触发地板狂奔跑酷</span>
+          <span class="btn-tag">全屋满地跑</span>
+        </button>
+
+        <button id="btnSofa" class="btn">
+          <span class="btn-label">奶牛猫跳沙发 / 干饭</span>
+          <span class="btn-tag">高低切换</span>
+        </button>
+
+        <button id="btnGuide" class="btn">
+          <span class="btn-label">显示高度辅助线</span>
+          <span id="guideState" class="btn-tag">关</span>
+        </button>
+      </div>
+
+      <div class="hint">
+        提示：直接点击左侧画面里的小猫会冒出像素爱心；打开「高度辅助线」能看到影子留在地板、猫跳在空中的 Z 轴原理。
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const W = 108, H = 192;
+    const canvas = document.getElementById('scene');
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+
+    const px = (x, y, w, h, c) => {
+      ctx.fillStyle = c;
+      ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+    };
+
+    function drawHeart(x, y) {
+      const c = '#ff5e7e';
+      px(x + 1, y, 1, 1, c); px(x + 3, y, 1, 1, c);
+      px(x, y + 1, 5, 1, c);
+      px(x + 1, y + 2, 3, 1, c);
+      px(x + 2, y + 3, 1, 1, c);
+    }
+
+    function drawZ(x, y) {
+      const c = '#fff3d6';
+      px(x, y, 3, 1, c);
+      px(x + 1, y + 1, 1, 1, c);
+      px(x, y + 2, 3, 1, c);
+    }
+
+    const PAL_ORANGE = { body: '#f4a261', stripe: '#d97736', belly: '#ffe5c4', eye: '#2b211e' };
+    const PAL_TUX = { body: '#2d3142', stripe: '#1a1d29', belly: '#f8f9fa', eye: '#90e0ef' };
+    const PAL_CALICO = { body: '#fff8f0', stripe: '#e76f51', belly: '#3d405b', eye: '#2b211e' };
+
+    let showGuide = false;
+    const hearts = [];
+    const puffs = [];
+
+    const SPOTS = {
+      floorCenter: { x: 46, y: 122, z: 0 },
+      treeMid:     { x: 78, y: 84,  z: 22 },
+      treeTop:     { x: 84, y: 84,  z: 48 },
+      windowSill:  { x: 49, y: 78,  z: 30 },
+      wallShelf:   { x: 18, y: 78,  z: 26 },
+      sofaSeat:    { x: 20, y: 86,  z: 10 },
+      foodBowl:    { x: 72, y: 112, z: 0  },
+      rugSleep:    { x: 44, y: 118, z: 0  },
+    };
+
+    function createCat(name, pal, spot, pose) {
+      return {
+        name, pal,
+        x: spot.x, y: spot.y, z: spot.z,
+        startX: spot.x, startY: spot.y, startZ: spot.z,
+        targetX: spot.x, targetY: spot.y, targetZ: spot.z,
+        jumpT: 1, jumpDur: 0.55, jumpArc: 18,
+        pose, dir: 1,
+        timer: 0,
+        zoomTimer: 0,
+        spotIdx: 0,
+        onSofa: pose === 'sleep',
+      };
+    }
+
+    const orange = createCat('orange', PAL_ORANGE, SPOTS.treeTop, 'sit');
+    const tuxedo = createCat('tuxedo', PAL_TUX, SPOTS.sofaSeat, 'sleep');
+    const calico = createCat('calico', PAL_CALICO, { x: 30, y: 136, z: 0 }, 'walk');
+    calico.vx = 20; calico.vy = 10;
+
+    const orangeRoute = [SPOTS.treeTop, SPOTS.treeMid, SPOTS.floorCenter, SPOTS.wallShelf, SPOTS.windowSill];
+    orange.spotIdx = 0;
+
+    function startJump(cat, dest, nextPose, arc = 18) {
+      cat.startX = cat.x; cat.startY = cat.y; cat.startZ = cat.z;
+      cat.targetX = dest.x; cat.targetY = dest.y; cat.targetZ = dest.z;
+      cat.jumpT = 0;
+      cat.jumpDur = 0.55;
+      cat.jumpArc = arc;
+      cat.dir = dest.x >= cat.x ? 1 : -1;
+      cat.pose = 'jump';
+      cat.nextPose = nextPose;
+    }
+
+    function triggerOrangeCycle() {
+      orange.spotIdx = (orange.spotIdx + 1) % orangeRoute.length;
+      const next = orangeRoute[orange.spotIdx];
+      startJump(orange, next, 'sit', 20);
+      orange.timer = 2.6;
+    }
+
+    function triggerTuxedoToggle() {
+      tuxedo.onSofa = !tuxedo.onSofa;
+      if (tuxedo.onSofa) {
+        startJump(tuxedo, SPOTS.sofaSeat, 'sleep', 16);
+      } else {
+        startJump(tuxedo, SPOTS.foodBowl, 'eat', 14);
+      }
+      tuxedo.timer = 4.5;
+    }
+
+    function triggerCalicoZoom() {
+      calico.zoomTimer = 3.2;
+      calico.pose = 'run';
+      calico.vx = (Math.random() > 0.5 ? 1 : -1) * 58;
+      calico.vy = (Math.random() > 0.5 ? 1 : -1) * 34;
+    }
+
+    orange.timer = 1.6;
+    tuxedo.timer = 3.4;
+
+    function updateCat(cat, dt) {
+      if (cat.jumpT < 1) {
+        cat.jumpT = Math.min(1, cat.jumpT + dt / cat.jumpDur);
+        const u = cat.jumpT;
+        const ease = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+        cat.x = cat.startX + (cat.targetX - cat.startX) * ease;
+        cat.y = cat.startY + (cat.targetY - cat.startY) * ease;
+        const baseZ = cat.startZ + (cat.targetZ - cat.startZ) * u;
+        const arcZ = 4 * cat.jumpArc * u * (1 - u);
+        cat.z = baseZ + arcZ;
+        if (cat.jumpT >= 1) {
+          cat.z = cat.targetZ;
+          cat.pose = cat.nextPose || 'sit';
+          puffs.push({ x: cat.x + 2, y: cat.y - cat.z + 7, life: 0.3 });
+          puffs.push({ x: cat.x + 7, y: cat.y - cat.z + 7, life: 0.3 });
+        }
+      }
+    }
+
+    function drawCat(cat, t) {
+      const { body, stripe, belly, eye } = cat.pal;
+      const gx = Math.round(cat.x);
+      const gy = Math.round(cat.y);
+      const oz = Math.round(cat.z);
+      const oy = gy - oz;
+      const step = Math.floor(t * (cat.pose === 'run' ? 14 : 7)) % 2;
+      const tailWag = Math.floor(t * 4) % 2;
+
+      const shadowScale = Math.max(0.55, 1 - oz / 90);
+      const sw = Math.max(5, Math.round(9 * shadowScale));
+      px(gx + Math.round((10 - sw) / 2), gy + 7, sw, 2, 'rgba(40, 20, 10, 0.28)');
+
+      if (showGuide && oz > 1) {
+        for (let y = oy + 8; y < gy + 7; y += 3) {
+          px(gx + 5, y, 1, 2, '#00f5d4');
+        }
+        px(gx + 4, gy + 7, 3, 1, '#00f5d4');
+      }
+
+      if (cat.pose === 'sleep') {
+        px(gx + 1, oy + 3, 9, 5, body);
+        px(gx + 2, oy + 2, 7, 1, body);
+        px(gx + 3, oy + 3, 2, 1, stripe);
+        px(gx + 6, oy + 3, 2, 1, stripe);
+        px(gx + 1, oy + 2, 1, 1, body);
+        px(gx + 4, oy + 2, 1, 1, body);
+        px(gx + 2, oy + 5, 1, 1, '#2b211e');
+        px(gx + 4, oy + 5, 1, 1, '#2b211e');
+        px(gx + 9, oy + 6, 2, 1, stripe);
+        const zy = Math.floor((t * 3) % 6);
+        drawZ(gx + 8, oy - 3 - zy);
+        return;
+      }
+
+      if (cat.pose === 'sit') {
+        px(gx + 2, oy + 3, 6, 5, body);
+        px(gx + 3, oy + 5, 4, 3, belly);
+        px(gx + 2, oy, 6, 4, body);
+        px(gx + 2, oy - 1, 2, 1, body);
+        px(gx + 6, oy - 1, 2, 1, body);
+        px(gx + 4, oy, 2, 1, stripe);
+        const blink = (Math.floor(t * 2) % 9) === 0;
+        if (blink) {
+          px(gx + 3, oy + 2, 1, 1, '#2b211e');
+          px(gx + 6, oy + 2, 1, 1, '#2b211e');
+        } else {
+          px(gx + 3, oy + 1, 1, 2, eye);
+          px(gx + 6, oy + 1, 1, 2, eye);
+        }
+        px(gx + 8, oy + 6, 2, 1, stripe);
+        px(gx + 9 + tailWag, oy + 5, 1, 1, stripe);
+        return;
+      }
+
+      const flip = cat.dir < 0;
+      const bodyX = gx + 1;
+      px(bodyX, oy + 2, 8, 4, body);
+      px(bodyX + 2, oy + 5, 4, 1, belly);
+      px(bodyX + 2, oy + 2, 1, 2, stripe);
+      px(bodyX + 5, oy + 2, 1, 2, stripe);
+
+      const hx = flip ? gx - 1 : gx + 6;
+      const hy = cat.pose === 'eat' ? oy + 2 + (step ? 1 : 0) : oy;
+      px(hx, hy, 5, 4, body);
+      px(hx, hy - 1, 1, 1, body);
+      px(hx + 4, hy - 1, 1, 1, body);
+      px(flip ? hx + 1 : hx + 3, hy + 1, 1, 1, eye);
+      px(flip ? hx : hx + 4, hy + 2, 1, 1, '#ff9ebb');
+
+      const tx = flip ? gx + 9 : gx - 1;
+      px(tx, oy + 2 - tailWag, 2, 1, stripe);
+      px(flip ? tx + 1 : tx - 1, oy + 1 - tailWag, 1, 1, stripe);
+
+      if (cat.pose === 'jump') {
+        px(bodyX, oy + 6, 2, 2, body);
+        px(bodyX + 7, oy + 6, 2, 2, body);
+      } else if (cat.pose === 'run') {
+        const legOff = step ? 1 : -1;
+        px(bodyX + 1 + legOff, oy + 6, 2, 2, body);
+        px(bodyX + 6 - legOff, oy + 6, 2, 2, body);
+      } else if (cat.pose === 'eat') {
+        px(bodyX + 1, oy + 6, 2, 2, body);
+        px(bodyX + 6, oy + 6, 2, 2, body);
+      } else {
+        px(bodyX + 1, oy + 6 + (step ? 0 : 1), 1, 2, body);
+        px(bodyX + 3, oy + 6 + (step ? 1 : 0), 1, 2, body);
+        px(bodyX + 6, oy + 6 + (step ? 1 : 0), 1, 2, body);
+        px(bodyX + 7, oy + 6 + (step ? 0 : 1), 1, 2, body);
+      }
+    }
+
+    function drawHUD() {
+      px(0, 0, W, 16, '#3b2820');
+      px(0, 16, W, 1, '#261813');
+      px(6, 4, 34, 8, '#5a3d31');
+      px(8, 5, 5, 6, '#ffd166');
+      px(9, 6, 3, 4, '#fff3b0');
+      px(16, 6, 2, 4, '#fff3d6');
+      px(20, 6, 4, 1, '#fff3d6'); px(20, 8, 4, 1, '#fff3d6'); px(20, 9, 4, 1, '#fff3d6');
+      px(26, 6, 4, 4, '#fff3d6'); px(27, 7, 2, 2, '#5a3d31');
+
+      px(78, 4, 24, 8, '#5a3d31');
+      px(81, 6, 5, 4, '#f4a261');
+      px(81, 5, 1, 1, '#f4a261'); px(85, 5, 1, 1, '#f4a261');
+      px(90, 6, 4, 1, '#fff3d6'); px(90, 8, 4, 1, '#fff3d6'); px(90, 9, 4, 1, '#fff3d6');
+
+      px(0, 168, W, 24, '#3b2820');
+      px(0, 168, W, 1, '#6b4c3e');
+      const btnColors = ['#e76f51', '#f4a261', '#2a9d8f', '#e9c46a'];
+      for (let i = 0; i < 4; i++) {
+        const bx = 6 + i * 25;
+        px(bx, 172, 21, 16, '#261813');
+        px(bx, 171, 21, 15, '#5a3d31');
+        px(bx + 1, 172, 19, 13, btnColors[i]);
+        px(bx + 2, 173, 17, 2, 'rgba(255,255,255,0.25)');
+        if (i === 0) {
+          px(bx + 6, 179, 9, 3, '#fff3d6');
+          px(bx + 7, 177, 7, 2, '#7f4f24');
+        } else if (i === 1) {
+          drawHeart(bx + 8, 177);
+        } else if (i === 2) {
+          px(bx + 8, 176, 5, 5, '#ffd166');
+          px(bx + 9, 177, 3, 3, '#fff3b0');
+        } else {
+          px(bx + 5, 176, 11, 2, '#fff3d6');
+          px(bx + 6, 178, 9, 4, '#5a3d31');
+        }
+      }
+    }
+
+    function drawRoom(t) {
+      px(0, 17, W, 62, '#f6e7cb');
+      for (let x = 0; x < W; x += 6) px(x, 17, 2, 62, '#efe0bf');
+      px(0, 77, W, 3, '#b08968');
+
+      px(38, 24, 32, 29, '#8d6e63');
+      px(40, 26, 28, 25, '#9ad1f5');
+      const cx = 42 + ((t * 3.5) % 20);
+      px(cx, 31, 7, 3, '#ffffff');
+      px(cx + 2, 30, 4, 1, '#ffffff');
+      px(53, 26, 2, 25, '#8d6e63');
+      px(40, 37, 28, 2, '#8d6e63');
+      px(36, 52, 36, 4, '#c89b6e');
+      px(36, 56, 36, 2, '#8d5b3e');
+
+      px(10, 56, 24, 3, '#a47148');
+      px(13, 59, 2, 3, '#7f4f24');
+      px(29, 59, 2, 3, '#7f4f24');
+      px(10, 51, 4, 5, '#c96b4b');
+      px(9, 48, 6, 3, '#52b788');
+
+      px(0, 80, W, 88, '#d8a878');
+      for (let y = 88; y < 168; y += 8) px(0, y, W, 1, '#c49262');
+      for (let y = 80; y < 168; y += 16) {
+        px(28, y, 1, 8, '#c49262');
+        px(72, y + 8, 1, 8, '#c49262');
+      }
+
+      ctx.fillStyle = 'rgba(255, 243, 176, 0.18)';
+      ctx.beginPath();
+      ctx.moveTo(40, 56); ctx.lineTo(68, 56);
+      ctx.lineTo(84, 118); ctx.lineTo(44, 118);
+      ctx.closePath(); ctx.fill();
+
+      px(26, 108, 46, 26, '#e9c46a');
+      px(29, 106, 40, 30, '#e9c46a');
+      px(30, 110, 38, 22, '#f4d58d');
+      px(34, 114, 30, 14, '#e76f51');
+      px(37, 117, 24, 8, '#f4d58d');
+
+      px(6, 70, 34, 22, '#d66853');
+      px(8, 67, 30, 7, '#e07a5f');
+      px(6, 76, 5, 16, '#b8503d');
+      px(35, 76, 5, 16, '#b8503d');
+      px(11, 78, 24, 10, '#f29e86');
+      px(8, 92, 30, 2, 'rgba(40,20,10,0.2)');
+
+      px(76, 85, 24, 7, '#d4a373');
+      px(78, 92, 20, 2, 'rgba(40,20,10,0.22)');
+      px(86, 40, 4, 46, '#bc8a5f');
+      for (let y = 44; y < 85; y += 3) px(86, y, 4, 1, '#e6ccb2');
+      px(74, 67, 18, 4, '#d4a373');
+      px(75, 66, 16, 2, '#faedcd');
+      px(79, 41, 22, 4, '#d4a373');
+      px(80, 39, 20, 2, '#faedcd');
+
+      px(10, 134, 20, 15, '#c68b59');
+      px(12, 136, 16, 11, '#6f4518');
+      px(8, 137, 3, 9, '#ddb892');
+      px(29, 137, 3, 9, '#ddb892');
+
+      px(84, 107, 13, 12, '#e9ecef');
+      px(86, 109, 9, 5, '#ade8f4');
+      px(80, 115, 9, 5, '#adb5bd');
+      px(81, 116, 7, 3, '#7f4f24');
+
+      px(78, 144, 22, 15, '#8ecae6');
+      px(80, 146, 18, 11, '#e9d8a6');
+
+      px(46, 148, 5, 5, '#ff5e7e');
+      px(47, 149, 2, 1, '#ff9ebb');
+    }
+
+    document.getElementById('btnJump').onclick = triggerOrangeCycle;
+    document.getElementById('btnZoom').onclick = triggerCalicoZoom;
+    document.getElementById('btnSofa').onclick = triggerTuxedoToggle;
+    document.getElementById('btnGuide').onclick = () => {
+      showGuide = !showGuide;
+      document.getElementById('guideState').textContent = showGuide ? '开' : '关';
+    };
+
+    document.getElementById('phoneWrap').addEventListener('click', (e) => {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const x = ((e.clientX - rect.left) / rect.width) * W - 2;
+      const y = ((e.clientY - rect.top) / rect.height) * H - 4;
+      hearts.push({ x, y, life: 0.9 });
+    });
+
+    let last = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const t = now / 1000;
+
+      orange.timer -= dt;
+      if (orange.timer <= 0 && orange.jumpT >= 1) triggerOrangeCycle();
+
+      tuxedo.timer -= dt;
+      if (tuxedo.timer <= 0 && tuxedo.jumpT >= 1) triggerTuxedoToggle();
+
+      if (calico.zoomTimer > 0) {
+        calico.zoomTimer -= dt;
+        if (Math.random() < 0.35) puffs.push({ x: calico.x + 3, y: calico.y + 6, life: 0.35 });
+        if (calico.zoomTimer <= 0) {
+          calico.pose = 'walk';
+          calico.vx = Math.sign(calico.vx) * 18;
+          calico.vy = Math.sign(calico.vy) * 10;
+        }
+      }
+      calico.x += calico.vx * dt;
+      calico.y += calico.vy * dt;
+      if (calico.x < 12) { calico.x = 12; calico.vx = Math.abs(calico.vx); }
+      if (calico.x > 68) { calico.x = 68; calico.vx = -Math.abs(calico.vx); }
+      if (calico.y < 96) { calico.y = 96; calico.vy = Math.abs(calico.vy); }
+      if (calico.y > 152) { calico.y = 152; calico.vy = -Math.abs(calico.vy); }
+      calico.dir = calico.vx >= 0 ? 1 : -1;
+
+      updateCat(orange, dt);
+      updateCat(tuxedo, dt);
+
+      drawRoom(t);
+
+      const cats = [orange, tuxedo, calico].sort((a, b) => a.y - b.y);
+      for (const c of cats) drawCat(c, t);
+
+      for (let i = puffs.length - 1; i >= 0; i--) {
+        const p = puffs[i];
+        p.life -= dt;
+        if (p.life <= 0) { puffs.splice(i, 1); continue; }
+        px(p.x, p.y, 2, 2, 'rgba(255,248,230,0.75)');
+      }
+
+      for (let i = hearts.length - 1; i >= 0; i--) {
+        const h = hearts[i];
+        h.y -= 16 * dt; h.life -= dt;
+        if (h.life <= 0) { hearts.splice(i, 1); continue; }
+        drawHeart(h.x, h.y);
+      }
+
+      drawHUD();
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
