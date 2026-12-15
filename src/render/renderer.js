@@ -66,6 +66,12 @@
         this.px(bx + 6, by + 3, 1, 2, '#e63946');
         this.px(bx + 3, by + 5, 2, 1, '#e63946');
         this.px(bx + 6, by + 5, 2, 1, '#e63946');
+      } else if (type === 'stress') {
+        // 蓝色应激冷汗滴
+        this.px(bx + 5, by + 1, 1, 1, '#4cc9f0');
+        this.px(bx + 4, by + 2, 3, 2, '#4cc9f0');
+        this.px(bx + 4, by + 4, 3, 2, '#0096c7');
+        this.px(bx + 5, by + 3, 1, 1, '#ffffff');
       }
     }
 
@@ -105,6 +111,14 @@
         if (tod === 'sunset') {
           this.px(52, 42, 42, 8, '#ffb703');
         }
+      }
+      // 窗外飞鸟奇遇！
+      if (game.windowBird) {
+        const b = game.windowBird;
+        const wing = Math.floor(t * 12) % 2;
+        this.px(b.x, b.y, 4, 2, b.color);
+        this.px(b.x + 1, b.y - 1 + wing * 2, 2, 1, '#ffffff');
+        this.px(b.dir > 0 ? b.x + 4 : b.x - 1, b.y, 1, 1, '#ffd166');
       }
       // 窗框十字
       this.px(72, 16, 2, 34, '#8d6e63');
@@ -298,6 +312,37 @@
         this.px(bowlX + 7, bowlY - 2, 2, 1, '#e63946');
       }
 
+      // === 饮水点：普通水碗 / 自动流动饮水机（位于猫粮碗正下方） ===
+      const waterX = 110;
+      const waterY = 152;
+      if (game.furniture && game.furniture.waterFountain) {
+        this.px(waterX, waterY - 2, 16, 10, '#e9ecef');
+        this.px(waterX + 2, waterY, 12, 5, '#48cae4');
+        this.px(waterX + 6, waterY - 6, 4, 6, '#adb5bd');
+        const drip = Math.floor(t * 7) % 2;
+        this.px(waterX + 7, waterY - 8 + drip, 2, 2, '#90e0ef');
+        this.px(waterX + 5, waterY - 4 + drip, 1, 4, '#90e0ef');
+        this.px(waterX + 10, waterY - 4 + drip, 1, 4, '#90e0ef');
+      } else {
+        this.px(waterX, waterY - 2, 16, 9, '#90e0ef');
+        this.px(waterX + 1, waterY, 14, 6, '#48cae4');
+        this.px(waterX + 2, waterY + 1, 12, 4, '#2b2d42');
+        if (game.water > 0) {
+          const wh = Math.max(2, Math.round((game.water / C.WATER_MAX) * 4));
+          this.px(waterX + 2, waterY + 5 - wh, 12, wh, '#4cc9f0');
+          this.px(waterX + 4, waterY + 5 - wh, 4, 1, '#caf0f8');
+        }
+      }
+
+      // === 地板浮毛团（未及时梳毛掉落，点它或点梳毛可清！） ===
+      for (const fur of game.furballs || []) {
+        const fx = Math.round(fur.x);
+        const fy = Math.round(fur.y);
+        this.px(fx + 1, fy - 1, 3, 1, '#fffdf7');
+        this.px(fx, fy, 5, 3, fur.color || '#efe5d8');
+        this.px(fx + 1, fy + 1, 2, 1, '#ffffff');
+      }
+
       // === 猫砂盆（内含真实便便！） ===
       const lb = C.SPOTS.litterBox;
       this.px(lb.x - 8, lb.y - 2, 28, 18, '#8ecae6');
@@ -415,7 +460,7 @@
         this.px(gx + 5, oy + 2 + squishY, 2, 1, '#2b211e');
         this.px(gx + 4, oy + 3 + squishY, 1, 1, '#ff9ebb');
         this.drawMoodTail(gx + 10, oy + 7, cat, t, 1);
-      } else if (cat.state === 'stand') {
+      } else if (cat.state === 'stand' || cat.state === 'watch_bird') {
         // 👀 半身站立观望（狐獴站立）：后腿撑地、前爪垂胸前，尾巴自然贴地从背后伸出保持平衡！
         const facingLeft = cat.dir < 0;
         const look = Math.sin(t * 2.2) > 0 ? 0 : (facingLeft ? -1 : 1);
@@ -463,7 +508,7 @@
         this.px(gx + 5, oy + 2, 2, 1, '#2b211e');
         this.px(gx + 4, oy + 3, 1, 1, '#ff9ebb');
         this.drawMoodTail(gx + 10, oy + 6, cat, t, 1);
-      } else if (cat.state === 'groom') {
+      } else if (cat.state === 'groom' || cat.state === 'mutual_groom') {
         // 🧼 舔毛洗脸：端坐抬爪抹脸！
         const lick = Math.floor(t * 5) % 2;
         this.px(gx + 2, oy + 3, 8, 6, body);
@@ -502,6 +547,18 @@
         this.px(gx + 2 + dig * 2, oy + 7, 3, 2, belly);
         this.px(gx + 8, oy + 7, 2, 2, body);
         this.drawMoodTail(gx + 10, oy + 6, cat, t, 1);
+      } else if (cat.state === 'stress') {
+        // 😰 新猫到家应激：瑟瑟发抖缩成一小团，睁大警惕眼睛！
+        const shiver = Math.floor(t * 14) % 2;
+        this.px(gx + 1 + shiver, oy + 4, 10, 5, body);
+        this.px(gx + 2 + shiver, oy + 3, 8, 1, body);
+        this.px(gx + 2 + shiver, oy, 8, 4, body);
+        this.px(gx + 1 + shiver, oy + 1, 2, 1, body); // 飞机耳（紧张压低！）
+        this.px(gx + 9 + shiver, oy + 1, 2, 1, body);
+        this.px(gx + 3 + shiver, oy + 1, 2, 2, '#2b211e');
+        this.px(gx + 7 + shiver, oy + 1, 2, 2, '#2b211e');
+        this.px(gx + 3 + shiver, oy + 1, 1, 1, '#ffffff');
+        this.px(gx + 7 + shiver, oy + 1, 1, 1, '#ffffff');
       } else if (cat.state === 'sit' || cat.state === 'beg' || cat.state === 'poop' || cat.state === 'cuddle') {
         const strain = cat.state === 'poop' ? (Math.floor(t * 10) % 2) : 0;
         this.px(gx + 2, oy + 3 + squishY, 8, 6 - squishY, body);
@@ -536,7 +593,7 @@
         this.px(bx + 6, oy + 2 + squishY, 1, 2, stripe);
 
         const hx = flip ? gx - 1 : gx + 7;
-        const hy = cat.state === 'eat' ? oy + 3 + (step ? 1 : 0) : oy + squishY;
+        const hy = (cat.state === 'eat' || cat.state === 'drink') ? oy + 3 + (step ? 1 : 0) : oy + squishY;
         this.px(hx, hy, 6, 5, body);
         this.px(hx, hy - 1, 2, 1, cat.breedId === 'siamese' ? stripe : body);
         this.px(hx + 4, hy - 1, 2, 1, cat.breedId === 'siamese' ? stripe : body);
@@ -558,7 +615,7 @@
           const legOff = step ? 1 : -1;
           this.px(bx + 1 + legOff, oy + 7, 2, 2, body);
           this.px(bx + 7 - legOff, oy + 7, 2, 2, body);
-        } else if (cat.state === 'eat') {
+        } else if (cat.state === 'eat' || cat.state === 'drink') {
           this.px(bx + 1, oy + 7, 2, 2, body);
           this.px(bx + 7, oy + 7, 2, 2, body);
         } else {
@@ -567,6 +624,15 @@
           this.px(bx + 7, oy + 7 + (step ? 1 : 0), 1, 2, body);
           this.px(bx + 8, oy + 7 + (step ? 0 : 1), 1, 2, body);
         }
+      }
+
+      // 领地老大专属迷你金皇冠 👑
+      if (game.getAlphaCatId && game.getAlphaCatId() === cat.id && cat.state !== 'sleep') {
+        const crownY = (cat.state === 'stand' || cat.state === 'watch_bird') ? oy - 9 : oy - 5;
+        this.px(gx + 4, crownY + 1, 5, 2, '#ffd166');
+        this.px(gx + 4, crownY, 1, 1, '#ffd166');
+        this.px(gx + 6, crownY, 1, 1, '#fff3b0');
+        this.px(gx + 8, crownY, 1, 1, '#ffd166');
       }
 
       // 头顶心情/状态气泡
@@ -692,6 +758,67 @@
       this.ctx.restore();
     }
   }
+
+  /**
+   * 静态工具：为图文卡片商店绘制精致 32x32 像素商品图
+   */
+  PixelRenderer.drawShopIcon = function (canvas, iconKey) {
+    const g = canvas.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    g.clearRect(0, 0, 32, 32);
+    const p = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+
+    if (iconKey === 'fishtank') {
+      p(5, 7, 22, 16, '#3d5a80'); p(7, 9, 18, 12, '#48cae4'); p(7, 18, 18, 3, '#e9c46a');
+      p(9, 13, 2, 5, '#2a9d8f'); p(14, 12, 4, 2, '#ff6b35'); p(13, 12, 1, 2, '#ffd166');
+      p(20, 11, 1, 1, '#ffffff'); p(5, 23, 22, 5, '#7f5539');
+    } else if (iconKey === 'castle') {
+      p(6, 23, 20, 5, '#cdb4db'); p(14, 7, 4, 16, '#e2d4f0'); p(9, 17, 14, 6, '#b8a0d2');
+      p(13, 19, 6, 4, '#4a2c1d'); p(8, 6, 16, 3, '#bde0fe'); p(23, 3, 1, 4, '#ffd166');
+      p(24, 3, 4, 2, '#ff5e7e'); p(9, 14, 10, 2, '#ffe5ec');
+    } else if (iconKey === 'fountain') {
+      p(7, 17, 18, 9, '#e9ecef'); p(9, 15, 14, 4, '#48cae4'); p(14, 9, 4, 7, '#adb5bd');
+      p(15, 7, 2, 3, '#90e0ef'); p(12, 11, 2, 5, '#90e0ef'); p(18, 11, 2, 5, '#90e0ef');
+    } else if (iconKey === 'sofa') {
+      p(4, 12, 24, 13, '#e6ccb2'); p(6, 9, 20, 5, '#f5ebe0'); p(7, 15, 18, 7, '#fffaf3');
+      p(8, 12, 5, 4, '#ffcad4'); p(19, 12, 5, 4, '#bde0fe');
+    } else if (iconKey === 'lamp') {
+      p(15, 15, 2, 12, '#4a3b5c'); p(11, 26, 10, 2, '#4a3b5c'); p(9, 6, 14, 10, '#2d3142');
+      p(10, 5, 12, 2, '#ffd166'); p(12, 9, 2, 2, '#ffe6a7'); p(18, 11, 2, 2, '#ffd166');
+    } else if (iconKey === 'brush') {
+      p(13, 18, 6, 10, '#e07a5f'); p(8, 7, 16, 11, '#f4a261'); p(10, 9, 12, 7, '#fff3d6');
+      for (let x = 11; x <= 20; x += 3) for (let y = 10; y <= 14; y += 2) p(x, y, 1, 1, '#6b4c3e');
+    } else if (iconKey === 'card') {
+      p(4, 8, 24, 16, '#ffe6a7'); p(5, 9, 22, 14, '#fffdf7'); p(7, 11, 6, 6, '#f4a261');
+      p(15, 12, 10, 2, '#6b4c3e'); p(15, 16, 7, 2, '#adb5bd'); p(22, 6, 4, 4, '#ff5e7e');
+    } else if (iconKey === 'food') {
+      p(6, 17, 20, 9, '#e9ecef'); p(8, 18, 16, 6, '#adb5bd'); p(9, 13, 14, 7, '#8d5524');
+      p(11, 11, 10, 3, '#b0723b'); p(13, 13, 3, 2, '#ffe6a7'); p(18, 14, 3, 2, '#ffe6a7');
+    } else if (iconKey === 'catnip') {
+      p(14, 18, 4, 9, '#52b788'); p(8, 11, 8, 8, '#74c69d'); p(16, 9, 8, 8, '#52b788');
+      p(12, 6, 8, 7, '#95d5b2'); p(10, 14, 2, 2, '#ffffff');
+    }
+  };
+
+  /**
+   * 静态工具：为盲盒领养揭晓卡绘制 32x32 猫咪大头照
+   */
+  PixelRenderer.drawCatPortrait = function (canvas, palette, breedId) {
+    const g = canvas.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    g.clearRect(0, 0, 32, 32);
+    const p = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+    const { body, stripe, belly, ear, eye } = palette;
+    p(8, 18, 16, 10, body); p(12, 20, 8, 8, belly);
+    p(7, 8, 18, 12, body);
+    p(7, 5, 5, 3, breedId === 'siamese' ? stripe : body);
+    p(20, 5, 5, 3, breedId === 'siamese' ? stripe : body);
+    p(9, 6, 2, 2, ear); p(21, 6, 2, 2, ear);
+    if (breedId === 'siamese') p(11, 11, 10, 7, stripe);
+    else { p(14, 8, 4, 3, stripe); }
+    p(11, 12, 2, 3, eye); p(19, 12, 2, 3, eye);
+    p(15, 16, 2, 2, '#ff9ebb');
+  };
 
   PixelCat.PixelRenderer = PixelRenderer;
 })(window);

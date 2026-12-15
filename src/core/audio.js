@@ -2,7 +2,8 @@
   const PixelCat = (global.PixelCat = global.PixelCat || {});
 
   /**
-   * 纯代码程序化 8-bit 治愈音效引擎（基于 Web Audio API，零外部音频文件）
+   * 纯代码程序化 8-bit 治愈音效引擎（Web Audio API）
+   * V0.4 升级：支持不同猫咪声线 pitch + 按心情动态变化叫声（开心/饿了/应激/生气/见鸟咔咔叫）
    */
   const AudioEngine = {
     ctx: null,
@@ -46,16 +47,57 @@
       osc.stop(now + dur + 0.02);
     },
 
-    meow(pitch = 1.0) {
-      // 可爱上扬再微微下落的喵叫
-      const base = 620 * pitch;
-      this._tone(base, base * 1.28, 0.11, 'triangle', 0.08, 0);
-      this._tone(base * 1.28, base * 0.88, 0.16, 'triangle', 0.07, 0.09);
+    /**
+     * 按猫咪音高(pitch)与心情(moodType)发出不同叫声：
+     * - happy: 开心软糯短喵
+     * - hungry: 饿了/口渴拉长撒娇抗议喵
+     * - stress: 新猫应激委屈颤音小奶喵
+     * - angry: 生气低沉警告呜呜声
+     */
+    meow(pitch = 1.0, moodType = 'happy') {
+      const base = 600 * pitch;
+      if (moodType === 'hungry') {
+        this._tone(base * 0.85, base * 1.18, 0.16, 'sawtooth', 0.035, 0);
+        this._tone(base * 1.18, base * 0.72, 0.28, 'triangle', 0.075, 0.14);
+      } else if (moodType === 'stress') {
+        this._tone(base * 1.38, base * 1.56, 0.09, 'sine', 0.055, 0);
+        this._tone(base * 1.48, base * 1.25, 0.13, 'sine', 0.05, 0.1);
+      } else if (moodType === 'angry') {
+        this._tone(base * 0.42, base * 0.28, 0.2, 'sawtooth', 0.05, 0);
+        this.hiss();
+      } else {
+        this._tone(base, base * 1.3, 0.1, 'triangle', 0.08, 0);
+        this._tone(base * 1.3, base * 0.92, 0.14, 'triangle', 0.065, 0.085);
+      }
+    },
+
+    /** 看到窗外飞鸟时真实的“咔咔咔”短促猎鸟叫声 */
+    chatter(pitch = 1.0) {
+      const f = 820 * pitch;
+      for (let i = 0; i < 3; i++) {
+        this._tone(f, f * 0.72, 0.045, 'square', 0.035, i * 0.075);
+      }
     },
 
     purr() {
-      this._tone(115, 130, 0.09, 'sine', 0.06, 0);
-      this._tone(125, 105, 0.11, 'sine', 0.05, 0.08);
+      this._tone(115, 132, 0.09, 'sine', 0.06, 0);
+      this._tone(128, 105, 0.11, 'sine', 0.05, 0.08);
+    },
+
+    brush() {
+      this._tone(520, 740, 0.07, 'sine', 0.045, 0);
+      this._tone(640, 880, 0.08, 'sine', 0.04, 0.07);
+    },
+
+    water() {
+      this._tone(480, 720, 0.05, 'sine', 0.045, 0);
+      this._tone(560, 820, 0.05, 'sine', 0.04, 0.09);
+    },
+
+    boxOpen() {
+      this._tone(523.2, 523.2, 0.08, 'triangle', 0.07, 0);
+      this._tone(659.2, 659.2, 0.08, 'triangle', 0.07, 0.08);
+      this._tone(783.9, 1046.5, 0.18, 'triangle', 0.08, 0.16);
     },
 
     coin() {

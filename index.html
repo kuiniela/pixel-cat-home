@@ -222,6 +222,148 @@
       gap: 6px;
     }
 
+    /* 右上角悬浮快捷梳毛按钮 */
+    .quick-brush-btn {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      padding: 5px 9px;
+      border-radius: 10px;
+      border: 1.5px solid #d4a373;
+      background: rgba(59, 40, 32, 0.88);
+      color: #ffe6a7;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      z-index: 14;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+    }
+    .quick-brush-btn:hover { background: rgba(82, 55, 44, 0.96); }
+    .quick-brush-btn .fur-dot {
+      display: none;
+      min-width: 16px;
+      height: 16px;
+      padding: 0 4px;
+      border-radius: 99px;
+      background: #f4a261;
+      color: #261813;
+      font-size: 10px;
+      font-weight: 800;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* 图文卡片式商店网格 */
+    .shop-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+    .shop-card {
+      background: #442d24;
+      border: 1.5px solid #634538;
+      border-radius: 12px;
+      padding: 9px 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 5px;
+    }
+    .shop-thumb {
+      width: 52px;
+      height: 52px;
+      border-radius: 10px;
+      background: #2b211e;
+      border: 1px solid #6b4c3e;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+    .shop-name {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #fff3d6;
+    }
+    .shop-desc {
+      font-size: 10.5px;
+      color: #cbb59d;
+      line-height: 1.35;
+      min-height: 28px;
+    }
+    .shop-buy-btn {
+      width: 100%;
+      padding: 6px 6px;
+      border-radius: 8px;
+      border: 1px solid #7f5539;
+      font-size: 11.5px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    /* 惊喜盲盒领养区 */
+    .mystery-hero {
+      background: #442d24;
+      border: 1.5px solid #8d6e63;
+      border-radius: 14px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 8px;
+    }
+    .box-wobble {
+      font-size: 42px;
+      line-height: 1;
+      animation: boxWobble 1.2s ease-in-out infinite;
+    }
+    @keyframes boxWobble {
+      0%, 100% { transform: rotate(-4deg) scale(1); }
+      50% { transform: rotate(4deg) scale(1.06); }
+    }
+    .reveal-portrait {
+      width: 72px;
+      height: 72px;
+      border-radius: 14px;
+      background: #2b211e;
+      border: 2px solid #ffd166;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+    .alpha-tag {
+      font-size: 10px;
+      padding: 1px 6px;
+      border-radius: 6px;
+      background: linear-gradient(90deg, #ffb703, #fb8500);
+      color: #261813;
+      font-weight: 800;
+    }
+    .cat-pick-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+    }
+    .cat-pick-btn {
+      padding: 7px 8px;
+      border-radius: 9px;
+      border: 1.5px solid #6b4c3e;
+      background: #442d24;
+      color: #fff3d6;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .cat-pick-btn.selected {
+      border-color: #72efdd;
+      background: #2b5954;
+    }
+
     /* 轻提示 Toast */
     .toast {
       position: absolute;
@@ -604,6 +746,10 @@
     <main class="stage">
       <canvas id="gameCanvas" width="144" height="204"></canvas>
       <div id="fxLayer" class="fx-layer"></div>
+      <button id="btnBrushQuick" class="quick-brush-btn" title="给猫猫梳毛并清理地板浮毛团">
+        <span>🪮 梳毛</span>
+        <span id="furCountBadge" class="fur-dot">0</span>
+      </button>
       <div id="catMiniCard" class="cat-mini-card"></div>
       <div id="toast" class="toast"></div>
     </main>
