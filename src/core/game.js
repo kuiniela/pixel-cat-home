@@ -516,7 +516,8 @@
           this.coins += reward;
           Audio.brush();
           this._spawnSparkles(f.x + 2, f.y, 6);
-          this.spawnFloatingText(f.x + 2, f.y - 6, `清毛团 +${reward}`, '#ffe6a7');
+          const who = f.catName ? `清${f.catName}的毛` : '清毛团';
+          this.spawnFloatingText(f.x + 2, f.y - 6, `${who} +${reward}`, '#ffe6a7');
           this.save();
           this._notifyUI();
           return true;
@@ -557,6 +558,10 @@
         x: clamp(src.x + rand(-8, 12), 18, 114),
         y: clamp(src.z > 2 ? rand(118, 178) : src.y + rand(-4, 6), 114, 184),
         color: src.palette.body,
+        stripe: src.palette.stripe,
+        belly: src.palette.belly,
+        breedId: src.breedId,
+        catName: src.name,
       });
       this._notifyUI();
     }

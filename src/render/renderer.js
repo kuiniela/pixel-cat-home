@@ -334,13 +334,30 @@
         }
       }
 
-      // === 地板浮毛团（未及时梳毛掉落，点它或点梳毛可清！） ===
+      // === 地板浮毛团（完整保留掉毛猫的专属花色：主色+条纹+肚皮斑，一眼认出是谁掉的！） ===
       for (const fur of game.furballs || []) {
         const fx = Math.round(fur.x);
         const fy = Math.round(fur.y);
-        this.px(fx + 1, fy - 1, 3, 1, '#fffdf7');
-        this.px(fx, fy, 5, 3, fur.color || '#efe5d8');
-        this.px(fx + 1, fy + 1, 2, 1, '#ffffff');
+        const mainC = fur.color || '#efe5d8';
+        const stripeC = fur.stripe || '#c8b6a6';
+        const bellyC = fur.belly || mainC;
+        // 轻微阴影衬底，防止浅色猫毛与地板融在一起
+        this.px(fx, fy + 3, 6, 1, 'rgba(40, 20, 10, 0.24)');
+        // 蓬松毛团主体 (6x3 + 顶部 4x1)
+        this.px(fx + 1, fy - 1, 4, 1, mainC);
+        this.px(fx, fy, 6, 3, mainC);
+        // 品种辨识花纹斑点（大橘深橘纹 / 奶牛黑白斑 / 三花橘+黑斑 / 暹罗焦糖边 / 蓝猫深灰纹）
+        this.px(fx + 1, fy, 2, 1, stripeC);
+        this.px(fx + 4, fy + 1, 2, 1, stripeC);
+        this.px(fx + 1, fy + 2, 2, 1, bellyC);
+        if (fur.breedId === 'calico') {
+          // 三花猫毛团明确呈现 白 + 橘 + 深灰三色！
+          this.px(fx, fy, 2, 2, '#e76f51');
+          this.px(fx + 4, fy + 1, 2, 2, '#3d405b');
+        } else if (fur.breedId === 'tuxedo') {
+          // 奶牛猫毛团明确呈现 黑 + 纯白双色！
+          this.px(fx + 2, fy + 1, 2, 2, '#f8f9fa');
+        }
       }
 
       // === 猫砂盆（内含真实便便！） ===
@@ -491,62 +508,109 @@
         this.px(facingLeft ? hx + 1 : hx + 4, oy - 3, 1, 2, eye);
         this.px(facingLeft ? hx : hx + 5, oy - 2, 1, 1, '#ff9ebb');
       } else if (cat.state === 'knead') {
-        // 🐾 踩奶：两只前爪一上一下交替踩踏！
+        // 🐾 踩奶：两只前爪一上一下交替踩踏（保留完整花纹、内耳、暹罗面罩）
         const kStep = Math.floor(t * 5) % 2;
         this.px(gx + 2, oy + 3, 9, 5, body);
+        this.px(gx + 4, oy + 6, 4, 2, belly);
         this.px(gx + 5, oy + 3, 2, 2, stripe);
         this.px(gx + 8, oy + 3, 2, 2, stripe);
-        // 交替踩踏的前爪
         this.px(gx + 2, oy + 7 + (kStep ? 1 : 0), 2, 2, belly);
         this.px(gx + 5, oy + 7 + (kStep ? 0 : 1), 2, 2, belly);
         this.px(gx + 9, oy + 7, 2, 2, body);
-        // 陶醉眯眼头
         this.px(gx + 1, oy - 1, 7, 5, body);
-        this.px(gx + 1, oy - 2, 2, 1, body);
-        this.px(gx + 6, oy - 2, 2, 1, body);
+        this.px(gx + 1, oy - 2, 2, 1, cat.breedId === 'siamese' ? stripe : body);
+        this.px(gx + 6, oy - 2, 2, 1, cat.breedId === 'siamese' ? stripe : body);
+        this.px(gx + 2, oy - 1, 1, 1, ear);
+        this.px(gx + 6, oy - 1, 1, 1, ear);
+        if (cat.breedId === 'siamese') this.px(gx + 2, oy + 1, 4, 2, stripe);
         this.px(gx + 2, oy + 2, 2, 1, '#2b211e');
         this.px(gx + 5, oy + 2, 2, 1, '#2b211e');
         this.px(gx + 4, oy + 3, 1, 1, '#ff9ebb');
         this.drawMoodTail(gx + 10, oy + 6, cat, t, 1);
       } else if (cat.state === 'groom' || cat.state === 'mutual_groom') {
-        // 🧼 舔毛洗脸：端坐抬爪抹脸！
+        // 🧼 舔毛洗脸 / 互相舔毛：端坐抬爪抹脸（保留完整花纹与内耳）
         const lick = Math.floor(t * 5) % 2;
         this.px(gx + 2, oy + 3, 8, 6, body);
         this.px(gx + 4, oy + 5, 4, 4, belly);
         this.px(gx + 2, oy - 1 + lick, 8, 5, body);
         this.px(gx + 2, oy - 2 + lick, 2, 1, cat.breedId === 'siamese' ? stripe : body);
         this.px(gx + 8, oy - 2 + lick, 2, 1, cat.breedId === 'siamese' ? stripe : body);
+        this.px(gx + 3, oy - 1 + lick, 1, 1, ear);
+        this.px(gx + 8, oy - 1 + lick, 1, 1, ear);
+        if (cat.breedId === 'siamese') this.px(gx + 4, oy + 1 + lick, 4, 3, stripe);
+        else this.px(gx + 5, oy - 1 + lick, 2, 1, stripe);
         this.px(gx + 3, oy + 2 + lick, 2, 1, '#2b211e');
         this.px(gx + 7, oy + 2 + lick, 2, 1, '#2b211e');
-        // 抬起洗脸的小白爪
+        this.px(gx + 5, oy + 3 + lick, 2, 1, '#ff9ebb');
         this.px(gx + 8, oy + 2 - lick, 3, 2, belly);
         this.drawMoodTail(gx + 10, oy + 7, cat, t, 1);
       } else if (cat.state === 'stretch') {
-        // 🤸 睡醒弓背伸大懒腰：前爪拉长贴地，屁股高高翘起！
+        // 🤸 睡醒弓背伸大懒腰：前爪拉长贴地，屁股高高翘起（保留完整花纹与内耳）
         const s = Math.sin(t * 2.5) > 0 ? 1 : 0;
-        this.px(gx - 1 - s, oy + 7, 5, 2, belly); // 伸长的前爪
-        this.px(gx + 3, oy + 4, 5, 4, body);      // 压低的前胸
-        this.px(gx + 7, oy + 1 - s, 5, 6, body);  // 翘高的屁股
-        this.px(gx + 10, oy + 6, 2, 3, body);     // 撑直的后腿
+        this.px(gx - 1 - s, oy + 7, 5, 2, belly);
+        this.px(gx + 3, oy + 4, 5, 4, body);
+        this.px(gx + 4, oy + 7, 4, 1, belly);
+        this.px(gx + 7, oy + 1 - s, 5, 6, body);
+        this.px(gx + 10, oy + 6, 2, 3, body);
         this.px(gx + 8, oy + 1 - s, 2, 2, stripe);
-        // 趴低的头部
         this.px(gx + 1, oy + 2, 5, 4, body);
-        this.px(gx + 1, oy + 1, 2, 1, body);
-        this.px(gx + 4, oy + 1, 2, 1, body);
+        this.px(gx + 1, oy + 1, 2, 1, cat.breedId === 'siamese' ? stripe : body);
+        this.px(gx + 4, oy + 1, 2, 1, cat.breedId === 'siamese' ? stripe : body);
+        this.px(gx + 2, oy + 2, 1, 1, ear);
+        if (cat.breedId === 'siamese') this.px(gx + 1, oy + 3, 3, 2, stripe);
         this.px(gx + 2, oy + 4, 2, 1, '#2b211e');
         this.drawMoodTail(gx + 11, oy + 2 - s, cat, t, 1);
       } else if (cat.state === 'bury') {
-        // 🏖️ 拉完屎认真刨猫砂埋屎！
-        const dig = Math.floor(t * 11) % 2;
-        this.px(gx + 2, oy + 3, 8, 5, body);
-        this.px(gx + 2, oy, 7, 4, body);
-        this.px(gx + 2, oy - 1, 2, 1, body);
-        this.px(gx + 7, oy - 1, 2, 1, body);
-        this.px(gx + 3, oy + 2, 1, 1, eye);
-        this.px(gx + 6, oy + 2, 1, 1, eye);
-        this.px(gx + 2 + dig * 2, oy + 7, 3, 2, belly);
-        this.px(gx + 8, oy + 7, 2, 2, body);
-        this.drawMoodTail(gx + 10, oy + 6, cat, t, 1);
+        // 🏖️ 修复版认真埋屎：保留全部品种色块（肚皮/条纹/粉耳/鼻头/异瞳），前爪清晰往前刨砂！
+        const dig = Math.floor(t * 10) % 2;
+        const leftEye = cat.oddEyes ? '#4cc9f0' : eye;
+        const rightEye = cat.oddEyes ? '#ffb703' : eye;
+        // 身体 + 肚皮 + 背纹
+        this.px(gx + 2, oy + 3, 9, 5, body);
+        this.px(gx + 4, oy + 6, 5, 2, belly);
+        this.px(gx + 6, oy + 3, 2, 2, stripe);
+        this.px(gx + 9, oy + 3, 1, 2, stripe);
+        // 微微低头看猫砂的完整头部
+        this.px(gx + 1, oy - 1 + dig, 7, 5, body);
+        this.px(gx + 1, oy - 2 + dig, 2, 1, cat.breedId === 'siamese' ? stripe : body);
+        this.px(gx + 6, oy - 2 + dig, 2, 1, cat.breedId === 'siamese' ? stripe : body);
+        this.px(gx + 2, oy - 1 + dig, 1, 1, ear);
+        this.px(gx + 6, oy - 1 + dig, 1, 1, ear);
+        if (cat.breedId === 'siamese') this.px(gx + 2, oy + 1 + dig, 4, 2, stripe);
+        else this.px(gx + 4, oy - 1 + dig, 2, 1, stripe);
+        this.px(gx + 2, oy + 1 + dig, 1, 2, leftEye);
+        this.px(gx + 5, oy + 1 + dig, 1, 2, rightEye);
+        this.px(gx + 3, oy + 3 + dig, 2, 1, '#ff9ebb');
+        // 稳稳站住的后腿 + 来回刨猫砂的小前爪
+        this.px(gx + 9, oy + 7, 2, 2, body);
+        this.px(gx + 6, oy + 7, 2, 2, body);
+        this.px(gx + (dig ? 0 : 2), oy + 7, 3, 2, belly);
+        this.drawMoodTail(gx + 11, oy + 5, cat, t, 1);
+      } else if (cat.state === 'eat' || cat.state === 'drink') {
+        // 🥣 专属干饭/喝水动画：头自然前伸探向碗里，不再与身体和前腿重叠缺块！
+        const dip = Math.floor(t * 6) % 2;
+        const bx = gx;
+        // 完整躯干 + 肚皮 + 条纹 + 清晰四条腿
+        this.px(bx, oy + 2, 9, 5, body);
+        this.px(bx + 2, oy + 6, 5, 1, belly);
+        this.px(bx + 2, oy + 2, 2, 2, stripe);
+        this.px(bx + 5, oy + 2, 2, 2, stripe);
+        this.px(bx + 1, oy + 7, 2, 2, body); // 后腿
+        this.px(bx + 6, oy + 7, 2, 2, body); // 前腿（不再被头盖住！）
+        // 微微前探低头进食的完整头部（带清晰粉耳与肩颈分界）
+        const hx = bx + 7;
+        const hy = oy + 1 + dip;
+        this.px(hx, hy, 6, 5, body);
+        this.px(hx, hy + 1, 1, 3, stripe); // 轻微肩颈分界线，轮廓清晰不糊成一团
+        this.px(hx + 1, hy - 1, 2, 1, cat.breedId === 'siamese' ? stripe : body);
+        this.px(hx + 4, hy - 1, 2, 1, cat.breedId === 'siamese' ? stripe : body);
+        this.px(hx + 2, hy, 1, 1, ear);
+        this.px(hx + 4, hy, 1, 1, ear);
+        if (cat.breedId === 'siamese') this.px(hx + 3, hy + 2, 3, 2, stripe);
+        this.px(hx + 4, hy + 2, 1, 1, cat.oddEyes ? '#ffb703' : eye);
+        this.px(hx + 5, hy + 3, 1, 1, '#ff9ebb');
+        // 身后心情尾巴
+        this.drawMoodTail(bx - 1, oy + 3, cat, t, -1);
       } else if (cat.state === 'stress') {
         // 😰 新猫到家应激：瑟瑟发抖缩成一小团，睁大警惕眼睛！
         const shiver = Math.floor(t * 14) % 2;
@@ -586,7 +650,7 @@
         this.px(gx + 5, oy + 3 + squishY, 2, 1, '#ff9ebb');
         this.drawMoodTail(gx + 10, oy + 7, cat, t, 1);
       } else {
-        // 走动 / 跑酷 / 干饭 / 飞跃 / 追逗猫棒
+        // 走动 / 跑酷 / 飞跃 / 追逗猫棒
         const flip = cat.dir < 0;
         const bx = gx + 1;
         this.px(bx, oy + 2 + squishY, 10, 5 - squishY, body);
@@ -595,14 +659,17 @@
         this.px(bx + 6, oy + 2 + squishY, 1, 2, stripe);
 
         const hx = flip ? gx - 1 : gx + 7;
-        const hy = (cat.state === 'eat' || cat.state === 'drink') ? oy + 3 + (step ? 1 : 0) : oy + squishY;
+        const hy = oy + squishY;
         this.px(hx, hy, 6, 5, body);
         this.px(hx, hy - 1, 2, 1, cat.breedId === 'siamese' ? stripe : body);
         this.px(hx + 4, hy - 1, 2, 1, cat.breedId === 'siamese' ? stripe : body);
+        this.px(hx + 1, hy, 1, 1, ear);
+        this.px(hx + 4, hy, 1, 1, ear);
         if (cat.breedId === 'siamese') {
           this.px(flip ? hx : hx + 3, hy + 1, 3, 3, stripe);
         }
-        this.px(flip ? hx + 1 : hx + 4, hy + 1, 1, 2, eye);
+        const sideEye = cat.oddEyes ? (flip ? '#4cc9f0' : '#ffb703') : eye;
+        this.px(flip ? hx + 1 : hx + 4, hy + 1, 1, 2, sideEye);
         this.px(flip ? hx : hx + 5, hy + 3, 1, 1, '#ff9ebb');
 
         // 心情挂钩尾巴
