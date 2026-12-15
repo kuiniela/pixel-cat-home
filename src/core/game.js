@@ -26,6 +26,14 @@
   class GameEngine {
     constructor() {
       this.coins = C.INITIAL_COINS;
+      this.goldFish = C.INITIAL_GOLDFISH;
+      this.inventory = { renameCards: 0 };
+      this.furniture = {
+        fishTank: false,
+        castleTree: false,
+        creamSofa: false,
+        starLamp: false,
+      };
       this.food = 75;
       this.poops = [];
       this.cats = [];
@@ -89,6 +97,8 @@
         id: saved ? saved.id : `${breed.id}_${Date.now()}_${Math.floor(Math.random() * 999)}`,
         breedId: breed.id,
         name: forcedName || (saved ? saved.name : breed.name),
+        nickname: saved ? (saved.nickname || '') : '',
+        hasNamed: saved ? Boolean(saved.hasNamed) : false,
         breed: breed.breed,
         trait: breed.trait,
         pitch: breed.pitch,
@@ -129,6 +139,12 @@
       const save = Platform.loadSave();
       if (save && Array.isArray(save.cats) && save.cats.length > 0) {
         this.coins = typeof save.coins === 'number' ? save.coins : C.INITIAL_COINS;
+        this.goldFish = typeof save.goldFish === 'number' ? save.goldFish : C.INITIAL_GOLDFISH;
+        this.inventory = Object.assign({ renameCards: 0 }, save.inventory || {});
+        this.furniture = Object.assign(
+          { fishTank: false, castleTree: false, creamSofa: false, starLamp: false },
+          save.furniture || {}
+        );
         this.food = typeof save.food === 'number' ? save.food : 75;
         this.poops = Array.isArray(save.poops) ? save.poops : [];
         this.timeMode = save.timeMode || 'realtime';
@@ -147,9 +163,9 @@
           this._createCatFromBreed(orange, null, 'sofaLeft'),
           this._createCatFromBreed(tuxedo, null, 'treeTop'),
         ];
-        // 让大橘开局惬意打盹，奶牛猫在猫爬架顶层悠闲俯视
-        this.cats[0].state = 'sleep';
-        this.cats[0].stateTimer = 16;
+        // 让大橘开局惬意揣手，奶牛猫在猫爬架顶层悠闲俯视
+        this.cats[0].state = 'loaf';
+        this.cats[0].stateTimer = 14;
         this.cats[1].state = 'sit';
         this.cats[1].stateTimer = 9;
       }
@@ -171,6 +187,9 @@
     save() {
       const payload = {
         coins: Math.floor(this.coins),
+        goldFish: Math.floor(this.goldFish),
+        inventory: this.inventory,
+        furniture: this.furniture,
         food: Math.round(this.food),
         poops: this.poops,
         timeMode: this.timeMode,
@@ -187,6 +206,8 @@
           id: c.id,
           breedId: c.breedId,
           name: c.name,
+          nickname: c.nickname || '',
+          hasNamed: Boolean(c.hasNamed),
           mbti: c.mbti,
           hunger: Math.round(c.hunger),
           energy: Math.round(c.energy),
@@ -201,6 +222,9 @@
     resetSave() {
       Platform.clearSave();
       this.coins = C.INITIAL_COINS;
+      this.goldFish = C.INITIAL_GOLDFISH;
+      this.inventory = { renameCards: 0 };
+      this.furniture = { fishTank: false, castleTree: false, creamSofa: false, starLamp: false };
       this.food = 75;
       this.poops = [];
       this.particles = [];
@@ -223,6 +247,161 @@
       this.spawnFloatingText(fxX, fxY, label || `+${amount}`, '#ffd166');
       this.save();
       this._notifyUI();
+    }
+
+    addGoldFish(amount, fxX = 72, fxY = 85, label = null) {
+      this.goldFish += amount;
+      Audio.coin();
+      this.spawnFloatingText(fxX, fxY, label || `🐟 +${amount} 金鱼干`, '#4cc9f0');
+      this.save();
+      this._notifyUI();
+    }
+
+    exchangeCoinsForGoldFish() {
+      if (this.coins < C.COINS_TO_GOLDFISH_COST) {
+        this.toast(`需要 ${C.COINS_TO_GOLDFISH_COST} 猫币才能兑换 ${C.COINS_TO_GOLDFISH_AMOUNT} 条金鱼干哦~`);
+        return false;
+      }
+      this.coins -= C.COINS_TO_GOLDFISH_COST;
+      this.goldFish += C.COINS_TO_GOLDFISH_AMOUNT;
+      Audio.coin();
+      Platform.vibrateShort();
+      this.spawnFloatingText(72, 96, `兑换 🐟 +${C.COINS_TO_GOLDFISH_AMOUNT}`, '#4cc9f0');
+      this.save();
+      this._notifyUI();
+      return true;
+    }
+
+    getDisplayName(cat) {
+      return cat.nickname ? `${cat.name}（${cat.nickname}）` : cat.name;
+    }
+
+    renameCat(catId, formalName, nickname) {
+      const cat = this.cats.find((c) => c.id === catId);
+      if (!cat) return { ok: false, msg: '找不到这只猫猫' };
+      const cleanFormal = (formalName || '').trim().slice(0, 8);
+      const cleanNick = (nickname || '').trim().slice(0, 8);
+      if (!cleanFormal) return { ok: false, msg: '请至少给猫猫填一个大名哦~' };
+
+      if (cat.hasNamed) {
+        if ((this.inventory.renameCards || 0) < 1) {
+          return { ok: false, needCard: true, msg: '唯一免费起名机会已用完，需要 1 张改名卡！' };
+        }
+        this.inventory.renameCards -= 1;
+      }
+
+      cat.name = cleanFormal;
+      cat.nickname = cleanNick;
+      cat.hasNamed = true;
+      Audio.meow(cat.pitch);
+      this._spawnHearts(cat.x + 6, cat.y - cat.z - 6, 4);
+      const shown = this.getDisplayName(cat);
+      this.spawnFloatingText(cat.x + 6, cat.y - cat.z - 12, `你好 ${shown}!`, '#ffe6a7');
+      this.save();
+      this._notifyUI();
+      return { ok: true, msg: `✨ 已正式命名为 ${shown}！` };
+    }
+
+    buyShopItem(itemId) {
+      const item = C.SHOP_ITEMS.find((i) => i.id === itemId);
+      if (!item) return false;
+      if (item.category === 'furniture' && this.furniture[item.furnitureKey]) {
+        this.toast(`${item.name} 已经摆在猫窝里啦！`);
+        return false;
+      }
+
+      if (item.currency === 'goldfish') {
+        if (this.goldFish < item.price) {
+          this.toast(`金鱼干不足（需要 🐟${item.price}），看一次激励广告即可免费领 🐟${C.AD_GOLDFISH_REWARD}！`);
+          return false;
+        }
+        this.goldFish -= item.price;
+      } else {
+        if (this.coins < item.price) {
+          this.toast(`猫币不足（需要 💰${item.price}），去打工赚点钱吧！`);
+          return false;
+        }
+        this.coins -= item.price;
+      }
+
+      Audio.coin();
+      Platform.vibrateShort();
+
+      if (item.id === 'rename_card') {
+        this.inventory.renameCards = (this.inventory.renameCards || 0) + 1;
+        this.toast(`🏷️ 获得猫咪改名卡 ×1（当前持有 ${this.inventory.renameCards} 张）`);
+      } else if (item.id === 'freeze_dried') {
+        this.food = C.FOOD_MAX;
+        Audio.kibble();
+        for (const c of this.cats) c.mood = clamp(c.mood + 15, 0, 100);
+        this.spawnFloatingText(118, 122, '🍗 冻干豪华满碗!', '#ffe6a7');
+        this.toast('🍗 倒满冻干双拼粮，全屋猫猫心情 +15！');
+      } else if (item.id === 'catnip') {
+        Audio.purr();
+        for (const c of this.cats) {
+          c.mood = 100;
+          c.affection = clamp(c.affection + 8, 0, 100);
+          this._setBubble(c, 'heart', 3.5);
+          this._spawnHearts(c.x + 6, c.y - c.z - 5, 4);
+          if (c.state !== 'jump' && c.state !== 'fight') {
+            c.state = Math.random() < 0.65 ? 'knead' : 'loaf';
+            c.stateTimer = 7;
+          }
+        }
+        this.spawnFloatingText(72, 120, '🌿 全屋猫薄荷狂欢!', '#72efdd');
+        this.toast('🌿 猫薄荷生效！猫猫们幸福地踩奶打滚了！');
+      } else if (item.category === 'furniture') {
+        this.furniture[item.furnitureKey] = true;
+        for (const c of this.cats) c.mood = clamp(c.mood + 12, 0, 100);
+        this._spawnSparkles(72, 118, 12);
+        this.spawnFloatingText(72, 110, `已布置 ${item.name}!`, '#72efdd');
+        this.toast(`✨ 已购买并布置「${item.name}」！`);
+        if (item.furnitureKey === 'fishTank' && this.cats.length > 0) {
+          const watcher = this.cats.find((c) => c.state !== 'fight' && c.state !== 'jump') || this.cats[0];
+          this._sendCatToFishTank(watcher);
+        }
+      }
+
+      this.save();
+      this._notifyUI();
+      return true;
+    }
+
+    _sendCatToFishTank(cat) {
+      const spot = C.SPOTS.fishTankView;
+      if (cat.z > 0.5) {
+        this._startJump(cat, spot, 'stand', 14, spot.id);
+      } else {
+        this._releaseSpot(cat);
+        cat.spotId = spot.id;
+        cat.state = 'wander';
+        cat.targetX = spot.x;
+        cat.targetY = spot.y;
+        cat.pendingAction = 'stand_fish';
+        cat.stateTimer = 8;
+      }
+    }
+
+    triggerPoseDemo(pose) {
+      const cat = this.cats.find((c) => c.state !== 'fight' && c.state !== 'jump') || this.cats[0];
+      if (!cat) return;
+      if (pose === 'stand') {
+        if (this.furniture.fishTank) {
+          this._sendCatToFishTank(cat);
+          this.toast(`${cat.name} 跑去发光鱼缸前半身站立看金鱼啦！`);
+          return;
+        }
+        cat.state = 'stand';
+        cat.stateTimer = 7.5;
+      } else {
+        cat.state = pose;
+        cat.stateTimer = pose === 'stretch' ? 3.5 : 7.5;
+      }
+      if (pose === 'knead') Audio.purr();
+      this.selectedCatId = cat.id;
+      this.inspectTimer = 4.5;
+      this._notifyUI();
+      this.toast(`已让 ${cat.name} 表演：${C.STATE_LABELS[pose] || pose}`);
     }
 
     refillFood() {
@@ -558,21 +737,22 @@
       this._setBubble(cat, 'heart', 1.6);
       this._spawnHearts(cat.x + 5, cat.y - cat.z - 5, mod.isF ? 4 : 3);
 
-      // MBTI 性格影响撸猫回馈（E/F 更容易掉小费，T 高好感触发反差萌大币！）
+      // 撸猫时亲切喊小名或大名；MBTI 影响回馈
+      const callName = cat.nickname && Math.random() < 0.6 ? cat.nickname : cat.name;
       if (Math.random() < mod.petCoinChance) {
         const isTsundereMelt = !mod.isF && cat.affection >= 45;
         const bonus = isTsundereMelt ? Math.floor(rand(4, 7)) : Math.floor(rand(2, 5));
         this.coins += bonus;
-        const text = isTsundereMelt ? `傲娇松口 +${bonus}` : `开心 +${bonus}`;
+        const text = isTsundereMelt ? `${callName}傲娇松口 +${bonus}` : `${callName}开心 +${bonus}`;
         this.spawnFloatingText(cat.x + 5, cat.y - cat.z - 10, text, '#ffd166');
       } else {
-        this.spawnFloatingText(cat.x + 5, cat.y - cat.z - 10, `${cat.name} ♥`, '#ff8fab');
+        this.spawnFloatingText(cat.x + 5, cat.y - cat.z - 10, `${callName} ♥`, '#ff8fab');
       }
 
-      // 撸猫时如果正在闲逛，短暂停下来享受
+      // 撸猫后猫可能停下来享受，或顺便舔毛理顺被摸乱的毛！
       if (cat.state === 'wander') {
-        cat.state = 'sit';
-        cat.stateTimer = 2.4;
+        cat.state = Math.random() < 0.35 ? 'groom' : 'sit';
+        cat.stateTimer = 3.8;
       }
 
       this.save();
@@ -756,14 +936,30 @@
         return;
       }
 
-      // 3. 困了找个舒服的高台/沙发/地毯睡懒觉（I 型偏爱高台/纸箱，E 型偏爱沙发/地毯）
+      // 3. 困了找个舒服的高台/沙发/地毯/阳光光斑睡懒觉或揣手
       if (cat.energy <= 42) {
+        const hasSun = this.timeOfDay === 'day' || this.timeOfDay === 'sunset';
         const sleepSpots = mod.isE
           ? ['sofaLeft', 'sofaRight', 'rugCenter', 'windowSill', 'treeMid']
           : ['cardboardBox', 'treeTop', 'windowSill', 'wallShelf', 'sofaLeft'];
+        if (hasSun) sleepSpots.unshift('sunbeam');
         const free = sleepSpots.filter((id) => !this._isSpotOccupied(id, cat.id));
         const chosen = C.SPOTS[pick(free.length ? free : ['rugCenter'])];
-        this._startJump(cat, chosen, 'sleep', chosen.z > 20 ? 20 : 12, chosen.id);
+        const restState = Math.random() < 0.32 ? 'loaf' : 'sleep';
+        this._startJump(cat, chosen, restState, chosen.z > 20 ? 20 : 12, chosen.id);
+        return;
+      }
+
+      // 3.5 如果买了发光像素鱼缸，22% 概率主动跑去鱼缸前半身站立看金鱼！
+      if (this.furniture.fishTank && !this._isSpotOccupied('fishTankView', cat.id) && Math.random() < 0.22) {
+        this._sendCatToFishTank(cat);
+        return;
+      }
+
+      // 3.6 白天/黄昏偶尔专门去阳光光斑里揣手晒太阳
+      if ((this.timeOfDay === 'day' || this.timeOfDay === 'sunset') && !this._isSpotOccupied('sunbeam', cat.id) && Math.random() < 0.14) {
+        const sun = C.SPOTS.sunbeam;
+        this._startJump(cat, sun, Math.random() < 0.6 ? 'loaf' : 'sleep', 12, sun.id);
         return;
       }
 
@@ -790,10 +986,28 @@
         }
       }
 
-      // 6. 如果当前已经在高台/沙发上，I 型更爱继续赖着独处
-      if (cat.spotId && Math.random() < (mod.isE ? 0.45 : 0.65)) {
-        cat.state = Math.random() < 0.5 ? 'sleep' : 'sit';
-        cat.stateTimer = cat.state === 'sleep' ? rand(14, 24) : rand(7, 13);
+      // 6. 如果当前已经在高台/沙发上，表现丰富微动作（揣手/踩奶/站立观望/舔毛/继续睡）
+      if (cat.spotId && Math.random() < (mod.isE ? 0.5 : 0.68)) {
+        const onSoft = cat.spotId === 'sofaLeft' || cat.spotId === 'sofaRight' || cat.spotId === 'rugCenter';
+        const kneadChance = onSoft ? (this.furniture.creamSofa ? 0.34 : 0.2) : 0;
+        const r = Math.random();
+        if (r < kneadChance && cat.mood >= 60) {
+          cat.state = 'knead';
+          cat.stateTimer = rand(5.5, 8.5);
+          Audio.purr();
+        } else if (cat.spotId === 'windowSill' && r < 0.45) {
+          cat.state = 'stand';
+          cat.stateTimer = rand(4.5, 7.5);
+        } else if (r < 0.62) {
+          cat.state = 'loaf';
+          cat.stateTimer = rand(8, 14);
+        } else if (r < 0.78) {
+          cat.state = 'groom';
+          cat.stateTimer = rand(4.0, 6.0);
+        } else {
+          cat.state = 'sleep';
+          cat.stateTimer = rand(14, 22);
+        }
         return;
       }
 
@@ -805,7 +1019,11 @@
         const free = perchSpots.filter((id) => !this._isSpotOccupied(id, cat.id));
         if (free.length > 0) {
           const chosen = C.SPOTS[pick(free)];
-          this._startJump(cat, chosen, Math.random() < 0.5 ? 'sleep' : 'sit', Math.max(14, Math.abs(chosen.z - cat.z) * 0.35 + 12), chosen.id);
+          let landState = 'loaf';
+          if (chosen.id === 'windowSill' && Math.random() < 0.45) landState = 'stand';
+          else if ((chosen.id === 'sofaLeft' || chosen.id === 'sofaRight') && Math.random() < 0.3) landState = 'knead';
+          else if (Math.random() < 0.4) landState = 'sleep';
+          this._startJump(cat, chosen, landState, Math.max(14, Math.abs(chosen.z - cat.z) * 0.35 + 12), chosen.id);
           return;
         }
       }
@@ -858,6 +1076,9 @@
         if (this.poops.length >= cat.mbtiMod.dirtyThreshold) {
           cat.mood = clamp(cat.mood - 1.1 * dt, 0, 100);
         }
+        if (this.furniture.castleTree) {
+          cat.mood = clamp(cat.mood + 0.35 * dt, 0, 100);
+        }
       }
 
       // 防浮空硬性保护：纯地板运动状态强制贴地 (z = 0)；在高台追逗猫棒时允许保留 spotId 的高度
@@ -867,6 +1088,7 @@
         cat.state === 'eat' ||
         cat.state === 'beg' ||
         cat.state === 'poop' ||
+        cat.state === 'bury' ||
         (cat.state === 'chase' && !cat.spotId)
       ) {
         cat.z = 0;
@@ -937,6 +1159,17 @@
           } else if (next === 'sleep') {
             cat.state = 'sleep';
             cat.stateTimer = rand(14.0, 24.0);
+          } else if (next === 'loaf') {
+            cat.state = 'loaf';
+            cat.stateTimer = rand(8.0, 14.0);
+          } else if (next === 'stand') {
+            cat.state = 'stand';
+            cat.stateTimer = rand(5.5, 9.0);
+            if (cat.spotId === 'fishTankView') cat.dir = -1;
+          } else if (next === 'knead') {
+            cat.state = 'knead';
+            cat.stateTimer = rand(5.5, 8.5);
+            Audio.purr();
           } else if (next === 'zoomies') {
             cat.state = 'zoomies';
             this._pickZoomTarget(cat);
@@ -1060,12 +1293,29 @@
             this._enterEatOrBeg(cat);
           } else if (cat.pendingAction === 'poop') {
             cat.state = 'poop';
-            cat.stateTimer = 2.8;
+            cat.stateTimer = 2.6;
             cat.z = 0;
-            this._setBubble(cat, 'poop', 2.8);
+            this._setBubble(cat, 'poop', 2.6);
+          } else if (cat.pendingAction === 'stand_fish') {
+            cat.pendingAction = null;
+            cat.state = 'stand';
+            cat.dir = -1;
+            cat.stateTimer = rand(6.5, 10.5);
           } else {
-            cat.state = 'sit';
-            cat.stateTimer = rand(6.5, 12.0);
+            const roll = Math.random();
+            if (roll < 0.35) {
+              cat.state = 'loaf';
+              cat.stateTimer = rand(7.0, 12.0);
+            } else if (roll < 0.52) {
+              cat.state = 'stand';
+              cat.stateTimer = rand(4.0, 6.5);
+            } else if (roll < 0.68) {
+              cat.state = 'groom';
+              cat.stateTimer = rand(4.0, 6.0);
+            } else {
+              cat.state = 'sit';
+              cat.stateTimer = rand(6.5, 11.0);
+            }
           }
         }
         return;
@@ -1120,8 +1370,8 @@
           this._enterEatOrBeg(cat);
         } else if (cat.hunger >= 95) {
           this._setBubble(cat, 'heart', 1.6);
-          cat.state = 'sit';
-          cat.stateTimer = 2.5;
+          cat.state = Math.random() < 0.65 ? 'groom' : 'loaf';
+          cat.stateTimer = rand(4.5, 7.0);
           this._notifyUI();
         }
         return;
@@ -1154,13 +1404,35 @@
               y: lb.y + rand(2, 8),
             });
           }
-          // 拉完屎开心跑出猫砂盆（真实猫拉完屎就会狂喜冲出去！）
+          // 拉完先认真刨两下猫砂埋屎！
+          cat.state = 'bury';
+          cat.stateTimer = 1.8;
+          this.save();
+          this._notifyUI();
+        }
+        return;
+      }
+
+      if (cat.state === 'bury') {
+        cat.stateTimer -= dt;
+        if (Math.random() < 0.35) {
+          this.particles.push({
+            type: 'kibble',
+            x: cat.x + rand(2, 10),
+            y: cat.y + 6,
+            vx: rand(-12, 12),
+            vy: rand(-16, -6),
+            life: 0.32,
+            color: '#e9d8a6',
+          });
+        }
+        if (cat.stateTimer <= 0) {
+          const lb = C.SPOTS.litterBox;
           this._startJump(cat, {
             x: clamp(lb.x - 24 + rand(-10, 8), 20, 96),
             y: clamp(lb.y - 12 + rand(-8, 8), 112, 178),
             z: 0,
           }, 'sit', 14);
-          this.save();
           this._notifyUI();
         }
         return;
@@ -1169,13 +1441,30 @@
       if (cat.state === 'sleep') {
         cat.stateTimer -= dt;
         if (cat.energy >= 96 || cat.stateTimer <= 0) {
-          cat.state = 'sit';
-          cat.stateTimer = rand(2.0, 3.8);
+          cat.state = 'stretch';
+          cat.stateTimer = 2.5;
         }
         return;
       }
 
-      if (cat.state === 'sit' || cat.state === 'cuddle') {
+      if (cat.state === 'knead') {
+        cat.stateTimer -= dt;
+        cat.mood = clamp(cat.mood + 1.8 * dt, 0, 100);
+        if (Math.random() < 0.04) this._spawnHearts(cat.x + 5, cat.y - cat.z - 4, 1);
+        if (cat.stateTimer <= 0) {
+          this._chooseNextAction(cat);
+        }
+        return;
+      }
+
+      if (
+        cat.state === 'sit' ||
+        cat.state === 'cuddle' ||
+        cat.state === 'loaf' ||
+        cat.state === 'stand' ||
+        cat.state === 'groom' ||
+        cat.state === 'stretch'
+      ) {
         cat.stateTimer -= dt;
         if (cat.stateTimer <= 0) {
           this._chooseNextAction(cat);

@@ -12,6 +12,7 @@
 
     // DOM refs
     const coinVal = document.getElementById('coinVal');
+    const goldFishVal = document.getElementById('goldFishVal');
     const catCountVal = document.getElementById('catCountVal');
     const foodPctVal = document.getElementById('foodPctVal');
     const btnTime = document.getElementById('btnTime');
@@ -22,6 +23,7 @@
     const btnScoop = document.getElementById('btnScoop');
     const btnWand = document.getElementById('btnWand');
     const btnWork = document.getElementById('btnWork');
+    const btnShop = document.getElementById('btnShop');
     const btnCats = document.getElementById('btnCats');
 
     const badgeFeed = document.getElementById('badgeFeed');
@@ -74,6 +76,7 @@
     // 更新 HUD
     function syncHUD() {
       coinVal.textContent = Math.floor(game.coins);
+      goldFishVal.textContent = Math.floor(game.goldFish);
       catCountVal.textContent = game.cats.length;
       foodPctVal.textContent = `${Math.round(game.food)}%`;
 
@@ -98,14 +101,15 @@
       btnWand.classList.toggle('active', game.wandMode);
       btnZGuide.classList.toggle('active', game.showZGuide);
 
-      // 点击撸猫后展示 4 秒轻量 MBTI 名片
+      // 点击撸猫后展示 4 秒轻量 MBTI 名片（展示大名+小名）
       const inspected = game.inspectTimer > 0 && game.cats.find((c) => c.id === game.selectedCatId);
       if (inspected) {
         const st = C.STATE_LABELS[inspected.state] || inspected.state;
+        const shownName = game.getDisplayName(inspected);
         catMiniCard.innerHTML = `
           <div class="cat-mini-top">
             <span class="mbti-badge" style="background:${inspected.mbtiInfo.color}">${inspected.mbti}</span>
-            <span>${inspected.name} · ${inspected.mbtiInfo.title}</span>
+            <span>${shownName} · ${inspected.mbtiInfo.title}</span>
             <span class="cat-state-tag">${st}</span>
           </div>
           <div class="cat-mini-quote">“${inspected.mbtiInfo.quote}” · 好感 ♥${Math.round(inspected.affection)}</div>
@@ -162,11 +166,12 @@
       showToast(game.showZGuide ? '已显示 Z 轴高度辅助线' : '已关闭高度辅助线');
     };
 
-    // 底部 5 大主操作
+    // 底部 6 大主操作
     btnFeed.onclick = () => game.refillFood();
     btnScoop.onclick = () => game.scoopPoop();
     btnWand.onclick = () => game.toggleWandMode();
     btnWork.onclick = () => openWorkModal();
+    btnShop.onclick = () => openShopModal('furniture');
     btnCats.onclick = () => openCatsModal();
 
     // 弹窗控制
@@ -249,8 +254,8 @@
             <div class="work-name">打工完成！赚到 ${activeGig.reward} 猫币</div>
             <p class="modal-tip">提示：这是纯广告变现（IAA）最核心的高转化触点</p>
             <div class="reward-actions">
-              <button id="btnClaimNormal" class="mini-btn">直接领取 +${activeGig.reward}</button>
-              <button id="btnClaimAd" class="mini-btn ad-btn">📺 看广告领 2× (+${activeGig.reward * 2})</button>
+              <button id="btnClaimNormal" class="mini-btn">直接领取 💰+${activeGig.reward}</button>
+              <button id="btnClaimAd" class="mini-btn ad-btn">📺 看广告 2× (+🐟2)</button>
             </div>
           </div>
         `;
@@ -259,10 +264,11 @@
           closeModal();
         };
         document.getElementById('btnClaimAd').onclick = () => {
-          Platform.showRewardedAd('打工收益翻倍', (ok) => {
+          Platform.showRewardedAd('打工双倍工资+金鱼干', (ok) => {
             if (ok) {
               game.addCoins(activeGig.reward * 2, 72, 110, `双倍工资 +${activeGig.reward * 2}`);
-              showToast(`📺 广告奖励到账！获得 ${activeGig.reward * 2} 猫币`);
+              game.addGoldFish(2, 72, 92, '🐟 +2 金鱼干');
+              showToast(`📺 广告奖励到账！获得 💰${activeGig.reward * 2} + 🐟2 金鱼干`);
               closeModal();
             }
           });
@@ -270,23 +276,169 @@
       }
     }
 
+    // ============ 双货币商店弹窗（普通猫币 💰 + 金鱼干 🐟） ============
+    function openShopModal(tab = 'furniture') {
+      const renderItems = (cat) =>
+        C.SHOP_ITEMS.filter((i) => i.category === cat).map((item) => {
+          const owned = item.category === 'furniture' && game.furniture[item.furnitureKey];
+          const isGold = item.currency === 'goldfish';
+          const priceLabel = isGold ? `🐟 ${item.price}` : `💰 ${item.price}`;
+          const btnClass = isGold ? 'mini-btn gold-btn' : 'mini-btn primary';
+          const extra = item.id === 'rename_card' ? `（当前持有 ${game.inventory.renameCards || 0} 张）` : '';
+          return `
+            <div class="card-item">
+              <div class="card-left">
+                <div class="card-title">${item.icon} ${item.name}</div>
+                <div class="card-sub">${item.desc}${extra}</div>
+              </div>
+              ${
+                owned
+                  ? `<span class="owned-tag">已布置</span>`
+                  : `<button class="${btnClass}" data-buy="${item.id}">${priceLabel}</button>`
+              }
+            </div>
+          `;
+        }).join('');
+
+      const goldfishTabHtml = `
+        <p class="modal-tip">🐟 <strong>金鱼干</strong>是猫窝的高级稀有货币，可购买高颜值家具（发光鱼缸、城堡猫爬架）和改名卡。通过看激励广告即可免费获取！</p>
+        <div class="card-list">
+          <div class="card-item">
+            <div class="card-left">
+              <div class="card-title">📺 看激励广告领金鱼干</div>
+              <div class="card-sub">免费赞助猫窝，每次立刻领取 🐟 +${C.AD_GOLDFISH_REWARD} 条金鱼干</div>
+            </div>
+            <button id="btnShopAdFish" class="mini-btn ad-btn">领 🐟+${C.AD_GOLDFISH_REWARD}</button>
+          </div>
+          <div class="card-item">
+            <div class="card-left">
+              <div class="card-title">🔄 猫币兑换金鱼干</div>
+              <div class="card-sub">用打工攒的普通猫币 💰${C.COINS_TO_GOLDFISH_COST} 兑换 🐟${C.COINS_TO_GOLDFISH_AMOUNT} 条金鱼干</div>
+            </div>
+            <button id="btnExchangeFish" class="mini-btn primary">💰${C.COINS_TO_GOLDFISH_COST} 换 🐟${C.COINS_TO_GOLDFISH_AMOUNT}</button>
+          </div>
+        </div>
+      `;
+
+      const tabs = `
+        <div class="tab-bar">
+          <button class="tab-btn ${tab === 'furniture' ? 'active' : ''}" data-stab="furniture">🏠 高颜值家具</button>
+          <button class="tab-btn ${tab === 'item' ? 'active' : ''}" data-stab="item">🛍️ 道具与粮</button>
+          <button class="tab-btn ${tab === 'goldfish' ? 'active' : ''}" data-stab="goldfish">🐟 领金鱼干</button>
+        </div>
+      `;
+
+      const bodyHtml =
+        tab === 'goldfish'
+          ? goldfishTabHtml
+          : `<p class="modal-tip">当前余额：💰 ${Math.floor(game.coins)} 猫币 · 🐟 ${Math.floor(game.goldFish)} 金鱼干</p><div class="card-list">${renderItems(tab)}</div>`;
+
+      openModal('🛍️ 像素猫窝商店', tabs + bodyHtml);
+
+      modalBody.querySelectorAll('[data-stab]').forEach((b) => {
+        b.onclick = () => openShopModal(b.dataset.stab);
+      });
+      modalBody.querySelectorAll('[data-buy]').forEach((b) => {
+        b.onclick = () => {
+          if (game.buyShopItem(b.dataset.buy)) {
+            openShopModal(tab);
+          }
+        };
+      });
+      const btnShopAdFish = document.getElementById('btnShopAdFish');
+      if (btnShopAdFish) {
+        btnShopAdFish.onclick = () => {
+          closeModal();
+          Platform.showRewardedAd('免费领取金鱼干', (ok) => {
+            if (ok) {
+              game.addGoldFish(C.AD_GOLDFISH_REWARD, 72, 100, `🐟 +${C.AD_GOLDFISH_REWARD} 金鱼干`);
+              openShopModal('goldfish');
+            }
+          });
+        };
+      }
+      const btnExchangeFish = document.getElementById('btnExchangeFish');
+      if (btnExchangeFish) {
+        btnExchangeFish.onclick = () => {
+          if (game.exchangeCoinsForGoldFish()) openShopModal('goldfish');
+        };
+      }
+    }
+
+    // ============ 唯一一次大名/小名命名 & 改名卡弹窗 ============
+    function openRenameModal(catId) {
+      const cat = game.cats.find((c) => c.id === catId);
+      if (!cat) return;
+      const cards = game.inventory.renameCards || 0;
+      const statusTip = !cat.hasNamed
+        ? `✨ 这是 <strong>${cat.name}</strong> 唯一一次免费起大名 + 小名的机会！确认后将锁定，以后改名需使用商店的「改名卡」。`
+        : `🏷️ 已用过免费起名权，本次改名将消耗 1 张猫咪改名卡（当前持有 <strong>${cards}</strong> 张）。`;
+
+      openModal(cat.hasNamed ? '🏷️ 使用改名卡' : '🪪 给猫猫正式起名（唯一一次）', `
+        <div class="cat-card">
+          <div class="cat-card-head">
+            <span class="cat-dot" style="background:${cat.palette.body}; border-color:${cat.palette.stripe}"></span>
+            <span class="cat-name">${game.getDisplayName(cat)}</span>
+            <span class="mbti-badge" style="background:${cat.mbtiInfo.color}">${cat.mbti}</span>
+          </div>
+          <p class="modal-tip">${statusTip}</p>
+        </div>
+        <div class="form-field">
+          <label class="form-label">大名（正式户口名，必填，最多 8 字）</label>
+          <input id="inpFormal" class="name-input" maxlength="8" value="${cat.name}" placeholder="例如：橘座 / 招财" />
+        </div>
+        <div class="form-field">
+          <label class="form-label">小名（平时撸猫亲昵喊它，选填，最多 8 字）</label>
+          <input id="inpNick" class="name-input" maxlength="8" value="${cat.nickname || ''}" placeholder="例如：胖墩儿 / 乖宝" />
+        </div>
+        <div class="reward-actions">
+          ${
+            cat.hasNamed && cards < 1
+              ? `<button id="btnGoBuyCard" class="mini-btn gold-btn">去商店买改名卡（🐟5）</button>`
+              : `<button id="btnConfirmRename" class="mini-btn primary">${cat.hasNamed ? '消耗改名卡并确认' : '确认命名（锁定唯一机会）'}</button>`
+          }
+          <button id="btnCancelRename" class="mini-btn">先等等</button>
+        </div>
+      `);
+
+      const btnConfirm = document.getElementById('btnConfirmRename');
+      if (btnConfirm) {
+        btnConfirm.onclick = () => {
+          const formal = document.getElementById('inpFormal').value;
+          const nick = document.getElementById('inpNick').value;
+          const res = game.renameCat(cat.id, formal, nick);
+          showToast(res.msg);
+          if (res.ok) openCatsModal('owned');
+        };
+      }
+      const btnGoBuy = document.getElementById('btnGoBuyCard');
+      if (btnGoBuy) btnGoBuy.onclick = () => openShopModal('item');
+      document.getElementById('btnCancelRename').onclick = () => openCatsModal('owned');
+    }
+
     // ============ 猫舍：MBTI 猫格身份证 + 随机猫格领养池 + 总监测试 ============
     function openCatsModal(tab = 'owned') {
       const ownedHtml = game.cats.map((c) => {
         const st = C.STATE_LABELS[c.state] || c.state;
         const mi = c.mbtiInfo;
+        const shownName = game.getDisplayName(c);
+        const renameBtn = !c.hasNamed
+          ? `<button class="mini-btn primary" data-rename="${c.id}">✏️ 免费起名(仅1次)</button>`
+          : `<button class="mini-btn gold-btn" data-rename="${c.id}">🏷️ 改名</button>`;
         return `
           <div class="cat-card">
             <div class="cat-card-head">
               <span class="cat-dot" style="background:${c.palette.body}; border-color:${c.palette.stripe}"></span>
-              <span class="cat-name">${c.name}</span>
+              <span class="cat-name">${shownName}</span>
               <span class="mbti-badge" style="background:${mi.color}">${c.mbti}</span>
-              <span class="cat-breed">${mi.title}</span>
               <span class="cat-state-tag">${st}</span>
             </div>
             <div class="cat-quote">“${mi.quote}”</div>
-            <div class="cat-perk">✨ ${mi.perk}</div>
-            <div class="cat-trait">${c.breed} · 好感度 ♥${Math.round(c.affection)}</div>
+            <div class="cat-perk">✨ ${mi.title} · ${mi.perk}</div>
+            <div class="pool-bar">
+              <span class="cat-trait">${c.breed} · 好感 ♥${Math.round(c.affection)}</span>
+              ${renameBtn}
+            </div>
             <div class="stat-grid">
               <div class="stat-row"><span>饱食</span><div class="bar"><i style="width:${Math.round(c.hunger)}%;background:#f4a261"></i></div></div>
               <div class="stat-row"><span>精力</span><div class="bar"><i style="width:${Math.round(c.energy)}%;background:#72efdd"></i></div></div>
@@ -325,26 +477,33 @@
       `;
 
       const toolsHtml = `
-        <p class="modal-tip">方便总监快速体验各种猫猫生态事件，不用苦等随机触发：</p>
+        <p class="modal-tip">一键测试真实猫咪微动作与多猫生态事件：</p>
+        <div class="pose-grid">
+          <button class="mini-btn" data-pose="loaf">🍞 揣手</button>
+          <button class="mini-btn" data-pose="stand">👀 半身站立</button>
+          <button class="mini-btn" data-pose="knead">🐾 踩奶</button>
+          <button class="mini-btn" data-pose="groom">🧼 舔毛洗脸</button>
+          <button class="mini-btn" data-pose="stretch">🤸 伸大懒腰</button>
+          <button class="mini-btn primary" id="btnTestCuddle">💕 两猫贴贴</button>
+        </div>
         <div class="card-list">
           <div class="card-item">
-            <div class="card-left"><div class="card-title">💕 触发两猫贴贴</div><div class="card-sub">测试 E/F 社牛猫主动贴贴蹭头互动</div></div>
-            <button id="btnTestCuddle" class="mini-btn primary">触发</button>
+            <div class="card-left"><div class="card-title">⚡ 触发发疯跑酷 / 💢 两猫打架</div><div class="card-sub">测试高频搞笑名场面与劝架</div></div>
+            <div class="pool-actions">
+              <button id="btnTestZoom" class="mini-btn primary">跑酷</button>
+              <button id="btnTestFight" class="mini-btn primary">打架</button>
+            </div>
           </div>
           <div class="card-item">
-            <div class="card-left"><div class="card-title">⚡ 触发发疯跑酷</div><div class="card-sub">让一只猫立刻全屋高速冲刺</div></div>
-            <button id="btnTestZoom" class="mini-btn primary">触发</button>
+            <div class="card-left"><div class="card-title">🐟 总监测试金鱼干补给</div><div class="card-sub">直接测试买鱼缸、城堡猫爬架和改名卡</div></div>
+            <button id="btnTestFish" class="mini-btn gold-btn">+20🐟</button>
           </div>
           <div class="card-item">
-            <div class="card-left"><div class="card-title">💢 触发两猫打架</div><div class="card-sub">测试打架烟雾团与点击劝架奖励</div></div>
-            <button id="btnTestFight" class="mini-btn primary">触发</button>
-          </div>
-          <div class="card-item">
-            <div class="card-left"><div class="card-title">📺 免费看广告领罐头钱</div><div class="card-sub">测试激励视频赞助 +50 猫币</div></div>
+            <div class="card-left"><div class="card-title">📺 看广告领猫币赞助</div><div class="card-sub">测试激励视频赞助 +50 猫币</div></div>
             <button id="btnAdCoins" class="mini-btn ad-btn">+50💰</button>
           </div>
           <div class="card-item">
-            <div class="card-left"><div class="card-title">🗑️ 重置本地存档</div><div class="card-sub">恢复初始 2 只猫与 45 猫币（重新随机猫格）</div></div>
+            <div class="card-left"><div class="card-title">🗑️ 重置本地存档</div><div class="card-sub">恢复初始 2 只猫与初始双货币</div></div>
             <button id="btnReset" class="mini-btn danger">重置</button>
           </div>
         </div>
@@ -364,11 +523,22 @@
       modalBody.querySelectorAll('[data-tab]').forEach((b) => {
         b.onclick = () => openCatsModal(b.dataset.tab);
       });
-
+      modalBody.querySelectorAll('[data-rename]').forEach((b) => {
+        b.onclick = () => openRenameModal(b.dataset.rename);
+      });
+      modalBody.querySelectorAll('[data-pose]').forEach((b) => {
+        b.onclick = () => { closeModal(); game.triggerPoseDemo(b.dataset.pose); };
+      });
       modalBody.querySelectorAll('[data-offer]').forEach((b) => {
         b.onclick = () => {
+          const prevLen = game.cats.length;
           if (game.adoptOffer(b.dataset.offer)) {
-            openCatsModal('adopt');
+            const newest = game.cats[game.cats.length - 1];
+            if (game.cats.length > prevLen && newest) {
+              openRenameModal(newest.id);
+            } else {
+              openCatsModal('adopt');
+            }
           }
         };
       });
@@ -398,6 +568,8 @@
       if (btnTestZoom) btnTestZoom.onclick = () => { closeModal(); game.triggerRandomZoomies(); };
       const btnTestFight = document.getElementById('btnTestFight');
       if (btnTestFight) btnTestFight.onclick = () => { closeModal(); game.triggerCatFight(); };
+      const btnTestFish = document.getElementById('btnTestFish');
+      if (btnTestFish) btnTestFish.onclick = () => { closeModal(); game.addGoldFish(20, 72, 95, '测试赞助 🐟+20'); };
       const btnAdCoins = document.getElementById('btnAdCoins');
       if (btnAdCoins) {
         btnAdCoins.onclick = () => {

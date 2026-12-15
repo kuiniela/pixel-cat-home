@@ -36,49 +36,52 @@
 
     /* 顶部状态栏 */
     .top-hud {
-      height: 46px;
-      padding: 0 10px;
+      height: 44px;
+      padding: 0 8px;
       background: #3b2820;
       border-bottom: 2px solid #261813;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 6px;
+      gap: 4px;
       flex-shrink: 0;
     }
     .hud-group {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 4px;
     }
     .pill {
       background: #52372c;
       border: 1px solid #6b4c3e;
-      border-radius: 10px;
-      padding: 4px 8px;
-      font-size: 12px;
+      border-radius: 9px;
+      padding: 3px 6px;
+      font-size: 11px;
       font-weight: 700;
       display: flex;
       align-items: center;
-      gap: 4px;
+      gap: 3px;
       color: #fff3d6;
+      white-space: nowrap;
     }
     .pill.coin { color: #ffd166; }
+    .pill.goldfish { color: #72efdd; border-color: #3f8f86; }
     .icon-btn {
-      min-width: 30px;
-      height: 28px;
-      padding: 0 6px;
+      min-width: 26px;
+      height: 26px;
+      padding: 0 5px;
       border-radius: 8px;
       border: 1px solid #6b4c3e;
       background: #52372c;
       color: #fff3d6;
-      font-size: 12px;
+      font-size: 11px;
       font-weight: 700;
       cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 3px;
+      gap: 2px;
+      white-space: nowrap;
     }
     .icon-btn:hover { background: #664538; }
     .icon-btn.active { background: #2a9d8f; border-color: #72efdd; }
@@ -246,21 +249,21 @@
       transform: translateX(-50%) translateY(0);
     }
 
-    /* 底部 5 键操作栏 */
+    /* 底部 6 键操作栏 */
     .bottom-bar {
-      height: 76px;
-      padding: 8px 8px 10px;
+      height: 74px;
+      padding: 7px 6px 9px;
       background: #3b2820;
       border-top: 2px solid #6b4c3e;
       display: grid;
-      grid-template-columns: repeat(5, 1fr);
-      gap: 6px;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 4px;
       flex-shrink: 0;
     }
     .act-btn {
       position: relative;
       border: 2px solid #261813;
-      border-radius: 12px;
+      border-radius: 11px;
       background: #5a3d31;
       color: #fff3d6;
       cursor: pointer;
@@ -269,17 +272,18 @@
       align-items: center;
       justify-content: center;
       gap: 2px;
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 700;
       box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.14);
       transition: transform 0.08s, background 0.15s;
     }
     .act-btn:active { transform: scale(0.95); }
-    .act-btn .act-ico { font-size: 19px; line-height: 1; }
+    .act-btn .act-ico { font-size: 18px; line-height: 1; }
     .act-btn.feed { background: #c86446; }
     .act-btn.scoop { background: #3f8f86; }
     .act-btn.wand { background: #d67a93; }
     .act-btn.work { background: #d49a3a; }
+    .act-btn.shop { background: #3d7ea6; }
     .act-btn.cats { background: #6b5b95; }
     .act-btn.active {
       outline: 2px solid #ffe6a7;
@@ -414,8 +418,29 @@
       white-space: nowrap;
     }
     .mini-btn.primary { background: #e07a5f; border-color: #f4a261; }
+    .mini-btn.gold-btn { background: #2d6a8e; border-color: #72efdd; color: #ffffff; }
     .mini-btn.ad-btn { background: #2a9d8f; border-color: #72efdd; color: #ffffff; }
     .mini-btn.danger { background: #b23a48; border-color: #ff8fab; }
+
+    /* 起名弹窗输入框与微动作网格 */
+    .form-field { display: flex; flex-direction: column; gap: 4px; }
+    .form-label { font-size: 12px; font-weight: 700; color: #ffe6a7; }
+    .name-input {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 9px;
+      border: 1.5px solid #7f5539;
+      background: #261813;
+      color: #fff3d6;
+      font-size: 13px;
+      outline: none;
+    }
+    .name-input:focus { border-color: #72efdd; }
+    .pose-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
 
     /* 猫咪档案卡 */
     .cat-card {
@@ -563,12 +588,13 @@
     <!-- 顶部 HUD -->
     <header class="top-hud">
       <div class="hud-group">
-        <div class="pill coin" title="当前猫币">💰 <span id="coinVal">45</span></div>
-        <div class="pill" title="猫碗余粮">🥣 <span id="foodPctVal">75%</span></div>
-        <div class="pill" title="家中猫咪数量">🐱 <span id="catCountVal">2</span></div>
+        <div class="pill coin" title="普通猫币（打工/撸猫/铲屎赚取）">💰<span id="coinVal">60</span></div>
+        <div class="pill goldfish" title="金鱼干（看激励广告获得的高级货币）">🐟<span id="goldFishVal">5</span></div>
+        <div class="pill" title="猫碗余粮">🥣<span id="foodPctVal">75%</span></div>
+        <div class="pill" title="家中猫咪数量">🐱<span id="catCountVal">2</span></div>
       </div>
       <div class="hud-group">
-        <button id="btnTime" class="icon-btn" title="切换昼夜（夜晚更容易触发猫猫跑酷！）">☀️</button>
+        <button id="btnTime" class="icon-btn" title="同步现实时间">☀️</button>
         <button id="btnZGuide" class="icon-btn" title="开关 Z 轴高度辅助线">Z</button>
         <button id="btnSound" class="icon-btn" title="开关 8-bit 音效">🔊</button>
       </div>
@@ -582,12 +608,12 @@
       <div id="toast" class="toast"></div>
     </main>
 
-    <!-- 底部 5 键操作栏 -->
+    <!-- 底部 6 键操作栏 -->
     <footer class="bottom-bar">
       <button id="btnFeed" class="act-btn feed">
         <span id="badgeFeed" class="badge">!</span>
         <span class="act-ico">🥣</span>
-        <span>添猫粮</span>
+        <span>喂食</span>
       </button>
       <button id="btnScoop" class="act-btn scoop">
         <span id="badgeScoop" class="badge">0</span>
@@ -596,11 +622,15 @@
       </button>
       <button id="btnWand" class="act-btn wand">
         <span class="act-ico">🎣</span>
-        <span>逗猫棒</span>
+        <span>逗猫</span>
       </button>
       <button id="btnWork" class="act-btn work">
         <span class="act-ico">💼</span>
         <span>打工</span>
+      </button>
+      <button id="btnShop" class="act-btn shop">
+        <span class="act-ico">🛍️</span>
+        <span>商店</span>
       </button>
       <button id="btnCats" class="act-btn cats">
         <span class="act-ico">🐾</span>
