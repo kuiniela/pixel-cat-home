@@ -297,7 +297,7 @@
         this.px(gx + 10, oy + 7, 2, 1, stripe);
         const zy = Math.floor((t * 1.6) % 7);
         this.drawZ(gx + 9, oy - 3 - zy);
-      } else if (cat.state === 'sit' || cat.state === 'beg' || cat.state === 'poop') {
+      } else if (cat.state === 'sit' || cat.state === 'beg' || cat.state === 'poop' || cat.state === 'cuddle') {
         const strain = cat.state === 'poop' ? (Math.floor(t * 10) % 2) : 0;
         // 坐姿
         this.px(gx + 2, oy + 3 + squishY, 8, 6 - squishY, body);

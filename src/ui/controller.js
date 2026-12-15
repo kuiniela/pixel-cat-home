@@ -27,6 +27,7 @@
     const badgeFeed = document.getElementById('badgeFeed');
     const badgeScoop = document.getElementById('badgeScoop');
     const fxLayer = document.getElementById('fxLayer');
+    const catMiniCard = document.getElementById('catMiniCard');
     const toastEl = document.getElementById('toast');
 
     const modalOverlay = document.getElementById('modalOverlay');
@@ -96,6 +97,23 @@
 
       btnWand.classList.toggle('active', game.wandMode);
       btnZGuide.classList.toggle('active', game.showZGuide);
+
+      // 点击撸猫后展示 4 秒轻量 MBTI 名片
+      const inspected = game.inspectTimer > 0 && game.cats.find((c) => c.id === game.selectedCatId);
+      if (inspected) {
+        const st = C.STATE_LABELS[inspected.state] || inspected.state;
+        catMiniCard.innerHTML = `
+          <div class="cat-mini-top">
+            <span class="mbti-badge" style="background:${inspected.mbtiInfo.color}">${inspected.mbti}</span>
+            <span>${inspected.name} · ${inspected.mbtiInfo.title}</span>
+            <span class="cat-state-tag">${st}</span>
+          </div>
+          <div class="cat-mini-quote">“${inspected.mbtiInfo.quote}” · 好感 ♥${Math.round(inspected.affection)}</div>
+        `;
+        catMiniCard.classList.add('show');
+      } else {
+        catMiniCard.classList.remove('show');
+      }
     }
     game.onStateChange = syncHUD;
     syncHUD();
@@ -252,19 +270,23 @@
       }
     }
 
-    // ============ 猫舍：实时档案 + 领养新猫 + 总监测试工具 ============
+    // ============ 猫舍：MBTI 猫格身份证 + 随机猫格领养池 + 总监测试 ============
     function openCatsModal(tab = 'owned') {
       const ownedHtml = game.cats.map((c) => {
         const st = C.STATE_LABELS[c.state] || c.state;
+        const mi = c.mbtiInfo;
         return `
           <div class="cat-card">
             <div class="cat-card-head">
               <span class="cat-dot" style="background:${c.palette.body}; border-color:${c.palette.stripe}"></span>
               <span class="cat-name">${c.name}</span>
-              <span class="cat-breed">${c.breed}</span>
+              <span class="mbti-badge" style="background:${mi.color}">${c.mbti}</span>
+              <span class="cat-breed">${mi.title}</span>
               <span class="cat-state-tag">${st}</span>
             </div>
-            <div class="cat-trait">${c.trait} · 好感度 ♥${Math.round(c.affection)}</div>
+            <div class="cat-quote">“${mi.quote}”</div>
+            <div class="cat-perk">✨ ${mi.perk}</div>
+            <div class="cat-trait">${c.breed} · 好感度 ♥${Math.round(c.affection)}</div>
             <div class="stat-grid">
               <div class="stat-row"><span>饱食</span><div class="bar"><i style="width:${Math.round(c.hunger)}%;background:#f4a261"></i></div></div>
               <div class="stat-row"><span>精力</span><div class="bar"><i style="width:${Math.round(c.energy)}%;background:#72efdd"></i></div></div>
@@ -275,29 +297,40 @@
         `;
       }).join('');
 
-      const adoptHtml = C.CAT_BREEDS.filter((b) => !b.starter).map((b) => {
-        const already = game.cats.some((c) => c.breedId === b.id);
-        return `
-          <div class="card-item">
-            <div class="card-left">
-              <div class="card-title">
-                <span class="cat-dot" style="background:${b.palette.body}; border-color:${b.palette.stripe}"></span>
-                ${b.name}（${b.breed}）
-              </div>
-              <div class="card-sub">${b.trait}</div>
-            </div>
-            ${
-              already
-                ? `<span class="owned-tag">已在家中</span>`
-                : `<button class="mini-btn primary" data-adopt="${b.id}">领养 💰${b.price}</button>`
-            }
+      const poolCards = game.adoptionPool.map((o) => `
+        <div class="cat-card">
+          <div class="cat-card-head">
+            <span class="cat-dot" style="background:${o.palette.body}; border-color:${o.palette.stripe}"></span>
+            <span class="cat-name">${o.name}</span>
+            <span class="mbti-badge" style="background:${o.mbtiInfo.color}">${o.mbti}</span>
+            <span class="cat-breed">${o.mbtiInfo.title}</span>
           </div>
-        `;
-      }).join('');
+          <div class="cat-quote">“${o.mbtiInfo.quote}”</div>
+          <div class="pool-bar" style="margin-top:2px">
+            <span class="cat-trait">${o.breed} · ${o.mbtiInfo.perk}</span>
+            <button class="mini-btn primary" data-offer="${o.offerId}">领养 💰${o.price}</button>
+          </div>
+        </div>
+      `).join('');
+
+      const adoptHtml = `
+        <div class="pool-bar">
+          <span class="modal-tip">当前猫窝 ${game.cats.length}/${C.MAX_CATS} 只 · 随机刷出不同猫格</span>
+          <div class="pool-actions">
+            <button id="btnRefreshAd" class="mini-btn ad-btn">📺 看广告刷猫格</button>
+            <button id="btnRefreshCoin" class="mini-btn">💰${C.POOL_REFRESH_COST} 刷新</button>
+          </div>
+        </div>
+        <div class="card-list">${poolCards}</div>
+      `;
 
       const toolsHtml = `
         <p class="modal-tip">方便总监快速体验各种猫猫生态事件，不用苦等随机触发：</p>
         <div class="card-list">
+          <div class="card-item">
+            <div class="card-left"><div class="card-title">💕 触发两猫贴贴</div><div class="card-sub">测试 E/F 社牛猫主动贴贴蹭头互动</div></div>
+            <button id="btnTestCuddle" class="mini-btn primary">触发</button>
+          </div>
           <div class="card-item">
             <div class="card-left"><div class="card-title">⚡ 触发发疯跑酷</div><div class="card-sub">让一只猫立刻全屋高速冲刺</div></div>
             <button id="btnTestZoom" class="mini-btn primary">触发</button>
@@ -311,7 +344,7 @@
             <button id="btnAdCoins" class="mini-btn ad-btn">+50💰</button>
           </div>
           <div class="card-item">
-            <div class="card-left"><div class="card-title">🗑️ 重置本地存档</div><div class="card-sub">恢复初始 2 只猫与 45 猫币</div></div>
+            <div class="card-left"><div class="card-title">🗑️ 重置本地存档</div><div class="card-sub">恢复初始 2 只猫与 45 猫币（重新随机猫格）</div></div>
             <button id="btnReset" class="mini-btn danger">重置</button>
           </div>
         </div>
@@ -325,21 +358,42 @@
         </div>
       `;
 
-      const content = tab === 'owned' ? ownedHtml : tab === 'adopt' ? `<div class="card-list">${adoptHtml}</div>` : toolsHtml;
+      const content = tab === 'owned' ? ownedHtml : tab === 'adopt' ? adoptHtml : toolsHtml;
       openModal('🐾 我的像素猫舍', tabs + content);
 
       modalBody.querySelectorAll('[data-tab]').forEach((b) => {
         b.onclick = () => openCatsModal(b.dataset.tab);
       });
 
-      modalBody.querySelectorAll('[data-adopt]').forEach((b) => {
+      modalBody.querySelectorAll('[data-offer]').forEach((b) => {
         b.onclick = () => {
-          if (game.adoptCat(b.dataset.adopt)) {
+          if (game.adoptOffer(b.dataset.offer)) {
             openCatsModal('adopt');
           }
         };
       });
 
+      const btnRefreshAd = document.getElementById('btnRefreshAd');
+      if (btnRefreshAd) {
+        btnRefreshAd.onclick = () => {
+          closeModal();
+          Platform.showRewardedAd('刷新领养池猫格', (ok) => {
+            if (ok) {
+              game.refreshAdoptionPool(false);
+              openCatsModal('adopt');
+            }
+          });
+        };
+      }
+      const btnRefreshCoin = document.getElementById('btnRefreshCoin');
+      if (btnRefreshCoin) {
+        btnRefreshCoin.onclick = () => {
+          if (game.refreshPoolWithCoins()) openCatsModal('adopt');
+        };
+      }
+
+      const btnTestCuddle = document.getElementById('btnTestCuddle');
+      if (btnTestCuddle) btnTestCuddle.onclick = () => { closeModal(); game.triggerCatCuddle(); };
       const btnTestZoom = document.getElementById('btnTestZoom');
       if (btnTestZoom) btnTestZoom.onclick = () => { closeModal(); game.triggerRandomZoomies(); };
       const btnTestFight = document.getElementById('btnTestFight');

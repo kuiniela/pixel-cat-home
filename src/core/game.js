@@ -1,6 +1,7 @@
 (function (global) {
   const PixelCat = (global.PixelCat = global.PixelCat || {});
   const C = PixelCat.Config;
+  const MBTI = PixelCat.MBTI;
   const Audio = PixelCat.Audio;
   const Platform = PixelCat.Platform;
 
@@ -46,8 +47,11 @@
       this.shakeTime = 0;
       this.shakeMag = 0;
 
-      // 选中猫猫 / 调试辅助
+      // 选中猫猫名片 / 领养池 / 调试辅助
       this.selectedCatId = null;
+      this.inspectTimer = 0;
+      this.adoptionPool = [];
+      this.cuddleCooldown = 12;
       this.showZGuide = false;
 
       // 统计与自动存档
@@ -72,29 +76,36 @@
       if (typeof this.onToast === 'function') this.onToast(msg);
     }
 
-    _createCatFromBreed(breed, saved = null, spotId = null) {
+    _createCatFromBreed(breed, saved = null, spotId = null, forcedMbti = null, forcedName = null) {
       const startSpot = spotId ? C.SPOTS[spotId] : null;
       const x = startSpot ? startSpot.x : rand(28, 110);
       const y = startSpot ? startSpot.y : rand(118, 174);
       const z = startSpot ? startSpot.z : 0;
+      const mbti = forcedMbti || (saved && saved.mbti) || MBTI.rollForBreed(breed);
+      const mbtiInfo = MBTI.getInfo(mbti);
+      const mbtiMod = MBTI.getModifiers(mbti);
 
       return {
         id: saved ? saved.id : `${breed.id}_${Date.now()}_${Math.floor(Math.random() * 999)}`,
         breedId: breed.id,
-        name: saved ? saved.name : breed.name,
+        name: forcedName || (saved ? saved.name : breed.name),
         breed: breed.breed,
         trait: breed.trait,
         pitch: breed.pitch,
+        mbti,
+        mbtiInfo,
+        mbtiMod,
         statsMod: breed.statsMod,
         palette: breed.palette,
         x, y, z,
         dir: Math.random() > 0.5 ? 1 : -1,
         state: startSpot ? 'sit' : 'wander',
-        stateTimer: rand(2.5, 5.5),
+        stateTimer: rand(4.5, 8.5),
         targetX: x,
         targetY: y,
         spotId: spotId || null,
         pendingAction: null,
+        cuddlePartnerId: null,
         jump: null,
 
         // 生理与情感指标
@@ -142,6 +153,18 @@
         this.cats[1].state = 'sit';
         this.cats[1].stateTimer = 9;
       }
+      if (save && Array.isArray(save.adoptionPool) && save.adoptionPool.length === 3) {
+        this.adoptionPool = save.adoptionPool.map((o) => {
+          const breed = C.CAT_BREEDS.find((b) => b.id === o.breedId) || C.CAT_BREEDS[2];
+          return Object.assign({}, o, {
+            breed: breed.breed,
+            palette: breed.palette,
+            mbtiInfo: MBTI.getInfo(o.mbti),
+          });
+        });
+      } else {
+        this.refreshAdoptionPool(true);
+      }
       this._notifyUI();
     }
 
@@ -153,10 +176,18 @@
         timeMode: this.timeMode,
         timeOfDay: this.timeOfDay,
         stats: this.stats,
+        adoptionPool: this.adoptionPool.map((o) => ({
+          offerId: o.offerId,
+          breedId: o.breedId,
+          name: o.name,
+          price: o.price,
+          mbti: o.mbti,
+        })),
         cats: this.cats.map((c) => ({
           id: c.id,
           breedId: c.breedId,
           name: c.name,
+          mbti: c.mbti,
           hunger: Math.round(c.hunger),
           energy: Math.round(c.energy),
           mood: Math.round(c.mood),
@@ -255,15 +286,19 @@
       }
 
       if (removed > 0) {
-        const reward = removed * C.SCOOP_REWARD;
+        const hasTidyJ = this.cats.some((c) => c.mbtiMod && c.mbtiMod.isJ);
+        const jBonus = hasTidyJ ? 3 : 0;
+        const reward = removed * C.SCOOP_REWARD + jBonus;
         this.coins += reward;
         this.stats.totalScoops += removed;
         Audio.scoop();
         Platform.vibrateShort();
         const lb = C.SPOTS.litterBox;
-        this.spawnFloatingText(lb.x + 4, lb.y - 10, `铲屎 +${reward}`, '#72efdd');
+        const label = jBonus > 0 ? `洁癖加成 +${reward}` : `铲屎 +${reward}`;
+        this.spawnFloatingText(lb.x + 4, lb.y - 10, label, '#72efdd');
         for (const c of this.cats) {
-          c.mood = clamp(c.mood + 6 * removed, 0, 100);
+          const moodGain = (c.mbtiMod && c.mbtiMod.isJ ? 11 : 6) * removed;
+          c.mood = clamp(c.mood + moodGain, 0, 100);
         }
         this.save();
         this._notifyUI();
@@ -272,31 +307,88 @@
       return false;
     }
 
-    adoptCat(breedId) {
-      const breed = C.CAT_BREEDS.find((b) => b.id === breedId);
+    _makeOffer(breed, usedNames) {
+      const namePool = [breed.name, ...(breed.altNames || [])];
+      const available = namePool.filter((n) => !usedNames.has(n));
+      const chosenName = available.length > 0 ? pick(available) : `${breed.name}${Math.floor(rand(2, 9))}`;
+      usedNames.add(chosenName);
+      const mbti = MBTI.rollForBreed(breed);
+      return {
+        offerId: `offer_${Date.now()}_${Math.floor(Math.random() * 9999)}`,
+        breedId: breed.id,
+        name: chosenName,
+        breed: breed.breed,
+        palette: breed.palette,
+        price: breed.price,
+        mbti,
+        mbtiInfo: MBTI.getInfo(mbti),
+      };
+    }
+
+    refreshAdoptionPool(silent = false) {
+      const usedNames = new Set(this.cats.map((c) => c.name));
+      const unowned = C.CAT_BREEDS.filter((b) => !this.cats.some((c) => c.breedId === b.id));
+      const poolSource = unowned.length >= 3 ? [...unowned] : [...unowned, ...C.CAT_BREEDS];
+      const pickedBreeds = [];
+      for (let i = 0; i < 3; i++) {
+        const candidates = poolSource.filter((b) => !pickedBreeds.includes(b));
+        const b = pick(candidates.length ? candidates : C.CAT_BREEDS);
+        pickedBreeds.push(b);
+      }
+      this.adoptionPool = pickedBreeds.map((b) => this._makeOffer(b, usedNames));
+      if (!silent) {
+        Audio.click();
+        this.toast('✨ 领养中心已刷出一批新猫格的猫猫！');
+        this.save();
+        this._notifyUI();
+      }
+    }
+
+    refreshPoolWithCoins() {
+      if (this.coins < C.POOL_REFRESH_COST) {
+        this.toast(`猫币不足（需要 ${C.POOL_REFRESH_COST}），可以看广告免费刷新！`);
+        return false;
+      }
+      this.coins -= C.POOL_REFRESH_COST;
+      this.refreshAdoptionPool(false);
+      return true;
+    }
+
+    adoptOffer(offerId) {
+      const idx = this.adoptionPool.findIndex((o) => o.offerId === offerId);
+      if (idx < 0) return false;
+      if (this.cats.length >= C.MAX_CATS) {
+        this.toast(`猫窝目前最多容纳 ${C.MAX_CATS} 只猫哦~`);
+        return false;
+      }
+      const offer = this.adoptionPool[idx];
+      const breed = C.CAT_BREEDS.find((b) => b.id === offer.breedId);
       if (!breed) return false;
-      if (this.cats.some((c) => c.breedId === breedId)) {
-        this.toast(`${breed.name} 已经在你家住下啦！`);
+      if (this.coins < offer.price) {
+        this.toast(`还差 ${offer.price - this.coins} 猫币，去打工就能领养 ${offer.name}！`);
         return false;
       }
-      if (this.coins < breed.price) {
-        this.toast(`还差 ${breed.price - this.coins} 猫币，去打工就能领养 ${breed.name}！`);
-        return false;
-      }
-      this.coins -= breed.price;
-      const newCat = this._createCatFromBreed(breed, null, null);
+      this.coins -= offer.price;
+      const newCat = this._createCatFromBreed(breed, null, null, offer.mbti, offer.name);
       newCat.x = 68;
       newCat.y = 148;
       newCat.z = 20;
       newCat.state = 'sit';
-      newCat.stateTimer = 2.5;
+      newCat.stateTimer = 4.0;
       this._startJump(newCat, { x: 68, y: 148, z: 0 }, 'sit', 14);
-      this._setBubble(newCat, 'heart', 2.4);
+      this._setBubble(newCat, 'heart', 2.6);
       this.cats.push(newCat);
+      this.selectedCatId = newCat.id;
+      this.inspectTimer = 5.0;
+
+      // 立刻补齐这一个领养空位
+      const usedNames = new Set([...this.cats.map((c) => c.name), ...this.adoptionPool.map((o) => o.name)]);
+      const nextBreed = pick(C.CAT_BREEDS);
+      this.adoptionPool.splice(idx, 1, this._makeOffer(nextBreed, usedNames));
 
       Audio.meow(breed.pitch);
       this._spawnHearts(newCat.x + 5, newCat.y - 6, 6);
-      this.spawnFloatingText(newCat.x + 4, newCat.y - 14, `欢迎 ${newCat.name}!`, '#ff8fab');
+      this.spawnFloatingText(newCat.x + 4, newCat.y - 14, `欢迎 [${newCat.mbti}] ${newCat.name}!`, '#ff8fab');
       this.save();
       this._notifyUI();
       return true;
@@ -364,6 +456,15 @@
       this._startFight(this.cats[0], this.cats[1]);
     }
 
+    triggerCatCuddle() {
+      if (this.cats.length < 2) {
+        this.toast('至少需要两只猫才能贴贴蹭头~');
+        return;
+      }
+      if (this.activeFight) this._breakUpFight();
+      this._startCuddle(this.cats[0], this.cats[1]);
+    }
+
     handleCanvasTap(pxX, pxY) {
       // 1. 优先检查是否在劝架
       if (this.activeFight) {
@@ -427,6 +528,7 @@
 
     _petCat(cat) {
       this.selectedCatId = cat.id;
+      this.inspectTimer = 4.2;
       cat.squash = 0.28;
       Platform.vibrateShort();
 
@@ -446,20 +548,23 @@
         return;
       }
 
+      const mod = cat.mbtiMod;
       cat.petCd = C.PET_COOLDOWN;
       cat.mood = clamp(cat.mood + 10, 0, 100);
-      cat.affection = clamp(cat.affection + 4, 0, 100);
+      cat.affection = clamp(cat.affection + Math.round(4 * mod.petAffectionMult), 0, 100);
       this.stats.totalPets += 1;
 
       Audio.meow(cat.pitch);
-      this._setBubble(cat, 'heart', 1.5);
-      this._spawnHearts(cat.x + 5, cat.y - cat.z - 5, 3);
+      this._setBubble(cat, 'heart', 1.6);
+      this._spawnHearts(cat.x + 5, cat.y - cat.z - 5, mod.isF ? 4 : 3);
 
-      // 撸猫开心偶尔掉落小费猫币
-      if (Math.random() < 0.45) {
-        const bonus = Math.floor(rand(2, 5));
+      // MBTI 性格影响撸猫回馈（E/F 更容易掉小费，T 高好感触发反差萌大币！）
+      if (Math.random() < mod.petCoinChance) {
+        const isTsundereMelt = !mod.isF && cat.affection >= 45;
+        const bonus = isTsundereMelt ? Math.floor(rand(4, 7)) : Math.floor(rand(2, 5));
         this.coins += bonus;
-        this.spawnFloatingText(cat.x + 5, cat.y - cat.z - 10, `开心 +${bonus}`, '#ffd166');
+        const text = isTsundereMelt ? `傲娇松口 +${bonus}` : `开心 +${bonus}`;
+        this.spawnFloatingText(cat.x + 5, cat.y - cat.z - 10, text, '#ffd166');
       } else {
         this.spawnFloatingText(cat.x + 5, cat.y - cat.z - 10, `${cat.name} ♥`, '#ff8fab');
       }
@@ -467,7 +572,7 @@
       // 撸猫时如果正在闲逛，短暂停下来享受
       if (cat.state === 'wander') {
         cat.state = 'sit';
-        cat.stateTimer = 1.8;
+        cat.stateTimer = 2.4;
       }
 
       this.save();
@@ -606,16 +711,39 @@
       this._notifyUI();
     }
 
+    _startCuddle(catA, catB) {
+      this._releaseSpot(catA);
+      this._releaseSpot(catB);
+      const midX = clamp((catA.x + catB.x) / 2, 26, 106);
+      const midY = clamp(Math.max(catA.y, catB.y, 126), 120, 174);
+      catA.x = midX - 7; catA.y = midY; catA.z = 0; catA.jump = null; catA.dir = 1;
+      catB.x = midX + 7; catB.y = midY; catB.z = 0; catB.jump = null; catB.dir = -1;
+      catA.state = 'cuddle'; catA.stateTimer = rand(4.5, 6.5);
+      catB.state = 'cuddle'; catB.stateTimer = catA.stateTimer;
+      this._setBubble(catA, 'heart', catA.stateTimer);
+      this._setBubble(catB, 'heart', catB.stateTimer);
+      catA.mood = clamp(catA.mood + 12, 0, 100);
+      catB.mood = clamp(catB.mood + 12, 0, 100);
+      catA.affection = clamp(catA.affection + 2, 0, 100);
+      catB.affection = clamp(catB.affection + 2, 0, 100);
+      this.cuddleCooldown = rand(26, 44);
+      Audio.purr();
+      this._spawnHearts(midX + 5, midY - 6, 4);
+      this.spawnFloatingText(midX + 5, midY - 12, `💕 ${catA.name} & ${catB.name} 贴贴`, '#ff8fab');
+      this._notifyUI();
+    }
+
     _chooseNextAction(cat) {
       cat.pendingAction = null;
+      const mod = cat.mbtiMod;
 
-      // 1. 便意满了去猫砂盆
+      // 1. 便意满了去猫砂盆（J 型洁癖猫更早嫌弃脏猫砂盆！）
       if (cat.bladder >= 76) {
-        if (this.poops.length >= C.MAX_POOPS) {
+        if (this.poops.length >= mod.dirtyThreshold + 2 || this.poops.length >= C.MAX_POOPS) {
           cat.mood = clamp(cat.mood - 12, 0, 100);
           this._setBubble(cat, 'angry', 2.6);
           Audio.hiss();
-          this.toast(`${cat.name} 嫌猫砂盆太脏了，快帮忙铲屎吧！`);
+          this.toast(`[${cat.mbti}] ${cat.name} 嫌猫砂盆太脏了，快帮忙铲屎吧！`);
         } else {
           this._sendCatToPoop(cat);
           return;
@@ -628,33 +756,52 @@
         return;
       }
 
-      // 3. 困了找个舒服的高台/沙发/地毯睡懒觉
+      // 3. 困了找个舒服的高台/沙发/地毯睡懒觉（I 型偏爱高台/纸箱，E 型偏爱沙发/地毯）
       if (cat.energy <= 42) {
-        const sleepSpots = ['sofaLeft', 'sofaRight', 'treeTop', 'treeMid', 'windowSill', 'cardboardBox', 'rugCenter'];
+        const sleepSpots = mod.isE
+          ? ['sofaLeft', 'sofaRight', 'rugCenter', 'windowSill', 'treeMid']
+          : ['cardboardBox', 'treeTop', 'windowSill', 'wallShelf', 'sofaLeft'];
         const free = sleepSpots.filter((id) => !this._isSpotOccupied(id, cat.id));
         const chosen = C.SPOTS[pick(free.length ? free : ['rugCenter'])];
         this._startJump(cat, chosen, 'sleep', chosen.z > 20 ? 20 : 12, chosen.id);
         return;
       }
 
-      // 4. 偶尔触发跑酷（白天克制，夜晚更常见，保留惊喜感而非整天亢奋）
+      // 4. MBTI 驱动的跑酷概率（N/P 型更容易突发跑酷，夜晚概率翻倍）
       const nightBoost = this.timeOfDay === 'night' ? 2.6 : 1.0;
-      const zoomProb = 0.045 * cat.statsMod.zoomieChance * nightBoost;
-      if (cat.energy >= 68 && Math.random() < zoomProb) {
+      const zoomProb = 0.042 * cat.statsMod.zoomieChance * mod.zoomieMult * nightBoost;
+      if (cat.energy >= 66 && Math.random() < zoomProb) {
         this._startZoomies(cat);
         return;
       }
 
-      // 5. 如果当前已经在高台/沙发上，55% 概率继续赖在原地打盹或看风景（像真猫一样懒洋洋！）
-      if (cat.spotId && Math.random() < 0.55) {
+      // 5. E / F 社牛猫主动找其他地板上的小伙伴贴贴蹭头！
+      if (this.cats.length >= 2 && this.cuddleCooldown <= 0 && !this.activeFight && Math.random() < mod.socialChance) {
+        const partner = this.cats.find(
+          (other) => other.id !== cat.id && other.z < 1 && (other.state === 'sit' || other.state === 'wander')
+        );
+        if (partner) {
+          if (cat.z > 0.5) {
+            this._startJump(cat, { x: clamp(partner.x - 10, 18, 112), y: partner.y, z: 0 }, 'sit', 14);
+          } else {
+            this._startCuddle(cat, partner);
+          }
+          return;
+        }
+      }
+
+      // 6. 如果当前已经在高台/沙发上，I 型更爱继续赖着独处
+      if (cat.spotId && Math.random() < (mod.isE ? 0.45 : 0.65)) {
         cat.state = Math.random() < 0.5 ? 'sleep' : 'sit';
         cat.stateTimer = cat.state === 'sleep' ? rand(14, 24) : rand(7, 13);
         return;
       }
 
-      // 6. 35% 概率跳上一个空着的高台/纸箱看风景，其余在地板悠闲溜达
-      if (Math.random() < 0.35) {
-        const perchSpots = ['treeTop', 'treeMid', 'windowSill', 'wallShelf', 'sofaLeft', 'sofaRight', 'cardboardBox'];
+      // 7. 根据 I/E 偏好决定是否跳上高台/钻纸箱
+      if (Math.random() < mod.soloPerchChance) {
+        const perchSpots = mod.isE
+          ? ['sofaLeft', 'sofaRight', 'treeMid', 'windowSill', 'treeTop']
+          : ['cardboardBox', 'treeTop', 'wallShelf', 'windowSill', 'treeMid'];
         const free = perchSpots.filter((id) => !this._isSpotOccupied(id, cat.id));
         if (free.length > 0) {
           const chosen = C.SPOTS[pick(free)];
@@ -663,7 +810,7 @@
         }
       }
 
-      // 7. 在地板悠闲闲逛（若在高处必须先跳回 z=0 地板）
+      // 8. 在地板悠闲闲逛（若在高处必须先跳回 z=0 地板）
       if (cat.z > 0.5) {
         this._startJump(cat, {
           x: rand(C.FLOOR_BOUNDS.minX + 6, C.FLOOR_BOUNDS.maxX - 6),
@@ -674,7 +821,6 @@
         this._releaseSpot(cat);
         cat.z = 0;
         cat.state = 'wander';
-        // 每次走一段舒适的短距离，不来回狂奔
         cat.targetX = clamp(cat.x + rand(-36, 36), C.FLOOR_BOUNDS.minX + 4, C.FLOOR_BOUNDS.maxX - 4);
         cat.targetY = clamp(cat.y + rand(-24, 24), C.FLOOR_BOUNDS.minY + 4, C.FLOOR_BOUNDS.maxY - 4);
         cat.stateTimer = rand(4.5, 7.5);
@@ -706,10 +852,10 @@
         cat.hunger = clamp(cat.hunger - 1.1 * dt, 0, 100);
         cat.mood = clamp(cat.mood + 2.0 * dt, 0, 100);
       } else {
-        cat.hunger = clamp(cat.hunger - 0.52 * cat.statsMod.hungerDrain * dt, 0, 100);
-        cat.energy = clamp(cat.energy - 0.45 * cat.statsMod.energyDrain * dt, 0, 100);
+        cat.hunger = clamp(cat.hunger - 0.52 * cat.statsMod.hungerDrain * cat.mbtiMod.hungerMult * dt, 0, 100);
+        cat.energy = clamp(cat.energy - 0.45 * cat.statsMod.energyDrain * cat.mbtiMod.energyMult * dt, 0, 100);
         cat.bladder = clamp(cat.bladder + 0.34 * dt, 0, 100);
-        if (this.poops.length >= 3) {
+        if (this.poops.length >= cat.mbtiMod.dirtyThreshold) {
           cat.mood = clamp(cat.mood - 1.1 * dt, 0, 100);
         }
       }
@@ -831,7 +977,7 @@
             cat.affection = clamp(cat.affection + 2, 0, 100);
             if (this.wandRewardCd <= 0) {
               this.wandRewardCd = 1.5;
-              const bonus = Math.floor(rand(3, 6));
+              const bonus = Math.floor(rand(3, 6)) + (cat.mbtiMod ? cat.mbtiMod.wandBonus : 0);
               this.coins += bonus;
               Audio.meow(cat.pitch * 1.08);
               this._spawnHearts(cat.x + 6, cat.y - cat.z - 6, 3);
@@ -884,7 +1030,7 @@
           cat.affection = clamp(cat.affection + 2, 0, 100);
           if (this.wandRewardCd <= 0) {
             this.wandRewardCd = 1.5;
-            const bonus = Math.floor(rand(2, 5));
+            const bonus = Math.floor(rand(2, 5)) + (cat.mbtiMod ? cat.mbtiMod.wandBonus : 0);
             this.coins += bonus;
             Audio.meow(cat.pitch * 1.05);
             this._spawnHearts(cat.x + 5, cat.y - 6, 2);
@@ -1029,7 +1175,7 @@
         return;
       }
 
-      if (cat.state === 'sit') {
+      if (cat.state === 'sit' || cat.state === 'cuddle') {
         cat.stateTimer -= dt;
         if (cat.stateTimer <= 0) {
           this._chooseNextAction(cat);
@@ -1111,6 +1257,10 @@
 
     update(dt) {
       if (this.wandRewardCd > 0) this.wandRewardCd -= dt;
+      if (this.cuddleCooldown > 0) this.cuddleCooldown -= dt;
+      if (this.inspectTimer > 0) {
+        this.inspectTimer = Math.max(0, this.inspectTimer - dt);
+      }
       if (this.shakeTime > 0) this.shakeTime = Math.max(0, this.shakeTime - dt);
 
       // 同步现实世界时间（每 5 秒检查一次本机时钟，自然随真实白天/黄昏/夜晚过渡）
@@ -1167,7 +1317,9 @@
               for (let j = i + 1; j < floorCats.length; j++) {
                 const a = floorCats[i], b = floorCats[j];
                 if (dist(a.x, a.y, b.x, b.y) < 20) {
-                  const chance = 0.18 * ((a.statsMod.fightChance + b.statsMod.fightChance) / 2);
+                  const hasPeacemaker = this.cats.some((c) => c.mbti === 'ENFJ');
+                  const mbtiFight = ((a.mbtiMod.fightMult + b.mbtiMod.fightMult) / 2) * (hasPeacemaker ? 0.55 : 1.0);
+                  const chance = 0.16 * ((a.statsMod.fightChance + b.statsMod.fightChance) / 2) * mbtiFight;
                   if (Math.random() < chance) {
                     this._startFight(a, b);
                   } else {

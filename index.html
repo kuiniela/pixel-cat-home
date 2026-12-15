@@ -146,6 +146,79 @@
       to   { transform: translate(-50%, -106%) scale(1.06); }
     }
 
+    /* 点击猫猫时弹出的轻量 MBTI 名片 */
+    .cat-mini-card {
+      position: absolute;
+      left: 8px;
+      right: 8px;
+      bottom: 8px;
+      background: rgba(38, 24, 19, 0.92);
+      border: 1.5px solid #8d6e63;
+      border-radius: 12px;
+      padding: 7px 10px;
+      display: none;
+      flex-direction: column;
+      gap: 3px;
+      pointer-events: none;
+      z-index: 14;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+    }
+    .cat-mini-card.show { display: flex; }
+    .cat-mini-top {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #ffe6a7;
+    }
+    .cat-mini-quote {
+      font-size: 11px;
+      color: #dfd0be;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* MBTI 彩色徽章与猫格信息 */
+    .mbti-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1px 6px;
+      border-radius: 6px;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 11px;
+      font-weight: 800;
+      color: #ffffff;
+      letter-spacing: 0.5px;
+      flex-shrink: 0;
+    }
+    .cat-quote {
+      font-size: 11px;
+      color: #e6d5c3;
+      font-style: italic;
+    }
+    .cat-perk {
+      font-size: 11px;
+      color: #a8f0e4;
+      background: rgba(42, 157, 143, 0.16);
+      border: 1px solid rgba(114, 239, 221, 0.25);
+      border-radius: 7px;
+      padding: 3px 7px;
+    }
+    .pool-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .pool-actions {
+      display: flex;
+      gap: 6px;
+    }
+
     /* 轻提示 Toast */
     .toast {
       position: absolute;
@@ -505,6 +578,7 @@
     <main class="stage">
       <canvas id="gameCanvas" width="144" height="204"></canvas>
       <div id="fxLayer" class="fx-layer"></div>
+      <div id="catMiniCard" class="cat-mini-card"></div>
       <div id="toast" class="toast"></div>
     </main>
 
@@ -557,6 +631,7 @@
   <!-- 模块化脚本（无需打包工具，双击 index.html 即可离线运行） -->
   <script src="src/platform/sdk.js"></script>
   <script src="src/core/config.js"></script>
+  <script src="src/core/mbti.js"></script>
   <script src="src/core/audio.js"></script>
   <script src="src/core/game.js"></script>
   <script src="src/render/renderer.js"></script>
