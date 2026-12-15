@@ -32,9 +32,10 @@
       this.floatingTexts = [];
       this.activeFight = null;
       this.fightCooldown = 48;
-      this.timeOfDay = 'day'; // 'day' | 'sunset' | 'night'
+      this.timeMode = 'realtime'; // 'realtime' | 'day' | 'sunset' | 'night'
+      this.timeOfDay = this.getRealTimeOfDay();
       this.dayTimer = 0;
-      this.autoTimeCycle = true;
+      this._ftSeq = 0;
 
       // 逗猫棒模式
       this.wandMode = false;
@@ -106,6 +107,7 @@
         // 反馈与表现（Juice）
         squash: 0,
         petCd: 0,
+        wandJumpCd: 0,
         bubble: null,
         bubbleTimer: 0,
         zoomWaypoints: 0,
@@ -118,7 +120,8 @@
         this.coins = typeof save.coins === 'number' ? save.coins : C.INITIAL_COINS;
         this.food = typeof save.food === 'number' ? save.food : 75;
         this.poops = Array.isArray(save.poops) ? save.poops : [];
-        this.timeOfDay = save.timeOfDay || 'day';
+        this.timeMode = save.timeMode || 'realtime';
+        this.timeOfDay = this.timeMode === 'realtime' ? this.getRealTimeOfDay() : this.timeMode;
         this.stats = Object.assign(this.stats, save.stats || {});
         const initialSpots = ['treeTop', 'sofaLeft', 'rugCenter', 'windowSill', 'wallShelf', 'cardboardBox'];
         this.cats = save.cats.map((sc, idx) => {
@@ -147,6 +150,7 @@
         coins: Math.floor(this.coins),
         food: Math.round(this.food),
         poops: this.poops,
+        timeMode: this.timeMode,
         timeOfDay: this.timeOfDay,
         stats: this.stats,
         cats: this.cats.map((c) => ({
@@ -171,7 +175,8 @@
       this.particles = [];
       this.floatingTexts = [];
       this.activeFight = null;
-      this.timeOfDay = 'day';
+      this.timeMode = 'realtime';
+      this.timeOfDay = this.getRealTimeOfDay();
       this.wandMode = false;
       this.stats = { totalPets: 0, totalScoops: 0, totalWorks: 0, totalBreakups: 0 };
       this._initFromSaveOrFresh();
@@ -297,31 +302,45 @@
       return true;
     }
 
+    getRealTimeOfDay() {
+      const h = new Date().getHours();
+      if (h >= 6 && h < 17) return 'day';
+      if (h >= 17 && h < 19) return 'sunset';
+      return 'night';
+    }
+
+    getRealClockText() {
+      const d = new Date();
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mm = String(d.getMinutes()).padStart(2, '0');
+      return `${hh}:${mm}`;
+    }
+
     toggleWandMode(forceVal = null) {
       this.wandMode = forceVal !== null ? forceVal : !this.wandMode;
       Audio.click();
       if (this.wandMode) {
-        this.toast('逗猫棒已拿在手上！在画面里滑动吸引猫猫来抓');
+        this.toast('逗猫棒已拿在手上！伸到窗台、猫爬架或高空，就能引猫猫跳上去抓！');
       }
       this._notifyUI();
       return this.wandMode;
     }
 
     cycleTimeOfDay() {
-      const order = ['day', 'sunset', 'night'];
-      const next = order[(order.indexOf(this.timeOfDay) + 1) % order.length];
-      this.timeOfDay = next;
+      const order = ['realtime', 'day', 'sunset', 'night'];
+      const next = order[(order.indexOf(this.timeMode) + 1) % order.length];
+      this.timeMode = next;
+      this.timeOfDay = next === 'realtime' ? this.getRealTimeOfDay() : next;
       this.dayTimer = 0;
       Audio.click();
-      const labels = { day: '☀️ 晴朗白天', sunset: '🌇 温暖黄昏', night: '🌙 静谧夜晚（猫猫更容易跑酷！）' };
-      this.toast(`已切换至 ${labels[next]}`);
-      // 切到夜晚有概率立刻激发一只精力足的猫跑酷
-      if (next === 'night') {
-        const candidate = this.cats.find((c) => c.energy > 45 && c.state !== 'fight' && c.state !== 'jump');
-        if (candidate && Math.random() < 0.7) {
-          this._startZoomies(candidate);
-        }
+      const todNames = { day: '白天', sunset: '黄昏', night: '夜晚' };
+      if (next === 'realtime') {
+        this.toast(`🕒 已同步现实时间（${this.getRealClockText()} · ${todNames[this.timeOfDay]}）`);
+      } else {
+        const labels = { day: '☀️ 手动预览：白天', sunset: '🌇 手动预览：黄昏', night: '🌙 手动预览：夜晚' };
+        this.toast(`${labels[next]}（再点可切回现实时间）`);
       }
+      this.save();
       this._notifyUI();
     }
 
@@ -384,9 +403,26 @@
     }
 
     updateWandPos(pxX, pxY, isActive) {
-      this.wandPos.x = clamp(pxX, 10, C.WIDTH - 10);
-      this.wandPos.y = clamp(pxY, 64, C.HEIGHT - 10);
+      this.wandPos.x = clamp(pxX, 8, C.WIDTH - 8);
+      this.wandPos.y = clamp(pxY, 12, C.HEIGHT - 8);
       this.wandPos.active = isActive;
+    }
+
+    _findWandTargetSpot(wx, wy, cat) {
+      const candidates = ['treeTop', 'treeMid', 'windowSill', 'wallShelf', 'sofaLeft', 'sofaRight', 'cardboardBox'];
+      let best = null;
+      let bestDist = 26;
+      for (const id of candidates) {
+        const sp = C.SPOTS[id];
+        const visualX = sp.x + 6;
+        const visualY = sp.y - sp.z + 4;
+        const d = dist(wx, wy, visualX, visualY);
+        if (d < bestDist && !this._isSpotOccupied(id, cat.id)) {
+          bestDist = d;
+          best = sp;
+        }
+      }
+      return best;
     }
 
     _petCat(cat) {
@@ -647,6 +683,7 @@
 
     _updateCat(cat, dt) {
       if (cat.petCd > 0) cat.petCd = Math.max(0, cat.petCd - dt);
+      if (cat.wandJumpCd > 0) cat.wandJumpCd = Math.max(0, cat.wandJumpCd - dt);
       if (cat.squash > 0) cat.squash = Math.max(0, cat.squash - dt);
       if (cat.bubbleTimer > 0) {
         cat.bubbleTimer -= dt;
@@ -677,25 +714,53 @@
         }
       }
 
-      // 防浮空硬性保护：任何纯地板运动状态强制贴地 (z = 0)
-      if (cat.state === 'wander' || cat.state === 'zoomies' || cat.state === 'chase' || cat.state === 'eat' || cat.state === 'beg' || cat.state === 'poop') {
+      // 防浮空硬性保护：纯地板运动状态强制贴地 (z = 0)；在高台追逗猫棒时允许保留 spotId 的高度
+      if (
+        cat.state === 'wander' ||
+        cat.state === 'zoomies' ||
+        cat.state === 'eat' ||
+        cat.state === 'beg' ||
+        cat.state === 'poop' ||
+        (cat.state === 'chase' && !cat.spotId)
+      ) {
         cat.z = 0;
       }
 
       // 打架中由 activeFight 统一驱动
       if (cat.state === 'fight') return;
 
-      // 逗猫棒激活时，吸引未在打架/拉屎/起跳中的猫过来追！
+      // 逗猫棒激活时，全屋任意高度都能吸引猫猫过来追甚至引跳高台！
       if (this.wandMode && this.wandPos.active && cat.state !== 'jump' && cat.state !== 'poop' && cat.state !== 'eat') {
-        const dWand = dist(cat.x, cat.y, this.wandPos.x, this.wandPos.y);
-        if (dWand < 95 && cat.energy > 15) {
-          if (cat.z > 2) {
-            this._startJump(cat, { x: clamp(this.wandPos.x, 16, 122), y: clamp(this.wandPos.y, 104, 184), z: 0 }, 'chase', 16);
+        const catVisualY = cat.y - cat.z + 4;
+        const dWand = dist(cat.x + 6, catVisualY, this.wandPos.x, this.wandPos.y);
+        if (dWand < 135 && cat.energy > 12) {
+          const lureSpot = this._findWandTargetSpot(this.wandPos.x, this.wandPos.y, cat);
+          if (lureSpot && cat.spotId !== lureSpot.id && cat.wandJumpCd <= 0) {
+            // 逗猫棒悬在窗台/猫爬架/沙发上，引诱猫直接纵身一跃跳上去！
+            cat.wandJumpCd = 0.85;
+            const arc = Math.max(16, Math.abs(lureSpot.z - cat.z) * 0.45 + 14);
+            this._startJump(cat, lureSpot, 'chase', arc, lureSpot.id);
             return;
           }
-          this._releaseSpot(cat);
-          cat.state = 'chase';
-          cat.stateTimer = 1.2;
+          if (!lureSpot && this.wandPos.y > 104 && cat.z > 0.5 && cat.wandJumpCd <= 0) {
+            // 逗猫棒落回地板，高台上的猫跳下来追！
+            cat.wandJumpCd = 0.7;
+            this._startJump(
+              cat,
+              {
+                x: clamp(this.wandPos.x - 4, C.FLOOR_BOUNDS.minX, C.FLOOR_BOUNDS.maxX),
+                y: clamp(this.wandPos.y, C.FLOOR_BOUNDS.minY, C.FLOOR_BOUNDS.maxY),
+                z: 0,
+              },
+              'chase',
+              16
+            );
+            return;
+          }
+          if (cat.state !== 'chase') {
+            cat.state = 'chase';
+            cat.stateTimer = 1.5;
+          }
         }
       }
 
@@ -748,27 +813,77 @@
       if (cat.state === 'chase') {
         if (!this.wandMode || !this.wandPos.active) {
           cat.state = 'sit';
-          cat.stateTimer = 1.5;
+          cat.stateTimer = 3.5;
           return;
         }
-        const tx = clamp(this.wandPos.x - 4, C.FLOOR_BOUNDS.minX, C.FLOOR_BOUNDS.maxX);
+
+        const catVisualX = cat.x + 6;
+        const catVisualY = cat.y - cat.z + 4;
+        const dVisual = dist(catVisualX, catVisualY, this.wandPos.x, this.wandPos.y);
+        cat.dir = this.wandPos.x >= catVisualX ? 1 : -1;
+
+        // 场景 A：猫已经在高台（窗台/猫爬架/沙发）上追逗猫棒
+        if (cat.spotId) {
+          if (dVisual <= 18) {
+            // 在高台上伸爪拍到羽毛！
+            cat.squash = 0.24;
+            cat.mood = clamp(cat.mood + 6, 0, 100);
+            cat.affection = clamp(cat.affection + 2, 0, 100);
+            if (this.wandRewardCd <= 0) {
+              this.wandRewardCd = 1.5;
+              const bonus = Math.floor(rand(3, 6));
+              this.coins += bonus;
+              Audio.meow(cat.pitch * 1.08);
+              this._spawnHearts(cat.x + 6, cat.y - cat.z - 6, 3);
+              this.spawnFloatingText(cat.x + 6, cat.y - cat.z - 12, `高空扑中 +${bonus}`, '#ff8fab');
+              this._notifyUI();
+            }
+          }
+          return;
+        }
+
+        // 场景 B：猫在地板上追逗猫棒
+        const tx = clamp(this.wandPos.x - 6, C.FLOOR_BOUNDS.minX, C.FLOOR_BOUNDS.maxX);
         const ty = clamp(this.wandPos.y, C.FLOOR_BOUNDS.minY, C.FLOOR_BOUNDS.maxY);
         const dx = tx - cat.x;
         const dy = ty - cat.y;
-        const d = Math.sqrt(dx * dx + dy * dy);
-        if (d > 6) {
-          const spd = 56;
-          cat.x += (dx / d) * spd * dt;
-          cat.y += (dy / d) * spd * dt;
+        const dFloor = Math.sqrt(dx * dx + dy * dy);
+
+        // 如果逗猫棒举在半空、猫已经跑到正下方附近，直接原地起跳凌空飞扑！
+        if (this.wandPos.y < cat.y - 16 && Math.abs(this.wandPos.x - catVisualX) < 22 && cat.wandJumpCd <= 0) {
+          cat.wandJumpCd = 0.85;
+          const jumpArc = clamp(cat.y - this.wandPos.y + 4, 16, 34);
+          this._startJump(
+            cat,
+            { x: clamp(this.wandPos.x - 6, C.FLOOR_BOUNDS.minX, C.FLOOR_BOUNDS.maxX), y: cat.y, z: 0 },
+            'chase',
+            jumpArc
+          );
+          if (this.wandRewardCd <= 0) {
+            this.wandRewardCd = 1.6;
+            const bonus = Math.floor(rand(3, 6));
+            this.coins += bonus;
+            Audio.meow(cat.pitch * 1.08);
+            this._spawnHearts(this.wandPos.x, this.wandPos.y - 4, 2);
+            this.spawnFloatingText(this.wandPos.x, this.wandPos.y - 10, `飞扑 +${bonus}`, '#ff8fab');
+            this._notifyUI();
+          }
+          return;
+        }
+
+        if (dFloor > 6) {
+          const spd = 48;
+          cat.x += (dx / dFloor) * spd * dt;
+          cat.y += (dy / dFloor) * spd * dt;
           cat.dir = dx >= 0 ? 1 : -1;
-          if (Math.random() < 0.16) this._spawnDust(cat.x + 4, cat.y + 7, 1);
+          if (Math.random() < 0.14) this._spawnDust(cat.x + 4, cat.y + 7, 1);
         } else {
-          // 抓到逗猫棒！原地开心小跳一下并奖励好感与猫币
+          // 地板扑中逗猫棒
           cat.squash = 0.22;
           cat.mood = clamp(cat.mood + 6, 0, 100);
           cat.affection = clamp(cat.affection + 2, 0, 100);
           if (this.wandRewardCd <= 0) {
-            this.wandRewardCd = 1.6;
+            this.wandRewardCd = 1.5;
             const bonus = Math.floor(rand(2, 5));
             this.coins += bonus;
             Audio.meow(cat.pitch * 1.05);
@@ -776,7 +891,10 @@
             this.spawnFloatingText(cat.x + 5, cat.y - 10, `抓到了 +${bonus}`, '#ff8fab');
             this._notifyUI();
           }
-          this._startJump(cat, { x: clamp(cat.x + rand(-10, 10), 16, 120), y: clamp(cat.y + rand(-6, 6), 104, 184), z: 0 }, 'chase', 12);
+          if (cat.wandJumpCd <= 0) {
+            cat.wandJumpCd = 0.7;
+            this._startJump(cat, { x: clamp(cat.x + rand(-10, 10), 16, 120), y: clamp(cat.y + rand(-6, 6), 112, 184), z: 0 }, 'chase', 13);
+          }
         }
         return;
       }
@@ -978,7 +1096,15 @@
     }
 
     spawnFloatingText(x, y, text, color = '#ffe6a7') {
-      this.floatingTexts.push({ x, y, text, color, life: 1.25, maxLife: 1.25 });
+      this.floatingTexts.push({
+        id: `ft_${++this._ftSeq}`,
+        x,
+        y,
+        text,
+        color,
+        life: 1.35,
+        maxLife: 1.35,
+      });
     }
 
     // ============ 主循环 ============
@@ -987,14 +1113,16 @@
       if (this.wandRewardCd > 0) this.wandRewardCd -= dt;
       if (this.shakeTime > 0) this.shakeTime = Math.max(0, this.shakeTime - dt);
 
-      // 自动昼夜流转（每 90 秒自然切一次，让房间更有真实陪伴感）
-      if (this.autoTimeCycle) {
+      // 同步现实世界时间（每 5 秒检查一次本机时钟，自然随真实白天/黄昏/夜晚过渡）
+      if (this.timeMode === 'realtime') {
         this.dayTimer += dt;
-        if (this.dayTimer >= 90) {
+        if (this.dayTimer >= 5) {
           this.dayTimer = 0;
-          const order = ['day', 'sunset', 'night'];
-          this.timeOfDay = order[(order.indexOf(this.timeOfDay) + 1) % order.length];
-          this._notifyUI();
+          const realTod = this.getRealTimeOfDay();
+          if (realTod !== this.timeOfDay) {
+            this.timeOfDay = realTod;
+            this._notifyUI();
+          }
         }
       }
 

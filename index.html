@@ -65,17 +65,20 @@
     }
     .pill.coin { color: #ffd166; }
     .icon-btn {
-      width: 30px;
+      min-width: 30px;
       height: 28px;
+      padding: 0 6px;
       border-radius: 8px;
       border: 1px solid #6b4c3e;
       background: #52372c;
       color: #fff3d6;
-      font-size: 13px;
+      font-size: 12px;
+      font-weight: 700;
       cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: center;
+      gap: 3px;
     }
     .icon-btn:hover { background: #664538; }
     .icon-btn.active { background: #2a9d8f; border-color: #72efdd; }
@@ -99,6 +102,48 @@
       image-rendering: crisp-edges;
       touch-action: none;
       cursor: pointer;
+    }
+
+    /* 高清中文悬浮提示层（解决低分辨率像素画布中文模糊问题） */
+    .fx-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 12;
+    }
+    .float-tag {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      font-size: 13px;
+      font-weight: 800;
+      white-space: nowrap;
+      letter-spacing: 0.3px;
+      text-shadow:
+        -1.5px -1.5px 0 #2b1a14,
+         1.5px -1.5px 0 #2b1a14,
+        -1.5px  1.5px 0 #2b1a14,
+         1.5px  1.5px 0 #2b1a14,
+         0 2px 4px rgba(0, 0, 0, 0.45);
+      will-change: left, top, opacity;
+    }
+    .fight-callout {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      padding: 3px 9px;
+      border-radius: 10px;
+      background: #e63946;
+      border: 2px solid #fff3d6;
+      color: #fffdf7;
+      font-size: 12px;
+      font-weight: 800;
+      white-space: nowrap;
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.4);
+      animation: fightPulse 0.6s ease-in-out infinite alternate;
+    }
+    @keyframes fightPulse {
+      from { transform: translate(-50%, -100%) scale(0.96); }
+      to   { transform: translate(-50%, -106%) scale(1.06); }
     }
 
     /* 轻提示 Toast */
@@ -459,6 +504,7 @@
     <!-- 核心像素画布舞台 -->
     <main class="stage">
       <canvas id="gameCanvas" width="144" height="204"></canvas>
+      <div id="fxLayer" class="fx-layer"></div>
       <div id="toast" class="toast"></div>
     </main>
 

@@ -26,6 +26,7 @@
 
     const badgeFeed = document.getElementById('badgeFeed');
     const badgeScoop = document.getElementById('badgeScoop');
+    const fxLayer = document.getElementById('fxLayer');
     const toastEl = document.getElementById('toast');
 
     const modalOverlay = document.getElementById('modalOverlay');
@@ -76,7 +77,14 @@
       foodPctVal.textContent = `${Math.round(game.food)}%`;
 
       const todIcons = { day: '☀️', sunset: '🌇', night: '🌙' };
-      btnTime.textContent = todIcons[game.timeOfDay] || '☀️';
+      const icon = todIcons[game.timeOfDay] || '☀️';
+      if (game.timeMode === 'realtime') {
+        btnTime.textContent = `${icon}${game.getRealClockText()}`;
+        btnTime.title = '已同步现实世界时间（点击可手动预览昼夜）';
+      } else {
+        btnTime.textContent = `${icon}预览`;
+        btnTime.title = '手动预览模式（继续点击可切回同步现实时间）';
+      }
 
       badgeFeed.style.display = game.food <= 20 ? 'flex' : 'none';
       if (game.poops.length > 0) {
@@ -349,6 +357,49 @@
       if (btnReset) btnReset.onclick = () => { closeModal(); game.resetSave(); };
     }
 
+    // ============ 高清中文悬浮层渲染 ============
+    const floatNodes = new Map();
+    let fightNode = null;
+
+    function syncFxLayer() {
+      const aliveIds = new Set();
+      for (const ft of game.floatingTexts) {
+        aliveIds.add(ft.id);
+        let el = floatNodes.get(ft.id);
+        if (!el) {
+          el = document.createElement('div');
+          el.className = 'float-tag';
+          el.textContent = ft.text;
+          el.style.color = ft.color;
+          fxLayer.appendChild(el);
+          floatNodes.set(ft.id, el);
+        }
+        el.style.left = `${(ft.x / C.WIDTH) * 100}%`;
+        el.style.top = `${(ft.y / C.HEIGHT) * 100}%`;
+        el.style.opacity = String(Math.min(1, ft.life / (ft.maxLife * 0.45)));
+      }
+      for (const [id, el] of floatNodes.entries()) {
+        if (!aliveIds.has(id)) {
+          el.remove();
+          floatNodes.delete(id);
+        }
+      }
+
+      if (game.activeFight) {
+        if (!fightNode) {
+          fightNode = document.createElement('div');
+          fightNode.className = 'fight-callout';
+          fightNode.textContent = '点我劝架!';
+          fxLayer.appendChild(fightNode);
+        }
+        fightNode.style.left = `${((game.activeFight.x + 4) / C.WIDTH) * 100}%`;
+        fightNode.style.top = `${((game.activeFight.y - 14) / C.HEIGHT) * 100}%`;
+      } else if (fightNode) {
+        fightNode.remove();
+        fightNode = null;
+      }
+    }
+
     // ============ 主渲染循环 ============
     let last = performance.now();
     let hudTick = 0;
@@ -360,6 +411,7 @@
 
       game.update(dt);
       renderer.render(game, t);
+      syncFxLayer();
 
       hudTick += dt;
       if (hudTick >= 0.4) {

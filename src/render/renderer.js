@@ -393,17 +393,9 @@
       this.px(fx + (flip ? -6 : 8), fy - 4, 5, 4, fight.catA.palette.body);
       this.px(fx + (flip ? 7 : -5), fy + 2, 5, 4, fight.catB.palette.body);
 
-      // 红色怒气符号
+      // 红色怒气符号（高清中文“点我劝架!”改由高分辨率 HTML 悬浮层渲染）
       this.px(fx + 2, fy - 14 + jitterY, 2, 4, '#e63946');
       this.px(fx + 2, fy - 9 + jitterY, 2, 1, '#e63946');
-
-      // 闪烁提示标签“点我劝架”
-      this.ctx.font = 'bold 7px monospace';
-      this.ctx.textAlign = 'center';
-      this.ctx.fillStyle = '#2b211e';
-      this.ctx.fillText('点我劝架!', fx + 5, fy - 15);
-      this.ctx.fillStyle = Math.floor(t * 6) % 2 === 0 ? '#ff5e7e' : '#ffe6a7';
-      this.ctx.fillText('点我劝架!', fx + 4, fy - 16);
     }
 
     drawWand(game, t) {
@@ -411,17 +403,22 @@
       const wx = Math.round(game.wandPos.x);
       const wy = Math.round(game.wandPos.y);
       const sway = Math.sin(t * 12) * 2;
-      // 逗猫棒细杆与绳子
+      // 逗猫棒细杆：伸到高处时也保持杆身自然可见
+      const handleX = Math.min(this.W - 2, wx + 26);
+      const handleY = wy < 46 ? wy + 18 : wy - 24;
+      const tipX = wx + 3;
+      const tipY = Math.max(4, wy - 9);
+
       this.ctx.strokeStyle = '#6b4c3e';
       this.ctx.lineWidth = 1;
       this.ctx.beginPath();
-      this.ctx.moveTo(wx + 24, wy - 28);
-      this.ctx.lineTo(wx + 4, wy - 10);
+      this.ctx.moveTo(handleX, handleY);
+      this.ctx.lineTo(tipX, tipY);
       this.ctx.stroke();
 
       this.ctx.strokeStyle = '#fff3d6';
       this.ctx.beginPath();
-      this.ctx.moveTo(wx + 4, wy - 10);
+      this.ctx.moveTo(tipX, tipY);
       this.ctx.lineTo(wx + sway, wy);
       this.ctx.stroke();
 
@@ -487,7 +484,6 @@
 
       this.drawParticles(game);
       this.drawWand(game, t);
-      this.drawFloatingTexts(game);
 
       // 夜晚轻微冷暖滤镜，让暖灯和窗口更治愈
       if (game.timeOfDay === 'night') {
