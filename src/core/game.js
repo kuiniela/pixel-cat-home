@@ -1253,20 +1253,21 @@
       this._releaseSpot(catB);
       const midX = clamp((catA.x + catB.x) / 2, 26, 106);
       const midY = clamp(Math.max(catA.y, catB.y, 128), 120, 174);
-      catA.x = midX - 7; catA.y = midY; catA.z = 0; catA.jump = null; catA.dir = 1;
-      catB.x = midX + 7; catB.y = midY; catB.z = 0; catB.jump = null; catB.dir = -1;
-      catA.state = 'mutual_groom'; catA.stateTimer = rand(5.5, 7.5);
-      catB.state = 'mutual_groom'; catB.stateTimer = catA.stateTimer;
-      this._setBubble(catA, 'heart', catA.stateTimer);
-      this._setBubble(catB, 'heart', catB.stateTimer);
+      // 紧挨着坐下（间距 11px），方便探头舔到对方的脸颊和头顶！
+      catA.x = midX - 6; catA.y = midY; catA.z = 0; catA.jump = null; catA.dir = 1;
+      catB.x = midX + 5; catB.y = midY; catB.z = 0; catB.jump = null; catB.dir = -1;
+      catA.state = 'mutual_groom'; catA.stateTimer = 6.2; catA.groomRole = 'licker'; catA.groomSwapTimer = 3.0;
+      catB.state = 'mutual_groom'; catB.stateTimer = 6.2; catB.groomRole = 'receiver'; catB.groomSwapTimer = 3.0;
+      this._setBubble(catA, 'heart', 6.2);
+      this._setBubble(catB, 'heart', 6.2);
       catA.mood = clamp(catA.mood + 15, 0, 100);
       catB.mood = clamp(catB.mood + 15, 0, 100);
       catA.affection = clamp(catA.affection + 4, 0, 100);
       catB.affection = clamp(catB.affection + 4, 0, 100);
       this.cuddleCooldown = rand(28, 46);
       Audio.purr();
-      this._spawnHearts(midX + 5, midY - 6, 4);
-      this.spawnFloatingText(midX + 5, midY - 12, `👅 ${catA.name} & ${catB.name} 互舔理毛`, '#ff8fab');
+      this._spawnHearts(midX + 4, midY - 6, 4);
+      this.spawnFloatingText(midX + 4, midY - 12, `👅 ${catA.name} & ${catB.name} 互相舔毛`, '#ff8fab');
       this._notifyUI();
     }
 
@@ -1913,10 +1914,27 @@
         return;
       }
 
+      if (cat.state === 'mutual_groom') {
+        cat.stateTimer -= dt;
+        cat.groomSwapTimer = (cat.groomSwapTimer || 3.0) - dt;
+        if (cat.groomSwapTimer <= 0) {
+          // 中途角色互换：原本被舔的猫反过来帮对方舔毛！
+          cat.groomRole = cat.groomRole === 'licker' ? 'receiver' : 'licker';
+          cat.groomSwapTimer = 3.0;
+          if (cat.groomRole === 'licker') {
+            Audio.purr();
+            this._spawnHearts(cat.x + (cat.dir > 0 ? 10 : 1), cat.y - 6, 2);
+          }
+        }
+        if (cat.stateTimer <= 0) {
+          this._chooseNextAction(cat);
+        }
+        return;
+      }
+
       if (
         cat.state === 'sit' ||
         cat.state === 'cuddle' ||
-        cat.state === 'mutual_groom' ||
         cat.state === 'watch_bird' ||
         cat.state === 'loaf' ||
         cat.state === 'stand' ||

@@ -527,8 +527,8 @@
         this.px(gx + 5, oy + 2, 2, 1, '#2b211e');
         this.px(gx + 4, oy + 3, 1, 1, '#ff9ebb');
         this.drawMoodTail(gx + 10, oy + 6, cat, t, 1);
-      } else if (cat.state === 'groom' || cat.state === 'mutual_groom') {
-        // 🧼 舔毛洗脸 / 互相舔毛：端坐抬爪抹脸（保留完整花纹与内耳）
+      } else if (cat.state === 'groom') {
+        // 🧼 自己舔毛洗脸：端坐抬爪抹脸（保留完整花纹与内耳）
         const lick = Math.floor(t * 5) % 2;
         this.px(gx + 2, oy + 3, 8, 6, body);
         this.px(gx + 4, oy + 5, 4, 4, belly);
@@ -544,6 +544,55 @@
         this.px(gx + 5, oy + 3 + lick, 2, 1, '#ff9ebb');
         this.px(gx + 8, oy + 2 - lick, 3, 2, belly);
         this.drawMoodTail(gx + 10, oy + 7, cat, t, 1);
+      } else if (cat.state === 'mutual_groom') {
+        // 👅 真正的双猫互相舔毛动画：一方探头伸粉舌头舔对方脑袋，另一方眯眼低头陶醉享受，中途互换角色！
+        const facingRight = cat.dir >= 0;
+        const isLicker = cat.groomRole !== 'receiver';
+        const lickBeat = Math.floor(t * 4.5) % 2;
+
+        if (isLicker) {
+          // 舔毛方：身体稳坐，头向前探出、伸出粉红小舌头轻舔对方！
+          const lean = facingRight ? (1 + lickBeat) : -(1 + lickBeat);
+          this.px(gx + 2, oy + 3, 8, 6, body);
+          this.px(gx + 4, oy + 5, 4, 4, belly);
+          this.px(gx + 5, oy + 3, 2, 2, stripe);
+          const hx = gx + 2 + lean;
+          const hy = oy + (lickBeat ? 0 : -1);
+          this.px(hx, hy, 7, 5, body);
+          this.px(hx, hy - 1, 2, 1, cat.breedId === 'siamese' ? stripe : body);
+          this.px(hx + 5, hy - 1, 2, 1, cat.breedId === 'siamese' ? stripe : body);
+          this.px(hx + 1, hy, 1, 1, ear);
+          this.px(hx + 5, hy, 1, 1, ear);
+          if (cat.breedId === 'siamese') this.px(facingRight ? hx + 3 : hx, hy + 1, 4, 3, stripe);
+          // 温柔眯眼
+          this.px(facingRight ? hx + 4 : hx + 1, hy + 2, 2, 1, '#2b211e');
+          // 伸向对方脸颊的粉红小舌头！
+          if (lickBeat === 1) {
+            const tongueX = facingRight ? hx + 7 : hx - 2;
+            this.px(tongueX, hy + 2, 2, 2, '#ff6b9d');
+          }
+          this.drawMoodTail(facingRight ? gx + 1 : gx + 10, oy + 7, cat, t, facingRight ? -1 : 1);
+        } else {
+          // 被舔方：放松压低身子、满足闭眼微晃，享受小伙伴的理毛按摩！
+          const bliss = lickBeat ? 1 : 0;
+          this.px(gx + 2, oy + 4, 8, 5, body);
+          this.px(gx + 4, oy + 6, 4, 3, belly);
+          this.px(gx + 5, oy + 4, 2, 1, stripe);
+          const hx = gx + 2;
+          const hy = oy + 1 + bliss;
+          this.px(hx, hy, 8, 4, body);
+          this.px(hx, hy - 1, 2, 1, cat.breedId === 'siamese' ? stripe : body);
+          this.px(hx + 6, hy - 1, 2, 1, cat.breedId === 'siamese' ? stripe : body);
+          this.px(hx + 1, hy, 1, 1, ear);
+          this.px(hx + 6, hy, 1, 1, ear);
+          if (cat.breedId === 'siamese') this.px(hx + 2, hy + 1, 4, 3, stripe);
+          else this.px(hx + 3, hy, 2, 1, stripe);
+          // 陶醉眯眼 ^_^ + 小粉腮红
+          this.px(hx + 1, hy + 2, 2, 1, '#2b211e');
+          this.px(hx + 5, hy + 2, 2, 1, '#2b211e');
+          this.px(hx + 3, hy + 3, 2, 1, '#ff9ebb');
+          this.drawMoodTail(facingRight ? gx + 1 : gx + 10, oy + 7, cat, t, facingRight ? -1 : 1);
+        }
       } else if (cat.state === 'stretch') {
         // 🤸 睡醒弓背伸大懒腰：前爪拉长贴地，屁股高高翘起（保留完整花纹与内耳）
         const s = Math.sin(t * 2.5) > 0 ? 1 : 0;
