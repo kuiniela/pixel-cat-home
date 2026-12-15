@@ -31,7 +31,7 @@
       this.particles = [];
       this.floatingTexts = [];
       this.activeFight = null;
-      this.fightCooldown = 14;
+      this.fightCooldown = 48;
       this.timeOfDay = 'day'; // 'day' | 'sunset' | 'night'
       this.dayTimer = 0;
       this.autoTimeCycle = true;
@@ -133,11 +133,11 @@
           this._createCatFromBreed(orange, null, 'sofaLeft'),
           this._createCatFromBreed(tuxedo, null, 'treeTop'),
         ];
-        // 让大橘开局直接打个盹，奶牛猫蹲猫爬架顶层巡视
+        // 让大橘开局惬意打盹，奶牛猫在猫爬架顶层悠闲俯视
         this.cats[0].state = 'sleep';
-        this.cats[0].stateTimer = 6;
+        this.cats[0].stateTimer = 16;
         this.cats[1].state = 'sit';
-        this.cats[1].stateTimer = 3.2;
+        this.cats[1].stateTimer = 9;
       }
       this._notifyUI();
     }
@@ -203,19 +203,18 @@
       Audio.kibble();
       Platform.vibrateShort();
 
-      const bowl = C.SPOTS.foodBowl;
       for (let i = 0; i < 10; i++) {
         this.particles.push({
           type: 'kibble',
-          x: bowl.x + rand(1, 9),
-          y: bowl.y - rand(4, 12),
-          vx: rand(-12, 12),
-          vy: rand(-22, -6),
+          x: 112 + rand(0, 12),
+          y: 128 - rand(4, 12),
+          vx: rand(-10, 10),
+          vy: rand(-20, -6),
           life: rand(0.35, 0.6),
           color: i % 2 === 0 ? '#8d5524' : '#b0723b',
         });
       }
-      this.spawnFloatingText(bowl.x + 4, bowl.y - 8, '满碗香粮!', '#ffe6a7');
+      this.spawnFloatingText(118, 124, '满碗香粮!', '#ffe6a7');
 
       // 饿着的猫立刻闻香赶来
       for (const cat of this.cats) {
@@ -378,8 +377,7 @@
       }
 
       // 4. 检查是否点到猫粮碗（快速添粮）
-      const fb = C.SPOTS.foodBowl;
-      if (pxX >= fb.x - 4 && pxX <= fb.x + 28 && pxY >= fb.y - 14 && pxY <= fb.y + 14) {
+      if (pxX >= 104 && pxX <= 132 && pxY >= 122 && pxY <= 146) {
         this.refillFood();
         return;
       }
@@ -473,44 +471,47 @@
 
     _sendCatToEat(cat) {
       const bowl = C.SPOTS.foodBowl;
-      const dest = { x: bowl.x - 4 + rand(-3, 3), y: bowl.y + rand(-2, 4), z: 0 };
-      if (cat.z > 2) {
+      const dest = { x: bowl.x + rand(-2, 2), y: bowl.y + rand(-2, 3), z: 0 };
+      if (cat.z > 0.5) {
         cat.pendingAction = 'eat';
         this._startJump(cat, dest, 'eat', 16);
       } else {
         this._releaseSpot(cat);
+        cat.z = 0;
         cat.state = 'wander';
         cat.targetX = dest.x;
         cat.targetY = dest.y;
         cat.pendingAction = 'eat';
-        cat.stateTimer = 6;
+        cat.stateTimer = 8;
       }
     }
 
     _sendCatToPoop(cat) {
       const lb = C.SPOTS.litterBox;
-      const dest = { x: lb.x + rand(1, 7), y: lb.y + rand(-2, 3), z: lb.z };
-      if (cat.z > 4) {
+      const dest = { x: lb.x + rand(-2, 4), y: lb.y + rand(-2, 2), z: 0 };
+      if (cat.z > 0.5) {
         cat.pendingAction = 'poop';
         this._startJump(cat, dest, 'poop', 18);
       } else {
         this._releaseSpot(cat);
+        cat.z = 0;
         cat.state = 'wander';
         cat.targetX = dest.x;
         cat.targetY = dest.y;
         cat.pendingAction = 'poop';
-        cat.stateTimer = 6;
+        cat.stateTimer = 8;
       }
     }
 
     _startZoomies(cat) {
       this._releaseSpot(cat);
       Audio.zoomie();
-      this._setBubble(cat, 'bolt', 3.5);
-      cat.zoomWaypoints = Math.floor(rand(4, 7));
-      if (cat.z > 2) {
-        this._startJump(cat, { x: rand(24, 110), y: rand(115, 175), z: 0 }, 'zoomies', 20);
+      this._setBubble(cat, 'bolt', 3.2);
+      cat.zoomWaypoints = Math.floor(rand(3, 5));
+      if (cat.z > 0.5) {
+        this._startJump(cat, { x: rand(26, 108), y: rand(120, 174), z: 0 }, 'zoomies', 20);
       } else {
+        cat.z = 0;
         cat.state = 'zoomies';
         this._pickZoomTarget(cat);
       }
@@ -539,7 +540,7 @@
         catB,
         timer: 6.5,
       };
-      this.fightCooldown = rand(28, 45);
+      this.fightCooldown = rand(55, 90);
       this.shakeTime = 0.25;
       this.shakeMag = 2.2;
       Audio.hiss();
@@ -592,46 +593,55 @@
       }
 
       // 3. 困了找个舒服的高台/沙发/地毯睡懒觉
-      if (cat.energy <= 34) {
+      if (cat.energy <= 42) {
         const sleepSpots = ['sofaLeft', 'sofaRight', 'treeTop', 'treeMid', 'windowSill', 'cardboardBox', 'rugCenter'];
         const free = sleepSpots.filter((id) => !this._isSpotOccupied(id, cat.id));
         const chosen = C.SPOTS[pick(free.length ? free : ['rugCenter'])];
-        this._startJump(cat, chosen, 'sleep', chosen.z > 20 ? 22 : 14, chosen.id);
+        this._startJump(cat, chosen, 'sleep', chosen.z > 20 ? 20 : 12, chosen.id);
         return;
       }
 
-      // 4. 精力充沛随机触发跑酷（夜晚概率翻倍！）
-      const nightBoost = this.timeOfDay === 'night' ? 2.1 : 1.0;
-      const zoomProb = 0.14 * cat.statsMod.zoomieChance * nightBoost;
-      if (cat.energy >= 58 && Math.random() < zoomProb) {
+      // 4. 偶尔触发跑酷（白天克制，夜晚更常见，保留惊喜感而非整天亢奋）
+      const nightBoost = this.timeOfDay === 'night' ? 2.6 : 1.0;
+      const zoomProb = 0.045 * cat.statsMod.zoomieChance * nightBoost;
+      if (cat.energy >= 68 && Math.random() < zoomProb) {
         this._startZoomies(cat);
         return;
       }
 
-      // 5. 45% 概率跳上一个空着的高台/纸箱看风景，55% 在大空间地板溜达
-      if (Math.random() < 0.45) {
+      // 5. 如果当前已经在高台/沙发上，55% 概率继续赖在原地打盹或看风景（像真猫一样懒洋洋！）
+      if (cat.spotId && Math.random() < 0.55) {
+        cat.state = Math.random() < 0.5 ? 'sleep' : 'sit';
+        cat.stateTimer = cat.state === 'sleep' ? rand(14, 24) : rand(7, 13);
+        return;
+      }
+
+      // 6. 35% 概率跳上一个空着的高台/纸箱看风景，其余在地板悠闲溜达
+      if (Math.random() < 0.35) {
         const perchSpots = ['treeTop', 'treeMid', 'windowSill', 'wallShelf', 'sofaLeft', 'sofaRight', 'cardboardBox'];
         const free = perchSpots.filter((id) => !this._isSpotOccupied(id, cat.id));
         if (free.length > 0) {
           const chosen = C.SPOTS[pick(free)];
-          this._startJump(cat, chosen, Math.random() < 0.35 ? 'sleep' : 'sit', Math.max(15, Math.abs(chosen.z - cat.z) * 0.45 + 14), chosen.id);
+          this._startJump(cat, chosen, Math.random() < 0.5 ? 'sleep' : 'sit', Math.max(14, Math.abs(chosen.z - cat.z) * 0.35 + 12), chosen.id);
           return;
         }
       }
 
-      // 6. 在地板闲逛
-      if (cat.z > 2) {
+      // 7. 在地板悠闲闲逛（若在高处必须先跳回 z=0 地板）
+      if (cat.z > 0.5) {
         this._startJump(cat, {
           x: rand(C.FLOOR_BOUNDS.minX + 6, C.FLOOR_BOUNDS.maxX - 6),
           y: rand(C.FLOOR_BOUNDS.minY + 6, C.FLOOR_BOUNDS.maxY - 6),
           z: 0,
-        }, 'wander', 16);
+        }, 'wander', 14);
       } else {
         this._releaseSpot(cat);
+        cat.z = 0;
         cat.state = 'wander';
-        cat.targetX = rand(C.FLOOR_BOUNDS.minX + 4, C.FLOOR_BOUNDS.maxX - 4);
-        cat.targetY = rand(C.FLOOR_BOUNDS.minY + 4, C.FLOOR_BOUNDS.maxY - 4);
-        cat.stateTimer = rand(3.0, 5.5);
+        // 每次走一段舒适的短距离，不来回狂奔
+        cat.targetX = clamp(cat.x + rand(-36, 36), C.FLOOR_BOUNDS.minX + 4, C.FLOOR_BOUNDS.maxX - 4);
+        cat.targetY = clamp(cat.y + rand(-24, 24), C.FLOOR_BOUNDS.minY + 4, C.FLOOR_BOUNDS.maxY - 4);
+        cat.stateTimer = rand(4.5, 7.5);
       }
     }
 
@@ -643,29 +653,33 @@
         if (cat.bubbleTimer <= 0) cat.bubble = null;
       }
 
-      // 生理数值自然变化（调成适合观察的舒适节奏）
+      // 生理数值自然变化（舒缓惬意的养猫节奏）
       if (cat.state === 'sleep') {
-        cat.energy = clamp(cat.energy + 7.5 * dt, 0, 100);
-        cat.hunger = clamp(cat.hunger - 0.55 * cat.statsMod.hungerDrain * dt, 0, 100);
-        cat.mood = clamp(cat.mood + 1.2 * dt, 0, 100);
+        cat.energy = clamp(cat.energy + 4.8 * dt, 0, 100);
+        cat.hunger = clamp(cat.hunger - 0.32 * cat.statsMod.hungerDrain * dt, 0, 100);
+        cat.mood = clamp(cat.mood + 1.0 * dt, 0, 100);
       } else if (cat.state === 'eat') {
-        const eatAmt = Math.min(this.food, 16 * dt);
+        const eatAmt = Math.min(this.food, 12 * dt);
         this.food = Math.max(0, this.food - eatAmt);
         cat.hunger = clamp(cat.hunger + eatAmt * 1.45, 0, 100);
-        cat.bladder = clamp(cat.bladder + eatAmt * 0.72, 0, 100);
-        cat.mood = clamp(cat.mood + 3.5 * dt, 0, 100);
+        cat.bladder = clamp(cat.bladder + eatAmt * 0.65, 0, 100);
+        cat.mood = clamp(cat.mood + 3.0 * dt, 0, 100);
       } else if (cat.state === 'zoomies') {
-        cat.energy = clamp(cat.energy - 5.0 * dt, 0, 100);
-        cat.hunger = clamp(cat.hunger - 1.6 * dt, 0, 100);
-        cat.mood = clamp(cat.mood + 2.5 * dt, 0, 100);
+        cat.energy = clamp(cat.energy - 4.5 * dt, 0, 100);
+        cat.hunger = clamp(cat.hunger - 1.1 * dt, 0, 100);
+        cat.mood = clamp(cat.mood + 2.0 * dt, 0, 100);
       } else {
-        cat.hunger = clamp(cat.hunger - 0.9 * cat.statsMod.hungerDrain * dt, 0, 100);
-        cat.energy = clamp(cat.energy - 0.75 * cat.statsMod.energyDrain * dt, 0, 100);
-        cat.bladder = clamp(cat.bladder + 0.55 * dt, 0, 100);
-        // 便便过多会慢慢拉低猫的心情
+        cat.hunger = clamp(cat.hunger - 0.52 * cat.statsMod.hungerDrain * dt, 0, 100);
+        cat.energy = clamp(cat.energy - 0.45 * cat.statsMod.energyDrain * dt, 0, 100);
+        cat.bladder = clamp(cat.bladder + 0.34 * dt, 0, 100);
         if (this.poops.length >= 3) {
-          cat.mood = clamp(cat.mood - 1.4 * dt, 0, 100);
+          cat.mood = clamp(cat.mood - 1.1 * dt, 0, 100);
         }
+      }
+
+      // 防浮空硬性保护：任何纯地板运动状态强制贴地 (z = 0)
+      if (cat.state === 'wander' || cat.state === 'zoomies' || cat.state === 'chase' || cat.state === 'eat' || cat.state === 'beg' || cat.state === 'poop') {
+        cat.z = 0;
       }
 
       // 打架中由 activeFight 统一驱动
@@ -711,7 +725,7 @@
             this._setBubble(cat, 'poop', 2.6);
           } else if (next === 'sleep') {
             cat.state = 'sleep';
-            cat.stateTimer = rand(6.5, 11.5);
+            cat.stateTimer = rand(14.0, 24.0);
           } else if (next === 'zoomies') {
             cat.state = 'zoomies';
             this._pickZoomTarget(cat);
@@ -720,12 +734,12 @@
             cat.stateTimer = 1.5;
           } else if (next === 'wander') {
             cat.state = 'wander';
-            cat.targetX = rand(C.FLOOR_BOUNDS.minX + 4, C.FLOOR_BOUNDS.maxX - 4);
-            cat.targetY = rand(C.FLOOR_BOUNDS.minY + 4, C.FLOOR_BOUNDS.maxY - 4);
-            cat.stateTimer = rand(2.5, 4.5);
+            cat.targetX = clamp(cat.x + rand(-34, 34), C.FLOOR_BOUNDS.minX + 4, C.FLOOR_BOUNDS.maxX - 4);
+            cat.targetY = clamp(cat.y + rand(-22, 22), C.FLOOR_BOUNDS.minY + 4, C.FLOOR_BOUNDS.maxY - 4);
+            cat.stateTimer = rand(4.0, 7.0);
           } else {
             cat.state = 'sit';
-            cat.stateTimer = rand(3.5, 6.5);
+            cat.stateTimer = rand(7.0, 13.0);
           }
         }
         return;
@@ -773,7 +787,7 @@
         const d = Math.sqrt(dx * dx + dy * dy);
         cat.stateTimer -= dt;
         if (d > 2.5 && cat.stateTimer > 0) {
-          const spd = 22;
+          const spd = 14; // 优雅慢步闲逛
           cat.x += (dx / d) * spd * dt;
           cat.y += (dy / d) * spd * dt;
           cat.dir = dx >= 0 ? 1 : -1;
@@ -782,12 +796,12 @@
             this._enterEatOrBeg(cat);
           } else if (cat.pendingAction === 'poop') {
             cat.state = 'poop';
-            cat.stateTimer = 2.6;
-            cat.z = C.SPOTS.litterBox.z;
-            this._setBubble(cat, 'poop', 2.6);
+            cat.stateTimer = 2.8;
+            cat.z = 0;
+            this._setBubble(cat, 'poop', 2.8);
           } else {
             cat.state = 'sit';
-            cat.stateTimer = rand(2.2, 4.5);
+            cat.stateTimer = rand(6.5, 12.0);
           }
         }
         return;
@@ -798,28 +812,28 @@
         const dy = cat.targetY - cat.y;
         const d = Math.sqrt(dx * dx + dy * dy);
         cat.stateTimer -= dt;
-        if (Math.random() < 0.4) this._spawnDust(cat.x + 4, cat.y + 7, 1);
+        if (Math.random() < 0.32) this._spawnDust(cat.x + 4, cat.y + 7, 1);
 
         if (d > 4 && cat.stateTimer > 0) {
-          const spd = 76;
+          const spd = 56;
           cat.x += (dx / d) * spd * dt;
           cat.y += (dy / d) * spd * dt;
           cat.dir = dx >= 0 ? 1 : -1;
         } else {
           cat.zoomWaypoints -= 1;
-          if (cat.zoomWaypoints > 0 && cat.energy > 20) {
-            // 跑酷中途 30% 概率飞跃上高台！
-            if (Math.random() < 0.32) {
+          if (cat.zoomWaypoints > 0 && cat.energy > 22) {
+            this._pickZoomTarget(cat);
+          } else {
+            // 跑酷收尾：50% 概率帅气跳上沙发或猫爬架高台歇息（不再在高处带着 Z 轴满地滑行！）
+            if (Math.random() < 0.5) {
               const high = pick([C.SPOTS.sofaLeft, C.SPOTS.treeMid, C.SPOTS.windowSill]);
               if (!this._isSpotOccupied(high.id, cat.id)) {
-                this._startJump(cat, high, 'zoomies', 24, high.id);
+                this._startJump(cat, high, 'sit', 22, high.id);
                 return;
               }
             }
-            this._pickZoomTarget(cat);
-          } else {
             cat.state = 'sit';
-            cat.stateTimer = 3.0;
+            cat.stateTimer = rand(6.0, 10.0);
           }
         }
         return;
@@ -872,8 +886,8 @@
           if (this.poops.length < C.MAX_POOPS) {
             this.poops.push({
               id: `poop_${Date.now()}_${Math.floor(Math.random() * 999)}`,
-              x: lb.x + rand(1, 13),
-              y: lb.y + rand(1, 7),
+              x: lb.x + rand(-4, 11),
+              y: lb.y + rand(2, 8),
             });
           }
           // 拉完屎开心跑出猫砂盆（真实猫拉完屎就会狂喜冲出去！）
@@ -1024,12 +1038,12 @@
             for (let i = 0; i < floorCats.length; i++) {
               for (let j = i + 1; j < floorCats.length; j++) {
                 const a = floorCats[i], b = floorCats[j];
-                if (dist(a.x, a.y, b.x, b.y) < 22) {
-                  const chance = 0.35 * ((a.statsMod.fightChance + b.statsMod.fightChance) / 2);
+                if (dist(a.x, a.y, b.x, b.y) < 20) {
+                  const chance = 0.18 * ((a.statsMod.fightChance + b.statsMod.fightChance) / 2);
                   if (Math.random() < chance) {
                     this._startFight(a, b);
                   } else {
-                    this.fightCooldown = 10;
+                    this.fightCooldown = 25;
                   }
                   break;
                 }

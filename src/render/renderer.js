@@ -209,31 +209,29 @@
       this.px(49, 179, 2, 2, '#ff9ebb');
       this.px(54, 183, 4, 1, '#ff5e7e');
 
-      // === 猫粮碗 + 储粮罐（根据 game.food 动态显示满/空！） ===
-      const fb = C.SPOTS.foodBowl;
-      // 小食盆底座
-      this.px(fb.x + 8, fb.y - 2, 16, 10, '#e9ecef');
-      this.px(fb.x + 9, fb.y, 14, 7, '#adb5bd');
-      this.px(fb.x + 10, fb.y + 1, 12, 5, '#495057');
+      // === 猫粮碗（固定对齐，猫站在 fb.x=97 刚好低头吃进碗里） ===
+      const bowlX = 110;
+      const bowlY = 132;
+      this.px(bowlX, bowlY - 2, 16, 10, '#e9ecef');
+      this.px(bowlX + 1, bowlY, 14, 7, '#adb5bd');
+      this.px(bowlX + 2, bowlY + 1, 12, 5, '#495057');
       if (game.food > 0) {
         const fillH = Math.max(2, Math.round((game.food / C.FOOD_MAX) * 5));
-        this.px(fb.x + 10, fb.y + 6 - fillH, 12, fillH, '#8d5524');
-        this.px(fb.x + 12, fb.y + 6 - fillH, 4, 1, '#b0723b');
-        this.px(fb.x + 17, fb.y + 7 - fillH, 3, 1, '#b0723b');
+        this.px(bowlX + 2, bowlY + 6 - fillH, 12, fillH, '#8d5524');
+        this.px(bowlX + 4, bowlY + 6 - fillH, 4, 1, '#b0723b');
+        this.px(bowlX + 9, bowlY + 7 - fillH, 3, 1, '#b0723b');
       } else if (Math.floor(t * 3) % 2 === 0) {
-        // 空碗微微闪烁提醒
-        this.px(fb.x + 15, fb.y - 7, 2, 4, '#e63946');
-        this.px(fb.x + 15, fb.y - 2, 2, 1, '#e63946');
+        this.px(bowlX + 7, bowlY - 7, 2, 4, '#e63946');
+        this.px(bowlX + 7, bowlY - 2, 2, 1, '#e63946');
       }
 
       // === 猫砂盆（内含真实便便！） ===
       const lb = C.SPOTS.litterBox;
-      this.px(lb.x - 4, lb.y - 3, 28, 18, '#8ecae6');
-      this.px(lb.x - 2, lb.y - 1, 24, 14, '#e9d8a6');
-      // 猫砂颗粒点缀
-      this.px(lb.x + 2, lb.y + 2, 1, 1, '#cbb57c');
-      this.px(lb.x + 14, lb.y + 8, 1, 1, '#cbb57c');
-      this.px(lb.x + 9, lb.y + 5, 1, 1, '#cbb57c');
+      this.px(lb.x - 8, lb.y - 2, 28, 18, '#8ecae6');
+      this.px(lb.x - 6, lb.y, 24, 14, '#e9d8a6');
+      this.px(lb.x - 2, lb.y + 3, 1, 1, '#cbb57c');
+      this.px(lb.x + 10, lb.y + 9, 1, 1, '#cbb57c');
+      this.px(lb.x + 5, lb.y + 6, 1, 1, '#cbb57c');
 
       // 绘制猫砂盆里的每一坨便便
       for (const poop of game.poops) {
@@ -260,15 +258,19 @@
       const sq = cat.squash > 0 ? Math.sin((cat.squash / 0.28) * Math.PI) : 0;
       const squishY = sq > 0.1 ? 1 : 0;
 
-      const step = Math.floor(t * (cat.state === 'zoomies' || cat.state === 'chase' ? 15 : 7)) % 2;
-      const tailWag = Math.floor(t * 4.5) % 2;
+      const step = Math.floor(t * (cat.state === 'zoomies' || cat.state === 'chase' ? 12 : 4.5)) % 2;
+      const tailWag = Math.floor(t * 2.2) % 2;
 
-      // 地面影子（随高度微缩）
-      const shadowScale = Math.max(0.5, 1 - oz / 95);
+      // 贴合影子逻辑：
+      // - 静止在高台/沙发上时，影子紧贴在猫爪正下方（不会像浮空）；
+      // - 起跳在空中时，影子留在地板 (gx, gy) 上体现跃起高度！
+      const inMidAir = cat.state === 'jump';
+      const shadowY = inMidAir ? gy + 8 : oy + 8;
+      const shadowScale = inMidAir ? Math.max(0.5, 1 - oz / 95) : 1;
       const sw = Math.max(6, Math.round(11 * shadowScale));
-      this.px(gx + Math.round((12 - sw) / 2), gy + 8, sw, 2, 'rgba(35, 18, 10, 0.28)');
+      this.px(gx + Math.round((12 - sw) / 2), shadowY, sw, 2, 'rgba(35, 18, 10, 0.26)');
 
-      // 可选：Z 轴高度辅助线
+      // 可选：Z 轴高度辅助线（仅在手动开启 Z 按钮时显示到地板的参考高度线）
       if (game.showZGuide && oz > 1) {
         for (let y = oy + 9; y < gy + 8; y += 3) {
           this.px(gx + 6, y, 1, 2, '#00f5d4');
@@ -293,7 +295,7 @@
         this.px(gx + 2, oy + 6, 2, 1, '#2b211e');
         this.px(gx + 5, oy + 6, 2, 1, '#2b211e');
         this.px(gx + 10, oy + 7, 2, 1, stripe);
-        const zy = Math.floor((t * 3) % 7);
+        const zy = Math.floor((t * 1.6) % 7);
         this.drawZ(gx + 9, oy - 3 - zy);
       } else if (cat.state === 'sit' || cat.state === 'beg' || cat.state === 'poop') {
         const strain = cat.state === 'poop' ? (Math.floor(t * 10) % 2) : 0;

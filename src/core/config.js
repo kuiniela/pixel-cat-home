@@ -9,10 +9,10 @@
     // 房间划分：上方 0..92 为高墙立体区，下方 92..204 为宽敞 2.5D 地板
     WALL_BOTTOM: 92,
     FLOOR_BOUNDS: {
-      minX: 12,
-      maxX: 124,
-      minY: 102,
-      maxY: 190,
+      minX: 14,
+      maxX: 120,
+      minY: 112,
+      maxY: 188,
     },
 
     // 经济与生态核心数值
@@ -24,18 +24,18 @@
     FIGHT_BREAKUP_REWARD: 10,
     MAX_POOPS: 5,
 
-    // 关键家具与高台点位（包含真实 Z 轴离地高度）
+    // 关键家具与高台点位（像素级校准：脚底 oy+9 = (y - z) + 9 精准落在家具表面）
     SPOTS: {
-      treeTop:      { id: 'treeTop',      name: '猫爬架顶层', x: 112, y: 98,  z: 56, elevated: true },
-      treeMid:      { id: 'treeMid',      name: '猫爬架中层', x: 100, y: 99,  z: 28, elevated: true },
-      windowSill:   { id: 'windowSill',   name: '阳光窗台',   x: 68,  y: 92,  z: 36, elevated: true },
-      wallShelf:    { id: 'wallShelf',    name: '壁挂猫架',   x: 24,  y: 92,  z: 34, elevated: true },
-      sofaLeft:     { id: 'sofaLeft',     name: '沙发左边',   x: 20,  y: 103, z: 12, elevated: true },
-      sofaRight:    { id: 'sofaRight',    name: '沙发右边',   x: 36,  y: 103, z: 12, elevated: true },
-      cardboardBox: { id: 'cardboardBox', name: '快递纸箱',   x: 20,  y: 164, z: 3,  elevated: false },
-      rugCenter:    { id: 'rugCenter',    name: '温暖地毯',   x: 64,  y: 146, z: 0,  elevated: false },
-      foodBowl:     { id: 'foodBowl',     name: '猫粮碗',     x: 102, y: 132, z: 0,  elevated: false },
-      litterBox:    { id: 'litterBox',    name: '猫砂盆',     x: 112, y: 176, z: 2,  elevated: false },
+      treeTop:      { id: 'treeTop',      name: '猫爬架顶层', x: 114, y: 98,  z: 67, elevated: true },
+      treeMid:      { id: 'treeMid',      name: '猫爬架中层', x: 102, y: 98,  z: 37, elevated: true },
+      windowSill:   { id: 'windowSill',   name: '阳光窗台',   x: 67,  y: 93,  z: 48, elevated: true },
+      wallShelf:    { id: 'wallShelf',    name: '壁挂猫架',   x: 25,  y: 93,  z: 47, elevated: true },
+      sofaLeft:     { id: 'sofaLeft',     name: '沙发左边',   x: 16,  y: 107, z: 14, elevated: true },
+      sofaRight:    { id: 'sofaRight',    name: '沙发右边',   x: 34,  y: 107, z: 14, elevated: true },
+      cardboardBox: { id: 'cardboardBox', name: '快递纸箱',   x: 19,  y: 163, z: 0,  elevated: false },
+      rugCenter:    { id: 'rugCenter',    name: '温暖地毯',   x: 64,  y: 145, z: 0,  elevated: false },
+      foodBowl:     { id: 'foodBowl',     name: '猫粮碗',     x: 97,  y: 131, z: 0,  elevated: false },
+      litterBox:    { id: 'litterBox',    name: '猫砂盆',     x: 114, y: 176, z: 0,  elevated: false },
     },
 
     // 猫咪品种与性格预设
