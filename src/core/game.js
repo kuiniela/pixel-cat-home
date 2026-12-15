@@ -109,6 +109,7 @@
         breed: breed.breed,
         trait: breed.trait,
         pitch: breed.pitch,
+        oddEyes: saved ? Boolean(saved.oddEyes) : false,
         mbti,
         mbtiInfo,
         mbtiMod,
@@ -122,6 +123,9 @@
         targetY: y,
         spotId: spotId || null,
         pendingAction: null,
+        pendingJump: null,
+        pendingWalkGoal: null,
+        pendingFloorGoal: null,
         cuddlePartnerId: null,
         jump: null,
 
@@ -221,6 +225,7 @@
           name: c.name,
           nickname: c.nickname || '',
           hasNamed: Boolean(c.hasNamed),
+          oddEyes: Boolean(c.oddEyes),
           mbti: c.mbti,
           hunger: Math.round(c.hunger),
           thirst: Math.round(c.thirst),
@@ -406,18 +411,7 @@
     }
 
     _sendCatToFishTank(cat) {
-      const spot = C.SPOTS.fishTankView;
-      if (cat.z > 0.5) {
-        this._startJump(cat, spot, 'stand', 14, spot.id);
-      } else {
-        this._releaseSpot(cat);
-        cat.spotId = spot.id;
-        cat.state = 'wander';
-        cat.targetX = spot.x;
-        cat.targetY = spot.y;
-        cat.pendingAction = 'stand_fish';
-        cat.stateTimer = 8;
-      }
+      this._goToSpot(cat, C.SPOTS.fishTankView, 'stand', 12);
     }
 
     triggerPoseDemo(pose) {
@@ -567,7 +561,19 @@
       this._notifyUI();
     }
 
-    /** 惊喜盲盒领养第一步：扣费开箱，揭晓品种 + MBTI 猫格，等待总监现场起名 */
+    _rollWeightedBreed(tier = 'normal') {
+      const key = tier === 'rare' ? 'weightRare' : 'weightNormal';
+      let total = 0;
+      for (const b of C.CAT_BREEDS) total += b[key] || 10;
+      let r = Math.random() * total;
+      for (const b of C.CAT_BREEDS) {
+        r -= b[key] || 10;
+        if (r <= 0) return b;
+      }
+      return C.CAT_BREEDS[0];
+    }
+
+    /** 惊喜盲盒领养第一步：扣费开箱，按稀有度权重揭晓品种 + 极低概率异瞳 + MBTI 猫格 */
     openMysteryBox(tier = 'normal') {
       if (this.cats.length >= C.MAX_CATS) {
         this.toast(`猫窝目前最多容纳 ${C.MAX_CATS} 只猫哦~（后续 V0.6 换大房子可扩容！）`);
@@ -588,8 +594,9 @@
         this.coins -= C.MYSTERY_BOX_COINS;
       }
 
-      const rarePool = C.CAT_BREEDS.filter((b) => !b.starter);
-      const breed = isRare && Math.random() < 0.85 ? pick(rarePool) : pick(C.CAT_BREEDS);
+      const breed = this._rollWeightedBreed(tier);
+      const oddChance = (breed.oddEyeChance || 0.03) * (isRare ? 1.8 : 1.0);
+      const oddEyes = Math.random() < oddChance;
       const usedNames = new Set(this.cats.map((c) => c.name));
       const poolNames = [breed.name, ...(breed.altNames || [])].filter((n) => !usedNames.has(n));
       const defaultName = poolNames.length > 0 ? pick(poolNames) : `${breed.name}${this.cats.length + 1}`;
@@ -603,6 +610,9 @@
       return {
         breedId: breed.id,
         breed: breed.breed,
+        rarity: breed.rarity || 'common',
+        rarityLabel: breed.rarityLabel || '常见',
+        oddEyes,
         defaultName,
         palette: breed.palette,
         mbti,
@@ -618,7 +628,8 @@
       const cleanNick = (nickname || '').trim().slice(0, 8);
       const newCat = this._createCatFromBreed(breed, null, 'cardboardBox', pending.mbti, cleanFormal);
       newCat.nickname = cleanNick;
-      newCat.hasNamed = true; // 领养当场锁定唯一命名权，以后改名统一用改名卡！
+      newCat.oddEyes = Boolean(pending.oddEyes);
+      newCat.hasNamed = true;
       newCat.state = 'stress';
       newCat.stressLevel = 100;
       newCat.stateTimer = 38;
@@ -635,7 +646,7 @@
       return newCat;
     }
 
-    /** 窗外飞鸟奇遇：像素小鸟掠过窗户，引诱猫猫跳上窗台“咔咔咔”盯鸟！ */
+    /** 窗外飞鸟奇遇：像素小鸟掠过窗户，引诱猫猫跑去窗台下方起跳盯鸟！ */
     spawnWindowBird() {
       const dir = Math.random() > 0.5 ? 1 : -1;
       this.windowBird = {
@@ -652,13 +663,13 @@
         const jumper = awake[0];
         Audio.chatter(jumper.pitch);
         if (!this._isSpotOccupied('windowSill', jumper.id)) {
-          this._startJump(jumper, C.SPOTS.windowSill, 'watch_bird', 22, 'windowSill');
+          this._goToSpot(jumper, C.SPOTS.windowSill, 'watch_bird', 18);
         } else {
           jumper.state = 'watch_bird';
           jumper.stateTimer = 6.0;
         }
         this.spawnFloatingText(72, 46, '🐦 窗外飞过小鸟!', '#ffe6a7');
-        this.toast(`🐦 窗外有小鸟飞过，${jumper.name} 立刻冲上窗台“咔咔咔”盯梢！`);
+        this.toast(`🐦 窗外有小鸟飞过，${jumper.name} 立刻奔向窗台“咔咔咔”盯梢！`);
       }
       this._notifyUI();
     }
@@ -1057,64 +1068,99 @@
       Audio.jump();
     }
 
-    _sendCatToEat(cat) {
-      const bowl = C.SPOTS.foodBowl;
-      const dest = { x: bowl.x + rand(-2, 2), y: bowl.y + rand(-2, 3), z: 0 };
+    /** 计算当前高台正下方附近的自然落地地板点（禁止跨屏斜飞！） */
+    _nearbyFloorPoint(x, y) {
+      return {
+        x: clamp(x + rand(-12, 12), C.FLOOR_BOUNDS.minX + 2, C.FLOOR_BOUNDS.maxX - 2),
+        y: clamp(Math.max(y + rand(8, 16), C.FLOOR_BOUNDS.minY + 2), C.FLOOR_BOUNDS.minY, C.FLOOR_BOUNDS.maxY - 4),
+        z: 0,
+      };
+    }
+
+    /**
+     * 真实猫咪移动与跳跃寻路：
+     * - 想上高台：先在地板走到家具下方附近（<= 32px）再起跳！
+     * - 想下高台：先跳落到正下方附近地板，再走去目的地！
+     * - 只有紧邻的高台之间（<= 42px，例如猫爬架中层↔顶层）才允许直接凌空横跳！
+     */
+    _goToSpot(cat, destSpot, nextState, arc = 14) {
+      cat.pendingAction = null;
+      cat.pendingJump = null;
+      cat.pendingWalkGoal = null;
+      cat.pendingFloorGoal = null;
+
+      const d = dist(cat.x, cat.y, destSpot.x, destSpot.y);
+
+      // 情况 1：猫目前在高台上
       if (cat.z > 0.5) {
-        cat.pendingAction = 'eat';
-        this._startJump(cat, dest, 'eat', 16);
+        // 紧邻高台之间允许帅气短距直跳（如猫爬架中层↔顶层、沙发↔壁挂架）
+        if (destSpot.z > 0.5 && d <= 42) {
+          this._startJump(cat, destSpot, nextState, Math.min(18, arc), destSpot.id);
+          return;
+        }
+        // 否则必须先跳落到当前家具正下方附近地板，落地后再走过去！
+        const land = this._nearbyFloorPoint(cat.x, cat.y);
+        cat.pendingWalkGoal = { destSpot, nextState, arc };
+        this._startJump(cat, land, 'wander', 10, null);
+        return;
+      }
+
+      // 情况 2：猫已经在地板上
+      if (destSpot.z <= 0.5) {
+        // 目的地也在地板上：优雅走过去，绝不飞着过去！
+        this._releaseSpot(cat);
+        cat.z = 0;
+        cat.state = 'wander';
+        cat.targetX = destSpot.x;
+        cat.targetY = destSpot.y;
+        cat.pendingFloorGoal = { nextState, spotId: destSpot.id };
+        cat.stateTimer = 10;
+        return;
+      }
+
+      // 目的地是高台：靠近了再起跳，太远就先走到家具脚下！
+      if (d <= 34) {
+        this._startJump(cat, destSpot, nextState, Math.min(18, arc), destSpot.id);
       } else {
         this._releaseSpot(cat);
         cat.z = 0;
         cat.state = 'wander';
-        cat.targetX = dest.x;
-        cat.targetY = dest.y;
-        cat.pendingAction = 'eat';
-        cat.stateTimer = 8;
+        cat.targetX = clamp(destSpot.x + rand(-8, 8), C.FLOOR_BOUNDS.minX + 2, C.FLOOR_BOUNDS.maxX - 2);
+        cat.targetY = clamp(Math.max(destSpot.y + 10, C.FLOOR_BOUNDS.minY + 2), C.FLOOR_BOUNDS.minY, C.FLOOR_BOUNDS.maxY - 4);
+        cat.pendingJump = { dest: destSpot, nextState, arc: Math.min(18, arc), spotId: destSpot.id };
+        cat.stateTimer = 10;
       }
+    }
+
+    _sendCatToEat(cat) {
+      const bowl = C.SPOTS.foodBowl;
+      const dest = { id: 'foodBowl', x: bowl.x + rand(-2, 2), y: bowl.y + rand(-2, 3), z: 0 };
+      this._goToSpot(cat, dest, 'eat', 12);
     }
 
     _sendCatToDrink(cat) {
       const wb = C.SPOTS.waterBowl;
-      const dest = { x: wb.x + rand(-2, 2), y: wb.y + rand(-2, 2), z: 0 };
-      if (cat.z > 0.5) {
-        cat.pendingAction = 'drink';
-        this._startJump(cat, dest, 'drink', 16);
-      } else {
-        this._releaseSpot(cat);
-        cat.z = 0;
-        cat.state = 'wander';
-        cat.targetX = dest.x;
-        cat.targetY = dest.y;
-        cat.pendingAction = 'drink';
-        cat.stateTimer = 8;
-      }
+      const dest = { id: 'waterBowl', x: wb.x + rand(-2, 2), y: wb.y + rand(-2, 2), z: 0 };
+      this._goToSpot(cat, dest, 'drink', 12);
     }
 
     _sendCatToPoop(cat) {
       const lb = C.SPOTS.litterBox;
-      const dest = { x: lb.x + rand(-2, 4), y: lb.y + rand(-2, 2), z: 0 };
-      if (cat.z > 0.5) {
-        cat.pendingAction = 'poop';
-        this._startJump(cat, dest, 'poop', 18);
-      } else {
-        this._releaseSpot(cat);
-        cat.z = 0;
-        cat.state = 'wander';
-        cat.targetX = dest.x;
-        cat.targetY = dest.y;
-        cat.pendingAction = 'poop';
-        cat.stateTimer = 8;
-      }
+      const dest = { id: 'litterBox', x: lb.x + rand(-2, 4), y: lb.y + rand(-2, 2), z: 0 };
+      this._goToSpot(cat, dest, 'poop', 12);
     }
 
     _startZoomies(cat) {
       this._releaseSpot(cat);
+      cat.pendingJump = null;
+      cat.pendingWalkGoal = null;
+      cat.pendingFloorGoal = null;
       Audio.zoomie();
       this._setBubble(cat, 'bolt', 3.2);
       cat.zoomWaypoints = Math.floor(rand(3, 5));
       if (cat.z > 0.5) {
-        this._startJump(cat, { x: rand(26, 108), y: rand(120, 174), z: 0 }, 'zoomies', 20);
+        // 先就近跳落到正下方地板再起跑！
+        this._startJump(cat, this._nearbyFloorPoint(cat.x, cat.y), 'zoomies', 10);
       } else {
         cat.z = 0;
         cat.state = 'zoomies';
@@ -1247,7 +1293,7 @@
         return;
       }
 
-      // 3. 困了找个舒服的高台/沙发/地毯/阳光光斑睡懒觉或揣手
+      // 3. 困了找个舒服的高台/沙发/地毯/阳光光斑睡懒觉或揣手（先靠近再跳！）
       if (cat.energy <= 42) {
         const hasSun = this.timeOfDay === 'day' || this.timeOfDay === 'sunset';
         const sleepSpots = mod.isE
@@ -1256,21 +1302,20 @@
         if (hasSun) sleepSpots.unshift('sunbeam');
         const free = sleepSpots.filter((id) => !this._isSpotOccupied(id, cat.id));
         const chosen = C.SPOTS[pick(free.length ? free : ['rugCenter'])];
-        const restState = Math.random() < 0.32 ? 'loaf' : 'sleep';
-        this._startJump(cat, chosen, restState, chosen.z > 20 ? 20 : 12, chosen.id);
+        const restState = Math.random() < 0.35 ? 'loaf' : 'sleep';
+        this._goToSpot(cat, chosen, restState, 16);
         return;
       }
 
-      // 3.5 如果买了发光像素鱼缸，22% 概率主动跑去鱼缸前半身站立看金鱼！
-      if (this.furniture.fishTank && !this._isSpotOccupied('fishTankView', cat.id) && Math.random() < 0.22) {
+      // 3.5 如果买了发光像素鱼缸，11% 概率主动走去鱼缸前半身站立看金鱼（降低频率更珍贵！）
+      if (this.furniture.fishTank && !this._isSpotOccupied('fishTankView', cat.id) && Math.random() < 0.11) {
         this._sendCatToFishTank(cat);
         return;
       }
 
-      // 3.6 白天/黄昏偶尔专门去阳光光斑里揣手晒太阳
+      // 3.6 白天/黄昏偶尔专门走去阳光光斑里揣手晒太阳
       if ((this.timeOfDay === 'day' || this.timeOfDay === 'sunset') && !this._isSpotOccupied('sunbeam', cat.id) && Math.random() < 0.14) {
-        const sun = C.SPOTS.sunbeam;
-        this._startJump(cat, sun, Math.random() < 0.6 ? 'loaf' : 'sleep', 12, sun.id);
+        this._goToSpot(cat, C.SPOTS.sunbeam, Math.random() < 0.6 ? 'loaf' : 'sleep', 12);
         return;
       }
 
@@ -1289,7 +1334,7 @@
         );
         if (partner) {
           if (cat.z > 0.5) {
-            this._startJump(cat, { x: clamp(partner.x - 10, 18, 112), y: partner.y, z: 0 }, 'sit', 14);
+            this._startJump(cat, this._nearbyFloorPoint(cat.x, cat.y), 'wander', 10);
           } else if (Math.random() < 0.55) {
             this._startMutualGroom(cat, partner);
           } else {
@@ -1299,13 +1344,13 @@
         }
       }
 
-      // 5.5 领地老大专属习性：偏爱霸占猫爬架顶层俯视全场！
-      if (isAlpha && cat.spotId !== 'treeTop' && !this._isSpotOccupied('treeTop', cat.id) && Math.random() < 0.35) {
-        this._startJump(cat, C.SPOTS.treeTop, 'loaf', 22, 'treeTop');
+      // 5.5 领地老大专属习性：偏爱先走到猫爬架下方再跳上顶层俯视全场！
+      if (isAlpha && cat.spotId !== 'treeTop' && !this._isSpotOccupied('treeTop', cat.id) && Math.random() < 0.3) {
+        this._goToSpot(cat, C.SPOTS.treeTop, 'loaf', 16);
         return;
       }
 
-      // 6. 如果当前已经在高台/沙发上，表现丰富微动作（揣手/踩奶/站立观望/舔毛/继续睡）
+      // 6. 如果当前已经在高台/沙发上，表现丰富微动作（大幅降低无故半身站立概率！）
       if (cat.spotId && Math.random() < (mod.isE ? 0.5 : 0.68)) {
         const onSoft = cat.spotId === 'sofaLeft' || cat.spotId === 'sofaRight' || cat.spotId === 'rugCenter';
         const kneadChance = onSoft ? (this.furniture.creamSofa ? 0.34 : 0.2) : 0;
@@ -1314,13 +1359,13 @@
           cat.state = 'knead';
           cat.stateTimer = rand(5.5, 8.5);
           Audio.purr();
-        } else if (cat.spotId === 'windowSill' && r < 0.45) {
+        } else if (cat.spotId === 'windowSill' && r < 0.12) {
           cat.state = 'stand';
-          cat.stateTimer = rand(4.5, 7.5);
-        } else if (r < 0.62) {
+          cat.stateTimer = rand(4.0, 6.0);
+        } else if (r < 0.58) {
           cat.state = 'loaf';
           cat.stateTimer = rand(8, 14);
-        } else if (r < 0.78) {
+        } else if (r < 0.76) {
           cat.state = 'groom';
           cat.stateTimer = rand(4.0, 6.0);
         } else {
@@ -1330,7 +1375,7 @@
         return;
       }
 
-      // 7. 根据 I/E 偏好决定是否跳上高台/钻纸箱
+      // 7. 根据 I/E 偏好决定是否前往高台/钻纸箱（统一走 _goToSpot，先靠近再起跳！）
       if (Math.random() < mod.soloPerchChance) {
         const perchSpots = mod.isE
           ? ['sofaLeft', 'sofaRight', 'treeMid', 'windowSill', 'treeTop']
@@ -1339,21 +1384,17 @@
         if (free.length > 0) {
           const chosen = C.SPOTS[pick(free)];
           let landState = 'loaf';
-          if (chosen.id === 'windowSill' && Math.random() < 0.45) landState = 'stand';
+          if (chosen.id === 'windowSill' && Math.random() < 0.12) landState = 'stand';
           else if ((chosen.id === 'sofaLeft' || chosen.id === 'sofaRight') && Math.random() < 0.3) landState = 'knead';
-          else if (Math.random() < 0.4) landState = 'sleep';
-          this._startJump(cat, chosen, landState, Math.max(14, Math.abs(chosen.z - cat.z) * 0.35 + 12), chosen.id);
+          else if (Math.random() < 0.42) landState = 'sleep';
+          this._goToSpot(cat, chosen, landState, 16);
           return;
         }
       }
 
-      // 8. 在地板悠闲闲逛（若在高处必须先跳回 z=0 地板）
+      // 8. 在地板悠闲闲逛（若在高处先就近跳落到正下方附近地板，再慢步闲逛！）
       if (cat.z > 0.5) {
-        this._startJump(cat, {
-          x: rand(C.FLOOR_BOUNDS.minX + 6, C.FLOOR_BOUNDS.maxX - 6),
-          y: rand(C.FLOOR_BOUNDS.minY + 6, C.FLOOR_BOUNDS.maxY - 6),
-          z: 0,
-        }, 'wander', 14);
+        this._startJump(cat, this._nearbyFloorPoint(cat.x, cat.y), 'wander', 10);
       } else {
         this._releaseSpot(cat);
         cat.z = 0;
@@ -1448,25 +1489,24 @@
         if (dWand < 135 && cat.energy > 12) {
           const lureSpot = this._findWandTargetSpot(this.wandPos.x, this.wandPos.y, cat);
           if (lureSpot && cat.spotId !== lureSpot.id && cat.wandJumpCd <= 0) {
-            // 逗猫棒悬在窗台/猫爬架/沙发上，引诱猫直接纵身一跃跳上去！
-            cat.wandJumpCd = 0.85;
-            const arc = Math.max(16, Math.abs(lureSpot.z - cat.z) * 0.45 + 14);
-            this._startJump(cat, lureSpot, 'chase', arc, lureSpot.id);
-            return;
+            const dPerch = dist(cat.x, cat.y, lureSpot.x, lureSpot.y);
+            if (dPerch <= 46) {
+              // 已经靠近高台，直接纵身跃上抓逗猫棒！
+              cat.wandJumpCd = 0.85;
+              const arc = Math.min(18, Math.max(12, Math.abs(lureSpot.z - cat.z) * 0.35 + 10));
+              this._startJump(cat, lureSpot, 'chase', arc, lureSpot.id);
+              return;
+            } else {
+              // 离高台还远：先快速跑到家具下方再跳上去（避免满屏斜飞）
+              cat.wandJumpCd = 0.6;
+              this._goToSpot(cat, lureSpot, 'chase', 16);
+              return;
+            }
           }
           if (!lureSpot && this.wandPos.y > 104 && cat.z > 0.5 && cat.wandJumpCd <= 0) {
-            // 逗猫棒落回地板，高台上的猫跳下来追！
+            // 逗猫棒落回地板，高台上的猫先就近跳落到正下方地板再跑过去追！
             cat.wandJumpCd = 0.7;
-            this._startJump(
-              cat,
-              {
-                x: clamp(this.wandPos.x - 4, C.FLOOR_BOUNDS.minX, C.FLOOR_BOUNDS.maxX),
-                y: clamp(this.wandPos.y, C.FLOOR_BOUNDS.minY, C.FLOOR_BOUNDS.maxY),
-                z: 0,
-              },
-              'chase',
-              16
-            );
+            this._startJump(cat, this._nearbyFloorPoint(cat.x, cat.y), 'chase', 10);
             return;
           }
           if (cat.state !== 'chase') {
@@ -1526,10 +1566,16 @@
             cat.state = 'chase';
             cat.stateTimer = 1.5;
           } else if (next === 'wander') {
-            cat.state = 'wander';
-            cat.targetX = clamp(cat.x + rand(-34, 34), C.FLOOR_BOUNDS.minX + 4, C.FLOOR_BOUNDS.maxX - 4);
-            cat.targetY = clamp(cat.y + rand(-22, 22), C.FLOOR_BOUNDS.minY + 4, C.FLOOR_BOUNDS.maxY - 4);
-            cat.stateTimer = rand(4.0, 7.0);
+            if (cat.pendingWalkGoal) {
+              const g = cat.pendingWalkGoal;
+              cat.pendingWalkGoal = null;
+              this._goToSpot(cat, g.destSpot, g.nextState, g.arc);
+            } else {
+              cat.state = 'wander';
+              cat.targetX = clamp(cat.x + rand(-34, 34), C.FLOOR_BOUNDS.minX + 4, C.FLOOR_BOUNDS.maxX - 4);
+              cat.targetY = clamp(cat.y + rand(-22, 22), C.FLOOR_BOUNDS.minY + 4, C.FLOOR_BOUNDS.maxY - 4);
+              cat.stateTimer = rand(4.0, 7.0);
+            }
           } else {
             cat.state = 'sit';
             cat.stateTimer = rand(7.0, 13.0);
@@ -1632,13 +1678,44 @@
         const dy = cat.targetY - cat.y;
         const d = Math.sqrt(dx * dx + dy * dy);
         cat.stateTimer -= dt;
-        if (d > 2.5 && cat.stateTimer > 0) {
-          const spd = 14; // 优雅慢步闲逛
+        if (d > 3 && cat.stateTimer > 0) {
+          // 赶往起跳点或吃喝拉撒时步速略快，普通闲逛保持悠闲慢步
+          const hasGoal = Boolean(cat.pendingJump || cat.pendingFloorGoal || cat.pendingAction);
+          const spd = hasGoal ? 24 : 14;
           cat.x += (dx / d) * spd * dt;
           cat.y += (dy / d) * spd * dt;
           cat.dir = dx >= 0 ? 1 : -1;
         } else {
-          if (cat.pendingAction === 'eat') {
+          if (cat.pendingJump) {
+            const pj = cat.pendingJump;
+            cat.pendingJump = null;
+            this._startJump(cat, pj.dest, pj.nextState, pj.arc, pj.spotId);
+          } else if (cat.pendingFloorGoal) {
+            const fg = cat.pendingFloorGoal;
+            cat.pendingFloorGoal = null;
+            if (fg.spotId) cat.spotId = fg.spotId;
+            if (fg.nextState === 'eat') this._enterEatOrBeg(cat);
+            else if (fg.nextState === 'drink') this._enterDrink(cat);
+            else if (fg.nextState === 'poop') {
+              cat.state = 'poop';
+              cat.stateTimer = 2.6;
+              cat.z = 0;
+              this._setBubble(cat, 'poop', 2.6);
+            } else if (fg.nextState === 'stand') {
+              cat.state = 'stand';
+              if (fg.spotId === 'fishTankView') cat.dir = -1;
+              cat.stateTimer = rand(6.0, 9.5);
+            } else if (fg.nextState === 'sleep') {
+              cat.state = 'sleep';
+              cat.stateTimer = rand(14.0, 22.0);
+            } else if (fg.nextState === 'loaf') {
+              cat.state = 'loaf';
+              cat.stateTimer = rand(8.0, 14.0);
+            } else {
+              cat.state = 'sit';
+              cat.stateTimer = rand(6.5, 11.0);
+            }
+          } else if (cat.pendingAction === 'eat') {
             this._enterEatOrBeg(cat);
           } else if (cat.pendingAction === 'drink') {
             this._enterDrink(cat);
@@ -1647,25 +1724,21 @@
             cat.stateTimer = 2.6;
             cat.z = 0;
             this._setBubble(cat, 'poop', 2.6);
-          } else if (cat.pendingAction === 'stand_fish') {
-            cat.pendingAction = null;
-            cat.state = 'stand';
-            cat.dir = -1;
-            cat.stateTimer = rand(6.5, 10.5);
           } else {
+            // 地板自然停下：大幅降低半身站立概率（仅 5%），多以揣手/发呆/舔毛为主
             const roll = Math.random();
-            if (roll < 0.35) {
+            if (roll < 0.42) {
               cat.state = 'loaf';
-              cat.stateTimer = rand(7.0, 12.0);
-            } else if (roll < 0.52) {
+              cat.stateTimer = rand(7.5, 13.0);
+            } else if (roll < 0.47) {
               cat.state = 'stand';
-              cat.stateTimer = rand(4.0, 6.5);
-            } else if (roll < 0.68) {
+              cat.stateTimer = rand(3.8, 5.8);
+            } else if (roll < 0.65) {
               cat.state = 'groom';
               cat.stateTimer = rand(4.0, 6.0);
             } else {
               cat.state = 'sit';
-              cat.stateTimer = rand(6.5, 11.0);
+              cat.stateTimer = rand(6.5, 11.5);
             }
           }
         }
@@ -1689,11 +1762,11 @@
           if (cat.zoomWaypoints > 0 && cat.energy > 22) {
             this._pickZoomTarget(cat);
           } else {
-            // 跑酷收尾：50% 概率帅气跳上沙发或猫爬架高台歇息（不再在高处带着 Z 轴满地滑行！）
-            if (Math.random() < 0.5) {
+            // 跑酷收尾：只有刚好跑在沙发或猫爬架附近时才顺势跃上高台，绝不跨屏飞！
+            if (Math.random() < 0.45) {
               const high = pick([C.SPOTS.sofaLeft, C.SPOTS.treeMid, C.SPOTS.windowSill]);
               if (!this._isSpotOccupied(high.id, cat.id)) {
-                this._startJump(cat, high, 'sit', 22, high.id);
+                this._goToSpot(cat, high, 'sit', 16);
                 return;
               }
             }

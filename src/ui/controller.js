@@ -450,14 +450,22 @@
 
     // ============ 惊喜盲盒揭晓 & 领养当场唯一命名弹窗 ============
     function openMysteryRevealModal(pending) {
+      const rarityColors = { common: '#6c757d', uncommon: '#457b9d', rare: '#e9963e', epic: '#9b5de5' };
+      const rarityBg = rarityColors[pending.rarity] || '#6c757d';
+      const oddBadge = pending.oddEyes
+        ? `<span class="odd-eye-tag">👁️ 极稀有·蓝金异瞳</span>`
+        : '';
+
       openModal('✨ 惊喜盲盒开箱！', `
         <div class="mystery-hero">
           <canvas id="revealPortrait" class="reveal-portrait" width="32" height="32"></canvas>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center">
+            <span class="mbti-badge" style="background:${rarityBg}">${pending.rarityLabel || '常见'}</span>
             <strong style="font-size:15px;color:#ffe6a7">${pending.breed}</strong>
             <span class="mbti-badge" style="background:${pending.mbtiInfo.color}">${pending.mbti}</span>
-            <span style="font-size:12px;color:#72efdd">${pending.mbtiInfo.title}</span>
+            ${oddBadge}
           </div>
+          <div style="font-size:12px;color:#72efdd">${pending.mbtiInfo.title}</div>
           <div class="cat-quote">“${pending.mbtiInfo.quote}”</div>
           <div class="cat-perk">✨ ${pending.mbtiInfo.perk}</div>
         </div>
@@ -474,7 +482,7 @@
       `);
 
       const portrait = document.getElementById('revealPortrait');
-      if (portrait) PixelCat.PixelRenderer.drawCatPortrait(portrait, pending.palette, pending.breedId);
+      if (portrait) PixelCat.PixelRenderer.drawCatPortrait(portrait, pending.palette, pending.breedId, pending.oddEyes);
 
       document.getElementById('btnConfirmAdoptName').onclick = () => {
         const formal = document.getElementById('inpAdoptFormal').value;
@@ -492,12 +500,14 @@
         const mi = c.mbtiInfo;
         const shownName = game.getDisplayName(c);
         const alphaBadge = alphaId === c.id ? `<span class="alpha-tag">👑 猫窝老大</span>` : '';
+        const oddBadge = c.oddEyes ? `<span class="odd-eye-tag">👁️ 异瞳</span>` : '';
         return `
           <div class="cat-card">
             <div class="cat-card-head">
               <span class="cat-dot" style="background:${c.palette.body}; border-color:${c.palette.stripe}"></span>
               <span class="cat-name">${shownName}</span>
               ${alphaBadge}
+              ${oddBadge}
               <span class="mbti-badge" style="background:${mi.color}">${c.mbti}</span>
               <span class="cat-state-tag">${st}</span>
             </div>
@@ -525,14 +535,14 @@
           <div class="card-item">
             <div class="card-left">
               <div class="card-title">📦 街角纸箱邂逅</div>
-              <div class="card-sub">随机全品种 + 随机 16 型 MBTI 猫格</div>
+              <div class="card-sub">常见橘猫/奶牛为主，极低概率邂逅三花、小白与蓝金异瞳</div>
             </div>
             <button id="btnOpenBoxNormal" class="mini-btn primary">开箱 💰${C.MYSTERY_BOX_COINS}</button>
           </div>
           <div class="card-item">
             <div class="card-left">
               <div class="card-title">🎁 珍稀救援猫笼</div>
-              <div class="card-sub">85% 概率邂逅三花 / 英短 / 暹罗 / 小白稀有品种！</div>
+              <div class="card-sub">提升稀有品种与蓝金异瞳概率（三花/小白依然稀缺珍贵！）</div>
             </div>
             <button id="btnOpenBoxRare" class="mini-btn gold-btn">开箱 🐟${C.MYSTERY_BOX_GOLDFISH}</button>
           </div>

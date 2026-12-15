@@ -574,12 +574,14 @@
           this.px(gx + 5, oy - 1 + squishY, 2, 1, stripe);
         }
         const blink = (Math.floor(t * 2) % 9) === 0 || cat.state === 'poop';
+        const leftEye = cat.oddEyes ? '#4cc9f0' : eye;
+        const rightEye = cat.oddEyes ? '#ffb703' : eye;
         if (blink) {
           this.px(gx + 3 + strain, oy + 2 + squishY, 2, 1, '#2b211e');
           this.px(gx + 7 - strain, oy + 2 + squishY, 2, 1, '#2b211e');
         } else {
-          this.px(gx + 4, oy + 1 + squishY, 1, 2, eye);
-          this.px(gx + 7, oy + 1 + squishY, 1, 2, eye);
+          this.px(gx + 4, oy + 1 + squishY, 1, 2, leftEye);
+          this.px(gx + 7, oy + 1 + squishY, 1, 2, rightEye);
         }
         this.px(gx + 5, oy + 3 + squishY, 2, 1, '#ff9ebb');
         this.drawMoodTail(gx + 10, oy + 7, cat, t, 1);
@@ -801,9 +803,9 @@
   };
 
   /**
-   * 静态工具：为盲盒领养揭晓卡绘制 32x32 猫咪大头照
+   * 静态工具：为盲盒领养揭晓卡绘制 32x32 猫咪大头照（支持蓝金异瞳！）
    */
-  PixelRenderer.drawCatPortrait = function (canvas, palette, breedId) {
+  PixelRenderer.drawCatPortrait = function (canvas, palette, breedId, oddEyes = false) {
     const g = canvas.getContext('2d');
     g.imageSmoothingEnabled = false;
     g.clearRect(0, 0, 32, 32);
@@ -816,7 +818,12 @@
     p(9, 6, 2, 2, ear); p(21, 6, 2, 2, ear);
     if (breedId === 'siamese') p(11, 11, 10, 7, stripe);
     else { p(14, 8, 4, 3, stripe); }
-    p(11, 12, 2, 3, eye); p(19, 12, 2, 3, eye);
+    p(11, 12, 2, 3, oddEyes ? '#4cc9f0' : eye);
+    p(19, 12, 2, 3, oddEyes ? '#ffb703' : eye);
+    if (oddEyes) {
+      p(11, 12, 1, 1, '#ffffff');
+      p(19, 12, 1, 1, '#ffffff');
+    }
     p(15, 16, 2, 2, '#ff9ebb');
   };
 
