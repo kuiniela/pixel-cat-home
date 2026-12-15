@@ -386,7 +386,7 @@
       } else if (item.id === 'pet_brush') {
         this.furniture.petBrush = true;
         Audio.brush();
-        this.toast('🪮 获得软齿去毛梳！以后梳毛清浮毛团收益翻倍！');
+        this.toast('✨ 获得软齿去毛梳！以后梳毛清浮毛团收益翻倍！');
       } else if (item.category === 'furniture') {
         this.furniture[item.furnitureKey] = true;
         if (item.furnitureKey === 'waterFountain') this.water = C.WATER_MAX;
@@ -546,7 +546,7 @@
         c.squash = 0.22;
         this._spawnHearts(c.x + 6, c.y - c.z - 5, 2);
       }
-      const msg = cleared > 0 ? `🪮 梳毛清 ${cleared} 团浮毛 +${reward}` : `🪮 舒服梳毛 +${reward}`;
+      const msg = cleared > 0 ? `✨ 梳毛清 ${cleared} 团浮毛 +${reward}` : `✨ 舒服梳毛 +${reward}`;
       this.spawnFloatingText(72, 124, msg, '#ffe6a7');
       this.toast(cleared > 0 ? `已帮猫猫梳顺毛并清理 ${cleared} 团地板浮毛！` : '已帮全屋猫猫舒服地梳了一遍毛~');
       this.save();

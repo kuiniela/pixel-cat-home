@@ -364,10 +364,10 @@
       background: #2b5954;
     }
 
-    /* 轻提示 Toast */
+    /* 轻提示 Toast（位于快捷梳毛按钮下方，避免重叠） */
     .toast {
       position: absolute;
-      top: 10px;
+      top: 42px;
       left: 50%;
       transform: translateX(-50%) translateY(-10px);
       background: rgba(38, 24, 19, 0.92);
@@ -747,7 +747,7 @@
       <canvas id="gameCanvas" width="144" height="204"></canvas>
       <div id="fxLayer" class="fx-layer"></div>
       <button id="btnBrushQuick" class="quick-brush-btn" title="给猫猫梳毛并清理地板浮毛团">
-        <span>🪮 梳毛</span>
+        <span>✨ 梳毛</span>
         <span id="furCountBadge" class="fur-dot">0</span>
       </button>
       <div id="catMiniCard" class="cat-mini-card"></div>

@@ -92,7 +92,7 @@
         category: 'item',
         iconKey: 'brush',
         name: '软齿去毛梳',
-        icon: '🪮',
+        icon: '✨',
         desc: '永久升级梳毛：清浮毛双倍收益',
         currency: 'coins',
         price: 38,
