@@ -79,6 +79,34 @@
       }
     },
 
+    /** 打架前弓背对峙的经典拖长低沉“老吴——！”叫声 */
+    laowu(pitch = 1.0) {
+      const ctx = this._ensure();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      const base = 225 * pitch;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(base, now);
+      osc.frequency.linearRampToValueAtTime(base * 1.48, now + 0.16);
+      osc.frequency.linearRampToValueAtTime(base * 1.12, now + 0.34);
+      osc.frequency.linearRampToValueAtTime(base * 0.78, now + 0.62);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.05, now + 0.05);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.65);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.67);
+    },
+
+    /** 中场停战“嚼口香糖回血”轻微吧唧声 */
+    chew() {
+      this._tone(320, 420, 0.045, 'sine', 0.035, 0);
+      this._tone(360, 290, 0.045, 'sine', 0.03, 0.12);
+    },
+
     purr() {
       this._tone(115, 132, 0.09, 'sine', 0.06, 0);
       this._tone(128, 105, 0.11, 'sine', 0.05, 0.08);

@@ -452,6 +452,11 @@
     function openMysteryRevealModal(pending) {
       const rarityColors = { common: '#6c757d', uncommon: '#457b9d', rare: '#e9963e', epic: '#9b5de5' };
       const rarityBg = rarityColors[pending.rarity] || '#6c757d';
+      const isMale = pending.gender === 'male';
+      const genderBadge = `<span class="gender-tag ${isMale ? 'male' : 'female'}">${isMale ? '♂ 男孩' : '♀ 女孩'}</span>`;
+      const rareMaleCalico = pending.breedId === 'calico' && isMale
+        ? `<span class="alpha-tag">🌟 极稀有·公三花</span>`
+        : '';
       const oddBadge = pending.oddEyes
         ? `<span class="odd-eye-tag">👁️ 极稀有·蓝金异瞳</span>`
         : '';
@@ -462,7 +467,9 @@
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center">
             <span class="mbti-badge" style="background:${rarityBg}">${pending.rarityLabel || '常见'}</span>
             <strong style="font-size:15px;color:#ffe6a7">${pending.breed}</strong>
+            ${genderBadge}
             <span class="mbti-badge" style="background:${pending.mbtiInfo.color}">${pending.mbti}</span>
+            ${rareMaleCalico}
             ${oddBadge}
           </div>
           <div style="font-size:12px;color:#72efdd">${pending.mbtiInfo.title}</div>
@@ -501,11 +508,15 @@
         const shownName = game.getDisplayName(c);
         const alphaBadge = alphaId === c.id ? `<span class="alpha-tag">👑 猫窝老大</span>` : '';
         const oddBadge = c.oddEyes ? `<span class="odd-eye-tag">👁️ 异瞳</span>` : '';
+        const isMale = c.gender !== 'female';
+        const genderBadge = `<span class="gender-tag ${isMale ? 'male' : 'female'}">${isMale ? '♂' : '♀'}</span>`;
+        const temperament = game.isStubborn(c) ? '倔脾气(爱争老大)' : (c.submittedToId ? '已服从老大' : '温顺好说话');
         return `
           <div class="cat-card">
             <div class="cat-card-head">
               <span class="cat-dot" style="background:${c.palette.body}; border-color:${c.palette.stripe}"></span>
               <span class="cat-name">${shownName}</span>
+              ${genderBadge}
               ${alphaBadge}
               ${oddBadge}
               <span class="mbti-badge" style="background:${mi.color}">${c.mbti}</span>
@@ -513,7 +524,7 @@
             </div>
             <div class="cat-quote">“${mi.quote}”</div>
             <div class="cat-perk">✨ ${mi.title} · ${mi.perk}</div>
-            <div class="cat-trait">${c.breed} · 好感 ♥${Math.round(c.affection)} · 水分 💧${Math.round(c.thirst || 80)}%</div>
+            <div class="cat-trait">${c.breed} · ${temperament} · 好感 ♥${Math.round(c.affection)} · 水分 💧${Math.round(c.thirst || 80)}%</div>
             <div class="stat-grid">
               <div class="stat-row"><span>饱食</span><div class="bar"><i style="width:${Math.round(c.hunger)}%;background:#f4a261"></i></div></div>
               <div class="stat-row"><span>精力</span><div class="bar"><i style="width:${Math.round(c.energy)}%;background:#72efdd"></i></div></div>
@@ -560,26 +571,23 @@
         <p class="modal-tip">一键测试真实猫咪微动作与 V0.4 全部新生态事件：</p>
         <div class="pose-grid">
           <button class="mini-btn" data-pose="loaf">🍞 揣手</button>
+          <button class="mini-btn" data-pose="belly_up">☁️ 翻肚皮</button>
+          <button class="mini-btn" data-pose="side_stretch">📏 侧躺伸腰</button>
+          <button class="mini-btn" data-pose="stretch">🤸 抬屁股伸腰</button>
           <button class="mini-btn" data-pose="stand">👀 半身站立</button>
           <button class="mini-btn" data-pose="knead">🐾 踩奶</button>
           <button class="mini-btn" data-pose="groom">🧼 舔毛洗脸</button>
-          <button class="mini-btn" data-pose="stretch">🤸 伸大懒腰</button>
           <button class="mini-btn primary" id="btnTestBird">🐦 窗外飞鸟</button>
+          <button class="mini-btn primary" id="btnTestFight">😾 叫老吴打架</button>
         </div>
         <div class="card-list">
           <div class="card-item">
-            <div class="card-left"><div class="card-title">👅 互相舔毛 / 💕 贴贴 / 🧶 掉毛团</div><div class="card-sub">快速体验多猫亲密互动与地板浮毛</div></div>
+            <div class="card-left"><div class="card-title">👅 互相舔毛 / 💕 贴贴 / 🧶 毛团 / ⚡ 跑酷</div><div class="card-sub">快速体验多猫亲密互动、浮毛与跑酷</div></div>
             <div class="pool-actions">
               <button id="btnTestMutual" class="mini-btn primary">互舔</button>
               <button id="btnTestCuddle" class="mini-btn">贴贴</button>
               <button id="btnTestFur" class="mini-btn">毛团</button>
-            </div>
-          </div>
-          <div class="card-item">
-            <div class="card-left"><div class="card-title">⚡ 跑酷 / 💢 打架</div><div class="card-sub">测试高频搞笑名场面与劝架</div></div>
-            <div class="pool-actions">
-              <button id="btnTestZoom" class="mini-btn primary">跑酷</button>
-              <button id="btnTestFight" class="mini-btn primary">打架</button>
+              <button id="btnTestZoom" class="mini-btn">跑酷</button>
             </div>
           </div>
           <div class="card-item">
@@ -693,11 +701,17 @@
         if (!fightNode) {
           fightNode = document.createElement('div');
           fightNode.className = 'fight-callout';
-          fightNode.textContent = '点我劝架!';
           fxLayer.appendChild(fightNode);
         }
+        const ph = game.activeFight.phase;
+        fightNode.textContent =
+          ph === 'standoff'
+            ? '😾 弓背老吴中 · 点我劝架!'
+            : ph === 'chew_pause'
+              ? '🍬 嚼口香糖回血 · 点我劝架!'
+              : '💢 打起来了 · 点我劝架!';
         fightNode.style.left = `${((game.activeFight.x + 4) / C.WIDTH) * 100}%`;
-        fightNode.style.top = `${((game.activeFight.y - 14) / C.HEIGHT) * 100}%`;
+        fightNode.style.top = `${((game.activeFight.y - 16) / C.HEIGHT) * 100}%`;
       } else if (fightNode) {
         fightNode.remove();
         fightNode = null;

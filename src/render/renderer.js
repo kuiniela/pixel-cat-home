@@ -672,11 +672,135 @@
         this.px(gx + 7 + shiver, oy + 1, 2, 2, '#2b211e');
         this.px(gx + 3 + shiver, oy + 1, 1, 1, '#ffffff');
         this.px(gx + 7 + shiver, oy + 1, 1, 1, '#ffffff');
+      } else if (cat.state === 'standoff') {
+        // 😾 低头扭半头 + 身子半弓 + 飞机耳 + 炸毛狂甩尾大叫“老吴——!”
+        const flip = cat.dir < 0;
+        const bob = Math.floor(t * 6) % 2;
+        const bx = gx + 1;
+        // 半弓的背部脊柱
+        this.px(bx, oy + 2, 10, 5, body);
+        this.px(bx + 2, oy, 6, 2, body);
+        this.px(bx + 3, oy, 2, 3, stripe);
+        this.px(bx + 6, oy + 1, 2, 2, stripe);
+        this.px(bx + 2, oy + 6, 5, 1, belly);
+        // 紧绷撑直的四条腿
+        this.px(bx + 1, oy + 7, 2, 2, body);
+        this.px(bx + 7, oy + 7, 2, 2, body);
+        // 低头扭半头的凶凶小脑袋
+        const hx = flip ? gx - 2 : gx + 8;
+        const hy = oy + 3 + bob;
+        this.px(hx, hy, 6, 5, body);
+        // 紧张压平的飞机耳（扭半头微斜）
+        this.px(hx - 1, hy + 1, 2, 1, cat.breedId === 'siamese' ? stripe : body);
+        this.px(hx + 5, hy, 2, 1, cat.breedId === 'siamese' ? stripe : body);
+        if (cat.breedId === 'siamese') this.px(flip ? hx : hx + 2, hy + 1, 4, 3, stripe);
+        this.px(flip ? hx + 1 : hx + 4, hy + 1, 1, 2, cat.oddEyes ? '#ffb703' : eye);
+        // 张嘴大叫“老吴！”
+        this.px(flip ? hx + 1 : hx + 4, hy + 3, 2, 1, bob ? '#ff5e7e' : '#2b211e');
+        // 炸毛狂甩尾
+        const tx = flip ? gx + 11 : gx - 1;
+        const lash = Math.round(Math.sin(t * 16) * 1.5);
+        this.px(tx, oy + 1, 2, 3, stripe);
+        this.px(tx + (flip ? 2 : -2), oy - 2 + lash, 3, 3, body);
+      } else if (cat.state === 'chew_pause') {
+        // 🍬 停手嚼口香糖回血：端坐互瞪，腮帮一鼓一鼓嚼空气 + 头顶绿十字回血！
+        const chew = Math.floor(t * 6) % 2;
+        const facingRight = cat.dir >= 0;
+        this.px(gx + 2, oy + 3, 8, 6, body);
+        this.px(gx + 4, oy + 5, 4, 4, belly);
+        this.px(gx + 2, oy - 1, 8, 5, body);
+        this.px(gx + 2, oy - 2, 2, 1, cat.breedId === 'siamese' ? stripe : body);
+        this.px(gx + 8, oy - 2, 2, 1, cat.breedId === 'siamese' ? stripe : body);
+        this.px(gx + 3, oy - 1, 1, 1, ear);
+        this.px(gx + 8, oy - 1, 1, 1, ear);
+        if (cat.breedId === 'siamese') this.px(gx + 4, oy + 1, 4, 3, stripe);
+        else this.px(gx + 5, oy - 1, 2, 1, stripe);
+        // 死死盯着对手的半眯眼
+        this.px(facingRight ? gx + 4 : gx + 3, oy + 1, 2, 1, eye);
+        this.px(facingRight ? gx + 7 : gx + 6, oy + 1, 2, 1, eye);
+        // 一鼓一鼓嚼口香糖的腮帮和嘴！
+        this.px(gx + 4, oy + 3, 4, 1 + chew, chew ? belly : '#ff9ebb');
+        // 漂浮回血绿色小十字 +
+        const py = oy - 6 - (Math.floor(t * 4) % 4);
+        this.px(gx + 5, py, 1, 3, '#52b788');
+        this.px(gx + 4, py + 1, 3, 1, '#52b788');
+        this.drawMoodTail(facingRight ? gx + 1 : gx + 10, oy + 7, cat, t, facingRight ? -1 : 1);
+      } else if (cat.state === 'belly_up') {
+        // ☁️ 躺倒露肚皮（极度安心 or 打架认怂）：四脚朝天露出大块软白肚皮！
+        const pawW = Math.floor(t * 3) % 2;
+        // 躺平的背与头
+        this.px(gx, oy + 5, 13, 4, body);
+        this.px(gx + 3, oy + 4, 8, 4, belly); // 软绵绵大白肚皮！
+        this.px(gx + 5, oy + 8, 2, 1, stripe);
+        this.px(gx + 9, oy + 8, 2, 1, stripe);
+        // 朝天微微晃动的四只小爪
+        this.px(gx + 3, oy + 2 + pawW, 2, 2, belly);
+        this.px(gx + 6, oy + 2 + (1 - pawW), 2, 2, belly);
+        this.px(gx + 9, oy + 2 + (1 - pawW), 2, 2, belly);
+        this.px(gx + 11, oy + 3 + pawW, 2, 2, belly);
+        // 歪在左侧的小脑袋
+        this.px(gx - 2, oy + 4, 5, 5, body);
+        this.px(gx - 2, oy + 3, 2, 1, cat.breedId === 'siamese' ? stripe : body);
+        this.px(gx + 1, oy + 3, 2, 1, cat.breedId === 'siamese' ? stripe : body);
+        if (cat.breedId === 'siamese') this.px(gx - 1, oy + 5, 3, 2, stripe);
+        this.px(gx - 1, oy + 6, 2, 1, '#2b211e');
+        this.px(gx + 1, oy + 7, 1, 1, '#ff9ebb');
+        // 右侧轻卷的尾巴
+        this.px(gx + 13, oy + 7, 3, 1, stripe);
+      } else if (cat.state === 'side_stretch') {
+        // 📏 多方向侧躺伸大懒腰（4 种自然角度：0左平、1右平、2左上→右下斜躺、3右上→左下斜躺！）
+        const ang = cat.stretchAngle || 0;
+        const ext = Math.sin(t * 2.5) > 0 ? 1 : 0;
+        if (ang === 0 || ang === 1) {
+          // 水平朝左 / 朝右抻成超长猫条！
+          const headLeft = ang === 0;
+          const dir = headLeft ? -1 : 1;
+          const bx = gx;
+          this.px(bx, oy + 4, 12, 4, body);
+          this.px(bx + 2, oy + 7, 8, 2, belly);
+          this.px(bx + 4, oy + 4, 2, 2, stripe);
+          this.px(bx + 8, oy + 4, 2, 2, stripe);
+          // 前后腿笔直向两侧抻长
+          this.px(headLeft ? bx - 4 - ext : bx + 12, oy + 6, 4 + ext, 2, belly);
+          this.px(headLeft ? bx + 12 : bx - 4 - ext, oy + 6, 4 + ext, 2, body);
+          // 贴地侧卧小脑袋
+          const hx = headLeft ? bx - 2 : bx + 8;
+          this.px(hx, oy + 2, 6, 5, body);
+          this.px(hx, oy + 1, 2, 1, cat.breedId === 'siamese' ? stripe : body);
+          this.px(hx + 4, oy + 1, 2, 1, cat.breedId === 'siamese' ? stripe : body);
+          this.px(hx + 1, oy + 2, 1, 1, ear);
+          if (cat.breedId === 'siamese') this.px(hx + 1, oy + 4, 4, 2, stripe);
+          this.px(hx + (headLeft ? 1 : 3), oy + 4, 2, 1, '#2b211e');
+          this.px(hx + (headLeft ? 0 : 5), oy + 5, 1, 1, '#ff9ebb');
+          this.px(headLeft ? bx + 14 : bx - 3, oy + 4, 2, 1, stripe);
+        } else {
+          // 斜向 45° 对角线侧躺伸长（ang=2 头左上→脚右下；ang=3 头右上→脚左下）
+          const diagR = ang === 2 ? 1 : -1;
+          // 阶梯状斜向拉长的猫条身躯
+          this.px(gx + 2, oy + 1, 6, 4, body);
+          this.px(gx + 2 + diagR * 2, oy + 3, 7, 4, body);
+          this.px(gx + 2 + diagR * 4, oy + 5, 6, 4, body);
+          this.px(gx + 3 + diagR * 2, oy + 5, 5, 2, belly);
+          this.px(gx + 4 + diagR * 2, oy + 3, 2, 2, stripe);
+          // 前爪斜向上前抻长，后腿斜向后下抻长
+          this.px(gx + (diagR > 0 ? -1 - ext : 8), oy - 1 - ext, 3 + ext, 2, belly);
+          this.px(gx + (diagR > 0 ? 8 : -1 - ext), oy + 8, 3 + ext, 2, body);
+          // 贴着前胸的舒展小脑袋
+          const hx = diagR > 0 ? gx + 1 : gx + 5;
+          this.px(hx, oy, 5, 4, body);
+          this.px(hx, oy - 1, 2, 1, cat.breedId === 'siamese' ? stripe : body);
+          this.px(hx + 3, oy - 1, 2, 1, cat.breedId === 'siamese' ? stripe : body);
+          this.px(hx + 1, oy + 2, 2, 1, '#2b211e');
+          this.px(hx + (diagR > 0 ? 0 : 4), oy + 3, 1, 1, '#ff9ebb');
+          this.px(gx + (diagR > 0 ? 11 : -2), oy + 6, 2, 1, stripe);
+        }
       } else if (cat.state === 'sit' || cat.state === 'beg' || cat.state === 'poop' || cat.state === 'cuddle') {
         const strain = cat.state === 'poop' ? (Math.floor(t * 10) % 2) : 0;
+        const isMale = cat.gender === 'male';
         this.px(gx + 2, oy + 3 + squishY, 8, 6 - squishY, body);
         this.px(gx + 4, oy + 5 + squishY, 4, 4 - squishY, belly);
-        this.px(gx + 2, oy - 1 + squishY, 8, 5, body);
+        // 公猫微微发腮圆脸（左右各宽 1px），母猫保持精致秀气小脸
+        this.px(gx + (isMale ? 1 : 2), oy - 1 + squishY, isMale ? 10 : 8, 5, body);
         this.px(gx + 2, oy - 2 + squishY, 2, 1, cat.breedId === 'siamese' ? stripe : body);
         this.px(gx + 8, oy - 2 + squishY, 2, 1, cat.breedId === 'siamese' ? stripe : body);
         this.px(gx + 3, oy - 1 + squishY, 1, 1, ear);
@@ -860,7 +984,7 @@
         this.drawCat(cat, game, t);
       }
 
-      if (game.activeFight) {
+      if (game.activeFight && game.activeFight.phase === 'brawl') {
         this.drawFightCloud(game.activeFight, t);
       }
 

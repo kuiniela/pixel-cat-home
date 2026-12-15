@@ -47,7 +47,8 @@
       this.particles = [];
       this.floatingTexts = [];
       this.activeFight = null;
-      this.fightCooldown = 48;
+      this.crownedAlphaId = null;
+      this.fightCooldown = 72;
       this.timeMode = 'realtime'; // 'realtime' | 'day' | 'sunset' | 'night'
       this.timeOfDay = this.getRealTimeOfDay();
       this.dayTimer = 0;
@@ -99,6 +100,8 @@
       const mbti = forcedMbti || (saved && saved.mbti) || MBTI.rollForBreed(breed);
       const mbtiInfo = MBTI.getInfo(mbti);
       const mbtiMod = MBTI.getModifiers(mbti);
+      const gender = (saved && saved.gender) || (Math.random() < (breed.maleChance || 0.5) ? 'male' : 'female');
+      const genderPitch = breed.pitch * (gender === 'female' ? 1.07 : 0.94);
 
       return {
         id: saved ? saved.id : `${breed.id}_${Date.now()}_${Math.floor(Math.random() * 999)}`,
@@ -106,10 +109,13 @@
         name: forcedName || (saved ? saved.name : breed.name),
         nickname: saved ? (saved.nickname || '') : '',
         hasNamed: saved ? Boolean(saved.hasNamed) : true,
+        gender,
         breed: breed.breed,
         trait: breed.trait,
-        pitch: breed.pitch,
+        pitch: genderPitch,
         oddEyes: saved ? Boolean(saved.oddEyes) : false,
+        submittedToId: saved ? (saved.submittedToId || null) : null,
+        stretchAngle: 0,
         mbti,
         mbtiInfo,
         mbtiMod,
@@ -162,6 +168,7 @@
         this.water = typeof save.water === 'number' ? save.water : 80;
         this.poops = Array.isArray(save.poops) ? save.poops : [];
         this.furballs = Array.isArray(save.furballs) ? save.furballs : [];
+        this.crownedAlphaId = save.crownedAlphaId || null;
         this.timeMode = save.timeMode || 'realtime';
         this.timeOfDay = this.timeMode === 'realtime' ? this.getRealTimeOfDay() : this.timeMode;
         this.stats = Object.assign(this.stats, save.stats || {});
@@ -209,6 +216,7 @@
         water: Math.round(this.water),
         poops: this.poops,
         furballs: this.furballs,
+        crownedAlphaId: this.crownedAlphaId,
         timeMode: this.timeMode,
         timeOfDay: this.timeOfDay,
         stats: this.stats,
@@ -225,7 +233,9 @@
           name: c.name,
           nickname: c.nickname || '',
           hasNamed: Boolean(c.hasNamed),
+          gender: c.gender || 'male',
           oddEyes: Boolean(c.oddEyes),
+          submittedToId: c.submittedToId || null,
           mbti: c.mbti,
           hunger: Math.round(c.hunger),
           thirst: Math.round(c.thirst),
@@ -253,6 +263,7 @@
       this.particles = [];
       this.floatingTexts = [];
       this.activeFight = null;
+      this.crownedAlphaId = null;
       this.timeMode = 'realtime';
       this.timeOfDay = this.getRealTimeOfDay();
       this.wandMode = false;
@@ -322,16 +333,26 @@
       return { ok: true, msg: `🏷️ 改名成功！已命名为 ${shown}` };
     }
 
-    /** 计算猫窝「领地老大」（至少 2 只猫时生效） */
+    /** 判断猫是否性格倔强（倔猫被打败后不服输，仍会继续找老大争地位！） */
+    isStubborn(cat) {
+      if (!cat) return false;
+      return !cat.mbtiMod.isF || cat.breedId === 'tuxedo' || cat.breedId === 'siamese';
+    }
+
+    /** 计算猫窝「领地老大」（至少 2 只猫时生效；决斗胜出者正式加冕！） */
     getAlphaCatId() {
       if (this.cats.length < 2) return null;
+      if (this.crownedAlphaId && this.cats.some((c) => c.id === this.crownedAlphaId)) {
+        return this.crownedAlphaId;
+      }
       const candidates = this.cats.filter((c) => (c.stressLevel || 0) <= 0);
       if (candidates.length < 2) return null;
       let best = candidates[0];
       let bestScore = -1;
       for (const c of candidates) {
         const mod = c.mbtiMod || { isE: false, isF: true };
-        const score = c.affection * 1.15 + (mod.isE ? 12 : 0) + (mod.isF ? 0 : 18) + (c.breedId === 'tuxedo' ? 6 : 0);
+        const maleBoost = c.gender === 'male' ? 8 : 0;
+        const score = c.affection * 1.1 + maleBoost + (mod.isE ? 10 : 0) + (mod.isF ? 0 : 18);
         if (score > bestScore) {
           bestScore = score;
           best = c;
@@ -417,7 +438,14 @@
     triggerPoseDemo(pose) {
       const cat = this.cats.find((c) => c.state !== 'fight' && c.state !== 'jump') || this.cats[0];
       if (!cat) return;
-      if (pose === 'stand') {
+      if (pose === 'side_stretch') {
+        cat.stretchAngle = Math.floor(Math.random() * 4);
+        cat.state = 'side_stretch';
+        cat.stateTimer = 4.2;
+      } else if (pose === 'belly_up') {
+        cat.state = 'belly_up';
+        cat.stateTimer = 10;
+      } else if (pose === 'stand') {
         if (this.furniture.fishTank) {
           this._sendCatToFishTank(cat);
           this.toast(`${cat.name} 跑去发光鱼缸前半身站立看金鱼啦！`);
@@ -600,6 +628,7 @@
       }
 
       const breed = this._rollWeightedBreed(tier);
+      const gender = Math.random() < (breed.maleChance || 0.5) ? 'male' : 'female';
       const oddChance = (breed.oddEyeChance || 0.03) * (isRare ? 1.8 : 1.0);
       const oddEyes = Math.random() < oddChance;
       const usedNames = new Set(this.cats.map((c) => c.name));
@@ -615,6 +644,7 @@
       return {
         breedId: breed.id,
         breed: breed.breed,
+        gender,
         rarity: breed.rarity || 'common',
         rarityLabel: breed.rarityLabel || '常见',
         oddEyes,
@@ -631,8 +661,9 @@
       const breed = C.CAT_BREEDS.find((b) => b.id === pending.breedId) || C.CAT_BREEDS[0];
       const cleanFormal = (formalName || pending.defaultName || breed.name).trim().slice(0, 8);
       const cleanNick = (nickname || '').trim().slice(0, 8);
-      const newCat = this._createCatFromBreed(breed, null, 'cardboardBox', pending.mbti, cleanFormal);
+      const newCat = this._createCatFromBreed(breed, { gender: pending.gender }, 'cardboardBox', pending.mbti, cleanFormal);
       newCat.nickname = cleanNick;
+      newCat.gender = pending.gender || newCat.gender;
       newCat.oddEyes = Boolean(pending.oddEyes);
       newCat.hasNamed = true;
       newCat.state = 'stress';
@@ -892,10 +923,10 @@
     }
 
     handleCanvasTap(pxX, pxY) {
-      // 1. 优先检查是否在劝架
+      // 1. 优先检查是否在劝架（对峙老吴 / 烟雾团 / 嚼口香糖 三个阶段都可点它们劝架！）
       if (this.activeFight) {
         const f = this.activeFight;
-        if (dist(pxX, pxY, f.x + 6, f.y - 4) <= 22) {
+        if (dist(pxX, pxY, f.x + 5, f.y - 2) <= 28) {
           this._breakUpFight();
           return;
         }
@@ -989,6 +1020,21 @@
           this._spawnHearts(cat.x + 6, cat.y - 5, 2);
           this.spawnFloatingText(cat.x + 6, cat.y - 10, `温柔安抚中…`, '#72efdd');
         }
+        this.save();
+        this._notifyUI();
+        return;
+      }
+
+      // 躺倒露肚皮被撸：超治愈专属“揉软软肚皮”奖励！
+      if (cat.state === 'belly_up') {
+        Audio.purr();
+        const callName = cat.nickname || cat.name;
+        const bonus = 5;
+        this.coins += bonus;
+        cat.affection = clamp(cat.affection + 5, 0, 100);
+        cat.mood = 100;
+        this._spawnHearts(cat.x + 6, cat.y - cat.z - 5, 4);
+        this.spawnFloatingText(cat.x + 6, cat.y - cat.z - 10, `揉${callName}软肚皮 +${bonus}`, '#ff8fab');
         this.save();
         this._notifyUI();
         return;
@@ -1179,28 +1225,43 @@
       cat.stateTimer = 2.5;
     }
 
+    /**
+     * 完整真实猫群打架 & 争老大闭环：
+     * 阶段 1 (standoff): 低头扭半头 + 身子半弓 + 轮流大叫“老吴——!”
+     * 阶段 2 (气势判定): 胆小/温顺猫可能直接躺倒露肚皮认怂或逃跑，否则开干！
+     * 阶段 3 (brawl): 卡通烟雾团真打
+     * 阶段 4 (chew_pause): 不劝架则停手分开「嚼口香糖回血」，随后继续对峙开打，直到决出👑老大！
+     */
     _startFight(catA, catB) {
       this._releaseSpot(catA);
       this._releaseSpot(catB);
-      const midX = clamp((catA.x + catB.x) / 2, 26, 108);
-      const midY = clamp(Math.max(catA.y, catB.y, 122), 118, 172);
-      catA.x = midX - 4; catA.y = midY; catA.z = 0; catA.jump = null; catA.state = 'fight';
-      catB.x = midX + 4; catB.y = midY; catB.z = 0; catB.jump = null; catB.state = 'fight';
-      this._setBubble(catA, 'angry', 5.0);
-      this._setBubble(catB, 'angry', 5.0);
+      catA.pendingJump = null; catA.pendingWalkGoal = null; catA.pendingFloorGoal = null;
+      catB.pendingJump = null; catB.pendingWalkGoal = null; catB.pendingFloorGoal = null;
+
+      const midX = clamp((catA.x + catB.x) / 2, 30, 102);
+      const midY = clamp(Math.max(catA.y, catB.y, 126), 120, 174);
+      catA.x = midX - 11; catA.y = midY; catA.z = 0; catA.jump = null; catA.dir = 1; catA.state = 'standoff';
+      catB.x = midX + 8;  catB.y = midY; catB.z = 0; catB.jump = null; catB.dir = -1; catB.state = 'standoff';
+      this._setBubble(catA, 'angry', 4.0);
+      this._setBubble(catB, 'angry', 4.0);
 
       this.activeFight = {
+        phase: 'standoff',
         x: midX,
         y: midY,
         catA,
         catB,
-        timer: 6.5,
+        hpA: 100,
+        hpB: 100,
+        round: 1,
+        timer: 3.4,
+        yowlTimer: 0.2,
+        yowlTurn: 0,
       };
-      this.fightCooldown = rand(55, 90);
-      this.shakeTime = 0.25;
-      this.shakeMag = 2.2;
-      Audio.hiss();
-      this.toast(`💢 ${catA.name} 和 ${catB.name} 打起来了！快点烟雾团劝架！`);
+      this.fightCooldown = rand(85, 130);
+      Audio.laowu(catA.pitch);
+      this.spawnFloatingText(catA.x + 5, catA.y - 12, '老吴——!', '#ffb703');
+      this.toast(`😾 ${catA.name} 和 ${catB.name} 弓背叫“老吴”对峙了！点它们可随时劝架`);
       this._notifyUI();
     }
 
@@ -1210,8 +1271,8 @@
       this.activeFight = null;
       this.stats.totalBreakups += 1;
 
-      this._startJump(catA, { x: clamp(x - 24, 16, 120), y: clamp(y + 4, 108, 182), z: 0 }, 'sit', 14);
-      this._startJump(catB, { x: clamp(x + 24, 16, 120), y: clamp(y + 4, 108, 182), z: 0 }, 'sit', 14);
+      this._startJump(catA, { x: clamp(x - 20, 16, 120), y: clamp(y + 4, 112, 182), z: 0 }, 'sit', 11);
+      this._startJump(catB, { x: clamp(x + 20, 16, 120), y: clamp(y + 4, 112, 182), z: 0 }, 'sit', 11);
       catA.mood = clamp(catA.mood + 8, 0, 100);
       catB.mood = clamp(catB.mood + 8, 0, 100);
       catA.affection = clamp(catA.affection + 3, 0, 100);
@@ -1222,6 +1283,53 @@
       Platform.vibrateShort();
       this._spawnSparkles(x + 4, y - 4, 10);
       this.spawnFloatingText(x + 4, y - 14, `劝架成功 +${C.FIGHT_BREAKUP_REWARD}`, '#72efdd');
+      this.save();
+      this._notifyUI();
+    }
+
+    _resolveFightOutcome(winner, loser, bySurrender = false) {
+      const f = this.activeFight;
+      this.activeFight = null;
+      this.crownedAlphaId = winner.id;
+      winner.mood = clamp(winner.mood + 10, 0, 100);
+      winner.state = 'sit';
+      winner.stateTimer = 10;
+      this._setBubble(winner, 'heart', 2.4);
+
+      if (bySurrender) {
+        if (Math.random() < 0.58) {
+          loser.state = 'belly_up';
+          loser.stateTimer = 11;
+          loser.submittedToId = winner.id;
+          this.spawnFloatingText(loser.x + 6, loser.y - 12, `🏳️ ${loser.name}认怂露肚皮!`, '#72efdd');
+          this.toast(`🏳️ ${loser.name} 认怂翻肚皮投降，${winner.name} 成为👑猫窝老大！`);
+        } else {
+          loser.state = 'flee';
+          loser.targetX = loser.x < 72 ? rand(96, 120) : rand(16, 38);
+          loser.targetY = rand(118, 182);
+          loser.stateTimer = 3.0;
+          loser.submittedToId = winner.id;
+          this.spawnFloatingText(loser.x + 6, loser.y - 12, `💨 ${loser.name}认怂逃跑!`, '#ffe6a7');
+          this.toast(`💨 ${loser.name} 气势输了掉头开溜，${winner.name} 稳坐👑老大宝座！`);
+        }
+      } else {
+        if (!this.isStubborn(loser)) {
+          loser.state = 'belly_up';
+          loser.stateTimer = 12;
+          loser.submittedToId = winner.id;
+          loser.mood = clamp(loser.mood - 6, 0, 100);
+          this.spawnFloatingText(winner.x + 6, winner.y - 14, `👑 ${winner.name} 夺得老大!`, '#ffd166');
+          this.spawnFloatingText(loser.x + 6, loser.y - 4, `🏳️ 打服认老大`, '#72efdd');
+          this.toast(`👑 ${winner.name} 打赢争霸成为猫窝老大，${loser.name} 躺倒露肚皮服从！`);
+        } else {
+          loser.submittedToId = null;
+          loser.mood = clamp(loser.mood - 10, 0, 100);
+          this._startJump(loser, { x: clamp(f.x + (loser === f.catA ? -22 : 22), 16, 118), y: clamp(f.y + 4, 114, 182), z: 0 }, 'sit', 11);
+          this.spawnFloatingText(winner.x + 6, winner.y - 14, `👑 ${winner.name} 暂居老大!`, '#ffd166');
+          this.spawnFloatingText(loser.x + 6, loser.y - 4, `💢 ${loser.name}倔脾气不服!`, '#ff8fab');
+          this.toast(`👑 ${winner.name} 赢得本轮，但倔脾气的 ${loser.name} 不服气，下次还要争！`);
+        }
+      }
       this.save();
       this._notifyUI();
     }
@@ -1356,27 +1464,34 @@
         return;
       }
 
-      // 6. 如果当前已经在高台/沙发上，表现丰富微动作（大幅降低无故半身站立概率！）
-      if (cat.spotId && Math.random() < (mod.isE ? 0.5 : 0.68)) {
+      // 6. 如果当前已经在高台/沙发上，大部分时间懒洋洋赖着不动（大幅降低活动频率！）
+      if (cat.spotId && Math.random() < (mod.isE ? 0.65 : 0.78)) {
         const onSoft = cat.spotId === 'sofaLeft' || cat.spotId === 'sofaRight' || cat.spotId === 'rugCenter';
-        const kneadChance = onSoft ? (this.furniture.creamSofa ? 0.34 : 0.2) : 0;
+        const kneadChance = onSoft ? (this.furniture.creamSofa ? 0.28 : 0.16) : 0;
         const r = Math.random();
         if (r < kneadChance && cat.mood >= 60) {
           cat.state = 'knead';
-          cat.stateTimer = rand(5.5, 8.5);
+          cat.stateTimer = rand(6.5, 10.0);
           Audio.purr();
-        } else if (cat.spotId === 'windowSill' && r < 0.12) {
+        } else if (onSoft && cat.mood >= 72 && r < 0.34) {
+          cat.state = 'belly_up';
+          cat.stateTimer = rand(12.0, 20.0);
+        } else if (cat.spotId === 'windowSill' && r < 0.1) {
           cat.state = 'stand';
           cat.stateTimer = rand(4.0, 6.0);
-        } else if (r < 0.58) {
+        } else if (r < 0.56) {
           cat.state = 'loaf';
-          cat.stateTimer = rand(8, 14);
-        } else if (r < 0.76) {
+          cat.stateTimer = rand(14.0, 24.0);
+        } else if (r < 0.68) {
           cat.state = 'groom';
-          cat.stateTimer = rand(4.0, 6.0);
+          cat.stateTimer = rand(4.5, 7.0);
+        } else if (r < 0.76) {
+          cat.stretchAngle = Math.floor(Math.random() * 4);
+          cat.state = 'side_stretch';
+          cat.stateTimer = 3.4;
         } else {
           cat.state = 'sleep';
-          cat.stateTimer = rand(14, 22);
+          cat.stateTimer = rand(22.0, 36.0);
         }
         return;
       }
@@ -1420,10 +1535,10 @@
         if (cat.bubbleTimer <= 0) cat.bubble = null;
       }
 
-      // 生理数值自然变化（舒缓惬意的养猫节奏）
+      // 生理数值自然变化（更加舒缓惬意的真猫节奏）
       if (cat.state === 'sleep') {
-        cat.energy = clamp(cat.energy + 4.8 * dt, 0, 100);
-        cat.hunger = clamp(cat.hunger - 0.32 * cat.statsMod.hungerDrain * dt, 0, 100);
+        cat.energy = clamp(cat.energy + 3.6 * dt, 0, 100);
+        cat.hunger = clamp(cat.hunger - 0.24 * cat.statsMod.hungerDrain * dt, 0, 100);
         cat.mood = clamp(cat.mood + 1.0 * dt, 0, 100);
       } else if (cat.state === 'eat') {
         const eatAmt = Math.min(this.food, 12 * dt);
@@ -1443,12 +1558,12 @@
         cat.thirst = clamp((cat.thirst || 80) - 1.0 * dt, 0, 100);
         cat.mood = clamp(cat.mood + 2.0 * dt, 0, 100);
       } else {
-        cat.hunger = clamp(cat.hunger - 0.52 * cat.statsMod.hungerDrain * cat.mbtiMod.hungerMult * dt, 0, 100);
-        cat.thirst = clamp((cat.thirst || 80) - 0.45 * dt, 0, 100);
-        cat.energy = clamp(cat.energy - 0.45 * cat.statsMod.energyDrain * cat.mbtiMod.energyMult * dt, 0, 100);
-        cat.bladder = clamp(cat.bladder + 0.34 * dt, 0, 100);
+        cat.hunger = clamp(cat.hunger - 0.38 * cat.statsMod.hungerDrain * cat.mbtiMod.hungerMult * dt, 0, 100);
+        cat.thirst = clamp((cat.thirst || 80) - 0.34 * dt, 0, 100);
+        cat.energy = clamp(cat.energy - 0.32 * cat.statsMod.energyDrain * cat.mbtiMod.energyMult * dt, 0, 100);
+        cat.bladder = clamp(cat.bladder + 0.26 * dt, 0, 100);
         if (this.poops.length >= cat.mbtiMod.dirtyThreshold || this.furballs.length >= 4) {
-          cat.mood = clamp(cat.mood - 1.1 * dt, 0, 100);
+          cat.mood = clamp(cat.mood - 1.0 * dt, 0, 100);
         }
         if (this.furniture.castleTree) {
           cat.mood = clamp(cat.mood + 0.35 * dt, 0, 100);
@@ -1485,8 +1600,8 @@
         cat.z = 0;
       }
 
-      // 打架中由 activeFight 统一驱动
-      if (cat.state === 'fight') return;
+      // 打架各阶段（对峙老吴 / 烟雾团 / 嚼口香糖）由 activeFight 统一驱动
+      if (cat.state === 'fight' || cat.state === 'standoff' || cat.state === 'chew_pause') return;
 
       // 逗猫棒激活时，全屋任意高度都能吸引猫猫过来追甚至引跳高台！
       if (this.wandMode && this.wandPos.active && cat.state !== 'jump' && cat.state !== 'poop' && cat.state !== 'eat') {
@@ -1679,15 +1794,32 @@
         return;
       }
 
+      if (cat.state === 'flee') {
+        const dx = cat.targetX - cat.x;
+        const dy = cat.targetY - cat.y;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        cat.stateTimer -= dt;
+        if (Math.random() < 0.3) this._spawnDust(cat.x + 4, cat.y + 7, 1);
+        if (d > 4 && cat.stateTimer > 0) {
+          const spd = 62;
+          cat.x += (dx / d) * spd * dt;
+          cat.y += (dy / d) * spd * dt;
+          cat.dir = dx >= 0 ? 1 : -1;
+        } else {
+          cat.state = 'loaf';
+          cat.stateTimer = rand(10, 16);
+        }
+        return;
+      }
+
       if (cat.state === 'wander') {
         const dx = cat.targetX - cat.x;
         const dy = cat.targetY - cat.y;
         const d = Math.sqrt(dx * dx + dy * dy);
         cat.stateTimer -= dt;
         if (d > 3 && cat.stateTimer > 0) {
-          // 赶往起跳点或吃喝拉撒时步速略快，普通闲逛保持悠闲慢步
           const hasGoal = Boolean(cat.pendingJump || cat.pendingFloorGoal || cat.pendingAction);
-          const spd = hasGoal ? 24 : 14;
+          const spd = hasGoal ? 22 : 11.5;
           cat.x += (dx / d) * spd * dt;
           cat.y += (dy / d) * spd * dt;
           cat.dir = dx >= 0 ? 1 : -1;
@@ -1713,13 +1845,13 @@
               cat.stateTimer = rand(6.0, 9.5);
             } else if (fg.nextState === 'sleep') {
               cat.state = 'sleep';
-              cat.stateTimer = rand(14.0, 22.0);
+              cat.stateTimer = rand(22.0, 36.0);
             } else if (fg.nextState === 'loaf') {
               cat.state = 'loaf';
-              cat.stateTimer = rand(8.0, 14.0);
+              cat.stateTimer = rand(14.0, 24.0);
             } else {
               cat.state = 'sit';
-              cat.stateTimer = rand(6.5, 11.0);
+              cat.stateTimer = rand(10.0, 16.0);
             }
           } else if (cat.pendingAction === 'eat') {
             this._enterEatOrBeg(cat);
@@ -1731,20 +1863,26 @@
             cat.z = 0;
             this._setBubble(cat, 'poop', 2.6);
           } else {
-            // 地板自然停下：大幅降低半身站立概率（仅 5%），多以揣手/发呆/舔毛为主
             const roll = Math.random();
-            if (roll < 0.42) {
+            if (roll < 0.36) {
               cat.state = 'loaf';
-              cat.stateTimer = rand(7.5, 13.0);
-            } else if (roll < 0.47) {
+              cat.stateTimer = rand(14.0, 24.0);
+            } else if (roll < 0.50 && cat.mood >= 68) {
+              cat.state = 'belly_up';
+              cat.stateTimer = rand(12.0, 20.0);
+            } else if (roll < 0.55) {
               cat.state = 'stand';
-              cat.stateTimer = rand(3.8, 5.8);
+              cat.stateTimer = rand(3.5, 5.5);
             } else if (roll < 0.65) {
+              cat.stretchAngle = Math.floor(Math.random() * 4);
+              cat.state = 'side_stretch';
+              cat.stateTimer = 3.4;
+            } else if (roll < (cat.gender === 'female' ? 0.80 : 0.74)) {
               cat.state = 'groom';
-              cat.stateTimer = rand(4.0, 6.0);
+              cat.stateTimer = rand(4.5, 7.0);
             } else {
               cat.state = 'sit';
-              cat.stateTimer = rand(6.5, 11.5);
+              cat.stateTimer = rand(11.0, 18.0);
             }
           }
         }
@@ -1898,8 +2036,14 @@
       if (cat.state === 'sleep') {
         cat.stateTimer -= dt;
         if (cat.energy >= 96 || cat.stateTimer <= 0) {
-          cat.state = 'stretch';
-          cat.stateTimer = 2.5;
+          if (Math.random() < 0.5) {
+            cat.stretchAngle = Math.floor(Math.random() * 4);
+            cat.state = 'side_stretch';
+            cat.stateTimer = 3.2;
+          } else {
+            cat.state = 'stretch';
+            cat.stateTimer = 2.8;
+          }
         }
         return;
       }
@@ -1937,9 +2081,11 @@
         cat.state === 'cuddle' ||
         cat.state === 'watch_bird' ||
         cat.state === 'loaf' ||
+        cat.state === 'belly_up' ||
         cat.state === 'stand' ||
         cat.state === 'groom' ||
-        cat.state === 'stretch'
+        cat.state === 'stretch' ||
+        cat.state === 'side_stretch'
       ) {
         cat.stateTimer -= dt;
         if (cat.stateTimer <= 0) {
@@ -2088,32 +2234,94 @@
         this._updateCat(cat, dt);
       }
 
-      // 更新正在进行的打架烟雾团
+      // 更新多阶段真实打架争老大状态机（弓背叫老吴 → 认怂/烟雾团真打 → 嚼口香糖回血 → 循环决老大）
       if (this.activeFight) {
         const f = this.activeFight;
         f.timer -= dt;
-        if (Math.random() < 0.35) {
-          this.particles.push({
-            type: 'star',
-            x: f.x + rand(-8, 12),
-            y: f.y + rand(-10, 4),
-            vx: rand(-22, 22),
-            vy: rand(-26, -8),
-            life: 0.45,
-          });
-        }
-        if (f.timer <= 0) {
-          // 没劝架，自己打完气鼓鼓分开
-          const { x, y, catA, catB } = f;
-          this.activeFight = null;
-          catA.mood = clamp(catA.mood - 12, 0, 100);
-          catB.mood = clamp(catB.mood - 12, 0, 100);
-          this._startJump(catA, { x: clamp(x - 22, 16, 120), y: clamp(y, 108, 182), z: 0 }, 'sit', 14);
-          this._startJump(catB, { x: clamp(x + 22, 16, 120), y: clamp(y, 108, 182), z: 0 }, 'sit', 14);
-          this._notifyUI();
+
+        if (f.phase === 'standoff') {
+          f.yowlTimer -= dt;
+          if (f.yowlTimer <= 0) {
+            f.yowlTimer = 1.45;
+            const speaker = f.yowlTurn % 2 === 0 ? f.catA : f.catB;
+            f.yowlTurn += 1;
+            Audio.laowu(speaker.pitch);
+            this.spawnFloatingText(speaker.x + 5, speaker.y - 12, '老吴——!', '#ffb703');
+          }
+          if (f.timer <= 0) {
+            const aGentle = !this.isStubborn(f.catA) || f.catA.submittedToId === f.catB.id;
+            const bGentle = !this.isStubborn(f.catB) || f.catB.submittedToId === f.catA.id;
+            if (f.round === 1 && (aGentle !== bGentle) && Math.random() < 0.42) {
+              const loser = aGentle ? f.catA : f.catB;
+              const winner = aGentle ? f.catB : f.catA;
+              this._resolveFightOutcome(winner, loser, true);
+            } else {
+              f.phase = 'brawl';
+              f.timer = 2.8;
+              f.catA.x = f.x - 4; f.catA.state = 'fight';
+              f.catB.x = f.x + 4; f.catB.state = 'fight';
+              this.shakeTime = 0.25;
+              this.shakeMag = 2.0;
+              Audio.hiss();
+              this._notifyUI();
+            }
+          }
+        } else if (f.phase === 'brawl') {
+          if (Math.random() < 0.35) {
+            this.particles.push({
+              type: 'star',
+              x: f.x + rand(-8, 12),
+              y: f.y + rand(-10, 4),
+              vx: rand(-22, 22),
+              vy: rand(-26, -8),
+              life: 0.45,
+            });
+          }
+          if (f.timer <= 0) {
+            const dmgA = rand(30, 54) * (f.catA.gender === 'male' ? 0.9 : 1.05);
+            const dmgB = rand(30, 54) * (f.catB.gender === 'male' ? 0.9 : 1.05);
+            f.hpA = Math.max(0, f.hpA - dmgA);
+            f.hpB = Math.max(0, f.hpB - dmgB);
+
+            if (f.hpA <= 0 || f.hpB <= 0 || f.round >= 3) {
+              const winner = f.hpA >= f.hpB ? f.catA : f.catB;
+              const loser = winner === f.catA ? f.catB : f.catA;
+              this._resolveFightOutcome(winner, loser, false);
+            } else {
+              f.phase = 'chew_pause';
+              f.timer = 2.8;
+              f.catA.x = f.x - 11; f.catA.state = 'chew_pause'; f.catA.dir = 1;
+              f.catB.x = f.x + 8;  f.catB.state = 'chew_pause'; f.catB.dir = -1;
+              f.hpA = Math.min(100, f.hpA + 14);
+              f.hpB = Math.min(100, f.hpB + 14);
+              Audio.chew();
+              this.spawnFloatingText(f.x + 3, f.y - 14, '🍬 停手嚼口香糖回血!', '#72efdd');
+              this._notifyUI();
+            }
+          }
+        } else if (f.phase === 'chew_pause') {
+          if (Math.random() < 0.08) {
+            this.particles.push({
+              type: 'sparkle',
+              x: (Math.random() < 0.5 ? f.catA.x : f.catB.x) + 5,
+              y: f.y - 4,
+              vx: rand(-4, 4),
+              vy: -12,
+              life: 0.45,
+              color: '#52b788',
+            });
+          }
+          if (f.timer <= 0) {
+            f.round += 1;
+            f.phase = 'standoff';
+            f.timer = 2.6;
+            f.yowlTimer = 0.1;
+            f.catA.state = 'standoff';
+            f.catB.state = 'standoff';
+            this._notifyUI();
+          }
         }
       } else {
-        // 检测两只猫在地板靠近时偶发打架
         this.fightCooldown -= dt;
         if (this.fightCooldown <= 0 && this.cats.length >= 2) {
           const floorCats = this.cats.filter(
@@ -2124,13 +2332,17 @@
               for (let j = i + 1; j < floorCats.length; j++) {
                 const a = floorCats[i], b = floorCats[j];
                 if (dist(a.x, a.y, b.x, b.y) < 20) {
+                  const peacefulSub =
+                    (a.submittedToId === b.id && !this.isStubborn(a)) ||
+                    (b.submittedToId === a.id && !this.isStubborn(b));
                   const hasPeacemaker = this.cats.some((c) => c.mbti === 'ENFJ');
+                  const maleBoost = (a.gender === 'male' || b.gender === 'male') ? 1.15 : 0.85;
                   const mbtiFight = ((a.mbtiMod.fightMult + b.mbtiMod.fightMult) / 2) * (hasPeacemaker ? 0.55 : 1.0);
-                  const chance = 0.16 * ((a.statsMod.fightChance + b.statsMod.fightChance) / 2) * mbtiFight;
+                  const chance = 0.13 * maleBoost * (peacefulSub ? 0.2 : 1.0) * ((a.statsMod.fightChance + b.statsMod.fightChance) / 2) * mbtiFight;
                   if (Math.random() < chance) {
                     this._startFight(a, b);
                   } else {
-                    this.fightCooldown = 25;
+                    this.fightCooldown = 35;
                   }
                   break;
                 }
