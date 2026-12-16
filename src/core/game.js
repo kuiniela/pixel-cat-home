@@ -76,6 +76,10 @@
       this.boxMagicTimer = 0;
       this.doraGiftTimer = 28;
       this.pandaGiftTimer = 36;
+      this.kittyGiftTimer = 42;
+      this.xiaoheiCleanTimer = 30;
+      this.manekiTimer = 38;
+      this.totoroGiftTimer = 48;
       this.cupKnockCooldown = 38;
       this.food = 75;
       this.water = 80;
@@ -153,29 +157,43 @@
       const mbtiMod = MBTI.getModifiers(mbti);
       const gender = (saved && saved.gender) || (Math.random() < (breed.maleChance || 0.5) ? 'male' : 'female');
       const genderPitch = breed.pitch * (gender === 'female' ? 1.07 : 0.94);
-      const ageStage = (saved && saved.ageStage) || (() => {
-        const r = Math.random();
-        return r < 0.25 ? 'kitten' : (r < 0.85 ? 'adult' : 'senior');
-      })();
-      const ageMonths = (saved && Number.isFinite(saved.ageMonths))
-        ? Math.max(2, Math.round(saved.ageMonths))
-        : ageStage === 'kitten'
-          ? Math.floor(rand(3, 12))
-          : ageStage === 'senior'
-            ? Math.floor(rand(96, 168))
-            : Math.floor(rand(12, 84));
-      const baseWeight = breed.specialPanda
-        ? rand(8.8, 11.4)
-        : ageStage === 'kitten'
-          ? rand(1.9, 2.8)
-          : (breed.chubby || breed.maine)
-            ? rand(6.6, 8.4)
+      const ageStage = breed.specialChi
+        ? 'kitten'
+        : ((saved && saved.ageStage) || (() => {
+            const r = Math.random();
+            return r < 0.25 ? 'kitten' : (r < 0.85 ? 'adult' : 'senior');
+          })());
+      const ageMonths = breed.specialChi
+        ? 4
+        : ((saved && Number.isFinite(saved.ageMonths))
+          ? Math.max(2, Math.round(saved.ageMonths))
+          : ageStage === 'kitten'
+            ? Math.floor(rand(3, 12))
             : ageStage === 'senior'
-              ? rand(4.5, 5.9)
-              : rand(3.6, 5.1);
+              ? Math.floor(rand(96, 168))
+              : Math.floor(rand(12, 84)));
+      const baseWeight = breed.specialTotoro
+        ? rand(12.5, 14.8)
+        : breed.specialPanda
+          ? rand(8.8, 11.4)
+          : breed.specialGarfield
+            ? rand(7.4, 8.6)
+            : breed.specialChi
+              ? 1.8
+              : breed.specialManeki
+                ? 5.2
+                : (breed.specialKitty || breed.specialXiaohei || breed.specialLuna)
+                  ? rand(3.1, 3.8)
+                  : ageStage === 'kitten'
+                    ? rand(1.9, 2.8)
+                    : (breed.chubby || breed.maine)
+                      ? rand(6.6, 8.4)
+                      : ageStage === 'senior'
+                        ? rand(4.5, 5.9)
+                        : rand(3.6, 5.1);
       const weight = (saved && Number.isFinite(saved.weight))
         ? saved.weight
-        : Math.round((baseWeight + (gender === 'male' ? 0.4 : 0)) * 10) / 10;
+        : Math.round((baseWeight + (gender === 'male' && !breed.specialChi ? 0.4 : 0)) * 10) / 10;
 
       const rollTaste = (loveP, neutralP) => {
         const r = Math.random();
@@ -185,8 +203,8 @@
         sour: Math.random() < 0.88 ? 'hate' : 'meh',
         spicy: Math.random() < 0.90 ? 'hate' : 'meh',
         shrimp: breed.specialPanda ? 'neutral' : rollTaste(0.55, 0.25),
-        beef: breed.specialPanda ? 'neutral' : rollTaste(0.55, 0.25),
-        milk: breed.specialPanda ? 'love' : rollTaste(0.52, 0.26),
+        beef: breed.specialGarfield ? 'love' : (breed.specialPanda ? 'neutral' : rollTaste(0.55, 0.25)),
+        milk: (breed.specialChi || breed.specialPanda || breed.specialKitty) ? 'love' : rollTaste(0.52, 0.26),
       };
       const tastes = Object.assign({}, defaultTastes, (saved && saved.tastes) || {});
       const revealedTastes = Object.assign({}, (saved && saved.revealedTastes) || {});
@@ -226,6 +244,13 @@
           specialTom: Boolean(breed.specialTom),
           specialDora: Boolean(breed.specialDora),
           specialPanda: Boolean(breed.specialPanda),
+          specialGarfield: Boolean(breed.specialGarfield),
+          specialKitty: Boolean(breed.specialKitty),
+          specialXiaohei: Boolean(breed.specialXiaohei),
+          specialManeki: Boolean(breed.specialManeki),
+          specialLuna: Boolean(breed.specialLuna),
+          specialChi: Boolean(breed.specialChi),
+          specialTotoro: Boolean(breed.specialTotoro),
         },
         palette: breed.palette,
         x, y, z,
@@ -607,12 +632,14 @@
           c.state = 'sit';
           c.stateTimer = 4.5;
           c.squash = 0.25;
+          const isChiMilk = Boolean(c.breedMeta && c.breedMeta.specialChi && treat.key === 'milk');
+          const affGain = isChiMilk ? 16 : 8;
           c.hunger = clamp(c.hunger + 16, 0, 100);
           c.mood = clamp(c.mood + 20, 0, 100);
-          c.affection = clamp(c.affection + 8, 0, 100);
+          c.affection = clamp(c.affection + affGain, 0, 100);
           this._setBubble(c, 'heart', 3.0);
-          this._spawnHearts(c.x + 6, c.y - c.z - 5, 4);
-          this.spawnFloatingText(c.x + 6, c.y - c.z - 12, `❤️ 超爱${treat.name}! +8♥`, '#ff8fab');
+          this._spawnHearts(c.x + 6, c.y - c.z - 5, isChiMilk ? 6 : 4);
+          this.spawnFloatingText(c.x + 6, c.y - c.z - 12, isChiMilk ? `🍼 小起最爱羊奶! +${affGain}♥` : `❤️ 超爱${treat.name}! +${affGain}♥`, '#ff8fab');
         } else {
           c.state = 'sit';
           c.stateTimer = 3.6;
@@ -1276,6 +1303,11 @@
           this._startJump(c, targetSpot, 'shiver', 22, targetSpot.id);
           continue;
         }
+        // 经典加菲猫绝不抓老鼠，和电动老鼠和平共处！
+        if (c.breedMeta && c.breedMeta.specialGarfield) {
+          this.spawnFloatingText(c.x + 6, c.y - c.z - 12, '🍝 加菲: 老鼠? 懒得管~', '#ffd166');
+          continue;
+        }
         // 隐藏彩蛋：汤姆猫看到电动老鼠 100% 疯狂追击！
         if ((c.breedMeta && c.breedMeta.specialTom) || c.breedId === 'tabby' || c.breedId === 'bengal' || Math.random() < 0.65) {
           if (c.z > 0.5) {
@@ -1582,19 +1614,26 @@
       const cleanNick = (nickname || '').trim().slice(0, 8);
       const isDora = Boolean(breed.specialDora);
       const isPanda = Boolean(breed.specialPanda);
-      const startSpot = isDora
+      const isLegendDirect = Boolean(
+        isDora || isPanda || breed.specialGarfield || breed.specialKitty ||
+        breed.specialXiaohei || breed.specialManeki || breed.specialLuna ||
+        breed.specialChi || breed.specialTotoro
+      );
+      const startSpot = (isDora || breed.specialGarfield)
         ? (this.furniture.cozyBed ? 'bedLeft' : 'sofaLeft')
-        : isPanda
-          ? 'rugCenter'
-          : 'cardboardBox';
+        : breed.specialLuna
+          ? 'windowSill'
+          : isLegendDirect
+            ? 'rugCenter'
+            : 'cardboardBox';
       const newCat = this._createCatFromBreed(breed, { gender: pending.gender }, startSpot, pending.mbti, cleanFormal);
       newCat.nickname = cleanNick;
       newCat.gender = pending.gender || newCat.gender;
       newCat.oddEyes = Boolean(pending.oddEyes);
       newCat.hasNamed = true;
-      if (isDora || isPanda) {
-        // 机器猫与国宝大熊猫大方登场，不钻纸箱不应激！
-        newCat.state = 'sit';
+      if (isLegendDirect) {
+        // 隐藏限定款大方登场，不钻纸箱不应激！
+        newCat.state = breed.specialManeki ? 'maneki_beckon' : 'sit';
         newCat.stressLevel = 0;
         newCat.stateTimer = 8;
         this._setBubble(newCat, 'heart', 3.5);
@@ -1603,13 +1642,27 @@
         this.inspectTimer = 5.0;
         Audio.boxOpen();
         this._spawnSparkles(newCat.x + 6, newCat.y - newCat.z - 4, 8);
+        const dn = this.getDisplayName(newCat);
         if (isPanda) {
           this._startPandaRoll(newCat);
-          this.spawnFloatingText(newCat.x + 6, newCat.y - newCat.z - 12, `🐼 国宝 ${this.getDisplayName(newCat)} 滚进猫窝啦!`, '#72efdd');
-          this.toast(`🐼 隐藏款国宝大熊猫「${this.getDisplayName(newCat)}」入住猫窝！吃饭啃嫩竹子、边滚边卖萌送猫币~`);
+          this.spawnFloatingText(newCat.x + 6, newCat.y - newCat.z - 12, `🐼 国宝 ${dn} 滚进猫窝啦!`, '#72efdd');
+          this.toast(`🐼 隐藏款国宝大熊猫「${dn}」入住猫窝！吃饭啃嫩竹子、边滚边卖萌送猫币~`);
+        } else if (isDora) {
+          this.spawnFloatingText(newCat.x + 6, newCat.y - newCat.z - 12, `🚪 ${dn} 从任意门来啦!`, '#4cc9f0');
+          this.toast(`🚪 未来蓝胖子「${dn}」大方入住猫窝！他爱吃铜锣烧、爱躺大床沙发，不拉屎不掉毛不打架~`);
         } else {
-          this.spawnFloatingText(newCat.x + 6, newCat.y - newCat.z - 12, `🚪 ${this.getDisplayName(newCat)} 从任意门来啦!`, '#4cc9f0');
-          this.toast(`🚪 未来蓝胖子「${this.getDisplayName(newCat)}」大方入住猫窝！他爱吃铜锣烧、爱躺大床沙发，不拉屎不掉毛不打架~`);
+          const welcomeMap = {
+            garfield_vip: [`🍝 ${dn} 霸占床沙发啦!`, `🍝 隐藏款经典加菲猫「${dn}」入住！爱捧千层面吃、绝不追老鼠、常驻床沙发睡大觉~`],
+            kitty:        [`🎀 ${dn} 带着治愈光环来啦!`, `🎀 隐藏款凯蒂猫「${dn}」入住！双手捧红苹果、温柔治愈全屋、定时送蝴蝶结小礼~`],
+            xiaohei:      [`🌑 ${dn} 带双黑咻登场!`, `🌑 隐藏款罗小黑「${dn}」入住！两只小黑咻定时帮你自动清浮毛，跳高台绝不爪滑~`],
+            maneki:       [`🌸 ${dn} 举爪招财进宝!`, `🌸 隐藏款招财猫「${dn}」入住！定时举右爪疯狂招财降猫币雨 +12💰！`],
+            luna:         [`🌙 ${dn} 额头金月闪耀!`, `🌙 隐藏款露娜「${dn}」入住！夜晚金月发光不隐身、爱蹲窗台赏月、身手满分绝不爪滑~`],
+            chi:          [`🍼 小奶猫 ${dn} 蹦跶入住!`, `🍼 隐藏款小起「${dn}」入住！永远迷你小奶猫蹦跶走、100% 最爱喝温热羊奶！`],
+            totoro:       [`🍃 大萌宠 ${dn} 来做客啦!`, `🍃 隐藏跨界款龙猫「${dn}」入住！下雨天自动撑绿荷叶伞、定时送橡果幸运币 +10💰！`],
+          };
+          const [fMsg, tMsg] = welcomeMap[breed.id] || [`✨ 隐藏款 ${dn} 入住啦!`, `✨ 隐藏限定款「${dn}」正式入住猫窝！`];
+          this.spawnFloatingText(newCat.x + 6, newCat.y - newCat.z - 12, fMsg, '#ffe6a7');
+          this.toast(tMsg);
         }
       } else {
         newCat.state = 'stress';
@@ -1853,7 +1906,7 @@
         this.toast('已经在打架啦！快点烟雾团劝架！');
         return;
       }
-      const fighters = this.cats.filter((c) => c.state !== 'at_vet' && !(c.breedMeta && (c.breedMeta.specialDora || c.breedMeta.specialPanda)));
+      const fighters = this.cats.filter((c) => c.state !== 'at_vet' && !(c.breedMeta && (c.breedMeta.specialDora || c.breedMeta.specialPanda || c.breedMeta.specialKitty || c.breedMeta.specialManeki || c.breedMeta.specialTotoro)));
       if (fighters.length < 2) {
         this.toast('至少需要两只普通猫猫才能打架~（机器猫和国宝熊猫性格温和不打架）');
         return;
@@ -2269,9 +2322,10 @@
       cat.bubbleTimer = dur;
     }
 
-    /** 计算猫咪起跳失手概率（体重过重 / 幼猫 / 老年猫跳高台更容易爪滑摔下来！） */
+    /** 计算猫咪起跳失手概率（体重过重 / 幼猫 / 老年猫跳高台更容易爪滑摔下来！罗小黑与露娜身手绝佳绝不爪滑！） */
     _calcJumpFailChance(cat, dz) {
       if (dz < 26) return 0;
+      if (cat && cat.breedMeta && (cat.breedMeta.specialXiaohei || cat.breedMeta.specialLuna)) return 0;
       let chance = 0.05;
       const w = cat.weight || 4.2;
       if (w >= 7.5) chance += 0.30;
@@ -3007,8 +3061,28 @@
         return;
       }
 
-      // 0.5 极度生气(心情<26)会炸毛哈气警告！
-      if (cat.mood < 26 && Math.random() < 0.55) {
+      // 🌟 隐藏限定款专属小偏好：加菲超爱占沙发大床睡、露娜入夜爱蹲窗台赏月、招财猫偶尔举爪招财！
+      if (cat.breedMeta && cat.breedMeta.specialGarfield && Math.random() < 0.55) {
+        const cozy = this.furniture.cozyBed ? ['bedLeft', 'bedRight', 'sofaLeft', 'sofaRight'] : ['sofaLeft', 'sofaRight'];
+        const free = cozy.filter((id) => !this._isSpotOccupied(id, cat.id));
+        if (free.length > 0) {
+          this._goToSpot(cat, C.SPOTS[pick(free)], 'sleep', 14);
+          return;
+        }
+      }
+      if (cat.breedMeta && cat.breedMeta.specialLuna && this.timeOfDay === 'night' && !this._isSpotOccupied('windowSill', cat.id) && Math.random() < 0.55) {
+        this._goToSpot(cat, C.SPOTS.windowSill, 'sit', 16);
+        return;
+      }
+      if (cat.breedMeta && cat.breedMeta.specialManeki && Math.random() < 0.25) {
+        cat.state = 'maneki_beckon';
+        cat.stateTimer = rand(4.5, 6.5);
+        return;
+      }
+
+      // 0.5 极度生气(心情<26)会炸毛哈气警告！（温柔隐藏款绝不哈气）
+      const isGentleLegend = Boolean(cat.breedMeta && (cat.breedMeta.specialKitty || cat.breedMeta.specialManeki || cat.breedMeta.specialTotoro));
+      if (!isGentleLegend && cat.mood < 26 && Math.random() < 0.55) {
         cat.state = 'hiss';
         cat.stateTimer = 3.5;
         Audio.hiss();
@@ -4684,6 +4758,7 @@
         cat.state === 'scratch_ear' ||
         cat.state === 'hiss' ||
         cat.state === 'bury_food' ||
+        cat.state === 'maneki_beckon' ||
         cat.state === 'shiver' ||
         cat.state === 'stretch' ||
         cat.state === 'side_stretch'
@@ -4740,6 +4815,14 @@
           this.spawnFloatingText(cat.x + 6, cat.y - 12, '🥞 啃最爱的红豆铜锣烧!', '#ffd166');
         } else if (cat.breedMeta && cat.breedMeta.specialPanda) {
           this.spawnFloatingText(cat.x + 6, cat.y - 12, '🎋 咔嚓咔嚓啃嫩竹子!', '#72efdd');
+        } else if (cat.breedMeta && cat.breedMeta.specialGarfield) {
+          this.spawnFloatingText(cat.x + 6, cat.y - 12, '🍝 炫金黄拉丝千层面!', '#ffd166');
+        } else if (cat.breedMeta && cat.breedMeta.specialKitty) {
+          this.spawnFloatingText(cat.x + 6, cat.y - 12, '🍎 双手捧香甜红苹果!', '#ff8fab');
+        } else if (cat.breedMeta && cat.breedMeta.specialChi) {
+          this.spawnFloatingText(cat.x + 6, cat.y - 12, '🍼 小起抱盆咕噜喝奶!', '#90e0ef');
+        } else if (cat.breedMeta && cat.breedMeta.specialTotoro) {
+          this.spawnFloatingText(cat.x + 6, cat.y - 12, '🌰 龙猫咔嚓啃橡果子!', '#ffe6a7');
         }
       } else {
         this._releaseSpot(cat);
@@ -4952,6 +5035,76 @@
           Audio.coin();
           this._spawnSparkles(panda.x + 6, panda.y - panda.z - 4, 6);
           this.spawnFloatingText(panda.x + 6, panda.y - panda.z - 12, '🐼 滚滚卖萌打赏 +10💰', '#72efdd');
+          this._notifyUI();
+        }
+      }
+
+      // 隐藏彩蛋：凯蒂猫定时触发温柔治愈光环 + 送粉红蝴蝶结小礼 +8💰！
+      const kitty = this.cats.find((c) => c.breedMeta && c.breedMeta.specialKitty && !c.sick && c.state !== 'at_vet');
+      if (kitty) {
+        this.kittyGiftTimer -= dt;
+        if (this.kittyGiftTimer <= 0) {
+          this.kittyGiftTimer = rand(42, 62);
+          this.coins += 8;
+          for (const c of this.cats) c.mood = clamp(c.mood + 8, 0, 100);
+          Audio.coin();
+          this._spawnHearts(kitty.x + 6, kitty.y - kitty.z - 5, 4);
+          this.spawnFloatingText(kitty.x + 6, kitty.y - kitty.z - 12, '🎀 凯蒂治愈小礼 +8💰', '#ff8fab');
+          this._notifyUI();
+        }
+      }
+
+      // 隐藏彩蛋：罗小黑的小黑咻定时自动帮主人清理地板浮毛 +6💰！
+      const xiaohei = this.cats.find((c) => c.breedMeta && c.breedMeta.specialXiaohei && !c.sick && c.state !== 'at_vet');
+      if (xiaohei) {
+        this.xiaoheiCleanTimer -= dt;
+        if (this.xiaoheiCleanTimer <= 0) {
+          this.xiaoheiCleanTimer = rand(30, 46);
+          if (this.furballs.length > 0) {
+            const swept = this.furballs.shift();
+            this.coins += 6;
+            Audio.brush();
+            this._spawnSparkles(swept.x + 2, swept.y, 6);
+            this.spawnFloatingText(xiaohei.x + 6, xiaohei.y - xiaohei.z - 12, '🌑 小黑咻自动清毛 +6💰', '#70e000');
+          } else {
+            this.coins += 5;
+            Audio.coin();
+            this._spawnSparkles(xiaohei.x + 6, xiaohei.y - xiaohei.z - 4, 4);
+            this.spawnFloatingText(xiaohei.x + 6, xiaohei.y - xiaohei.z - 12, '🌑 小黑咻巡逻 +5💰', '#70e000');
+          }
+          this._notifyUI();
+        }
+      }
+
+      // 隐藏彩蛋：招财猫定时举右爪疯狂招财，降下金色猫币雨 +12💰！
+      const maneki = this.cats.find((c) => c.breedMeta && c.breedMeta.specialManeki && !c.sick && c.state !== 'at_vet');
+      if (maneki) {
+        this.manekiTimer -= dt;
+        if (this.manekiTimer <= 0) {
+          this.manekiTimer = rand(38, 56);
+          if (maneki.state !== 'jump' && maneki.state !== 'eat' && maneki.state !== 'drink') {
+            maneki.state = 'maneki_beckon';
+            maneki.stateTimer = 5.2;
+          }
+          this.coins += 12;
+          Audio.coin();
+          this._spawnSparkles(maneki.x + 6, maneki.y - maneki.z - 6, 8);
+          this.spawnFloatingText(maneki.x + 6, maneki.y - maneki.z - 12, '🌸 招财猫币雨 +12💰', '#ffd166');
+          this._notifyUI();
+        }
+      }
+
+      // 隐藏彩蛋：森林龙猫定时送橡果幸运币 +10💰，雨天撑伞安抚全屋！
+      const totoro = this.cats.find((c) => c.breedMeta && c.breedMeta.specialTotoro && !c.sick && c.state !== 'at_vet');
+      if (totoro) {
+        this.totoroGiftTimer -= dt;
+        if (this.totoroGiftTimer <= 0) {
+          this.totoroGiftTimer = rand(46, 68);
+          this.coins += 10;
+          for (const c of this.cats) c.mood = clamp(c.mood + 6, 0, 100);
+          Audio.coin();
+          this._spawnSparkles(totoro.x + 6, totoro.y - totoro.z - 6, 6);
+          this.spawnFloatingText(totoro.x + 6, totoro.y - totoro.z - 12, '🍃 龙猫橡果幸运币 +10💰', '#52b788');
           this._notifyUI();
         }
       }
@@ -5184,7 +5337,7 @@
         this.fightCooldown -= dt;
         if (this.fightCooldown <= 0 && this.cats.length >= 2) {
           const floorCats = this.cats.filter(
-            (c) => c.z < 2 && !(c.breedMeta && (c.breedMeta.specialDora || c.breedMeta.specialPanda)) && (c.state === 'wander' || c.state === 'sit' || c.state === 'zoomies')
+            (c) => c.z < 2 && !(c.breedMeta && (c.breedMeta.specialDora || c.breedMeta.specialPanda || c.breedMeta.specialKitty || c.breedMeta.specialManeki || c.breedMeta.specialTotoro)) && (c.state === 'wander' || c.state === 'sit' || c.state === 'zoomies')
           );
           if (floorCats.length >= 2) {
             for (let i = 0; i < floorCats.length; i++) {

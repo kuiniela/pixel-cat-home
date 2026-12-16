@@ -949,6 +949,294 @@
       this.px(bx + 10, by, 1, 1, pk);
     }
 
+    /**
+     * 🌟 7 大全新隐藏限定款全姿势专属像素绘师（全部享受统一 1px 像素黑边，绝不变形！）：
+     * - garfield_vip (经典加菲猫): 半睁死鱼眼 + 捧拉丝千层面 + 跷脚瘫睡
+     * - kitty (凯蒂猫): 左耳大红蝴蝶结 + 蓝背带裤 + 双手捧红苹果吃!
+     * - xiaohei (罗小黑): 翠绿大眼 + 身边永驻两只蹦跶小黑咻
+     * - maneki (招财猫): 三花耳 + 红项圈金判 + 举右爪疯狂招财
+     * - luna (露娜): 蓝黑修长身 + 额头金月入夜闪光
+     * - chi (小起): 永远迷你娇小奶猫 + 蹦蹦跳跳走 + 抱奶盆喝羊奶
+     * - totoro (龙猫): 灰白大肚月牙斑 + 雨天自动撑绿荷叶伞
+     */
+    drawLegendSpecial(cat, gx, oy, squishY, game, t) {
+      const id = cat.breedId;
+      const st = cat.state;
+      const bx = gx;
+      const by = oy + squishY;
+      const bob = Math.floor(t * 6) % 2;
+      const br = Math.floor(t * 1.5) % 2;
+      const isMoving = st === 'wander' || st === 'zoomies' || st === 'chase' || st === 'chase_mouse' || st === 'play_chase' || st === 'play_run' || st === 'flee';
+      const step = Math.floor(t * (isMoving ? 10 : 4)) % 2;
+      const isSleeping = st === 'sleep' || st === 'belly_up' || st === 'side_stretch';
+
+      // === 1. 🍝 经典加菲猫 ===
+      if (id === 'garfield_vip') {
+        const org = '#f77f00', dark = '#2b211e', crm = '#ffdd99', pk = '#ff8fab';
+        if (isSleeping) {
+          this.px(bx - 2, by + 3, 14, 5, org);
+          this.px(bx + 2, by + 2 + br, 8, 4, org);
+          this.px(bx + 4, by + 2 + br, 2, 2, dark);
+          this.px(bx + 8, by + 2 + br, 2, 2, dark);
+          this.px(bx - 3, by, 6, 5, org);
+          this.px(bx - 3, by - 1, 2, 1, org); this.px(bx + 1, by - 1, 2, 1, org);
+          this.px(bx - 2, by + 1, 2, 2, '#ffffff'); this.px(bx + 1, by + 1, 2, 2, '#ffffff');
+          this.px(bx - 2, by + 1, 2, 1, org); this.px(bx + 1, by + 1, 2, 1, org);
+          this.px(bx - 1, by + 3, 3, 2, crm); this.px(bx, by + 3, 1, 1, pk);
+          this.px(bx + 11, by + 2 + br, 2, 3, org); this.px(bx + 12, by + 1 + br, 2, 1, dark);
+          if (st === 'sleep') this.drawZ(bx + 7, by - 4 - Math.floor((t * 1.6) % 7));
+          return;
+        }
+        this.px(bx + 1, by + 2, 10, 7 - squishY, org);
+        this.px(bx + 2, by + 3, 2, 1, dark); this.px(bx + 8, by + 3, 2, 1, dark);
+        this.px(bx + 3, by + 5, 6, 3, '#ff9f1c');
+        this.px(bx + 2, by + 8 - (isMoving && step ? 1 : 0), 3, 1, org);
+        this.px(bx + 7, by + 8 - (isMoving && !step ? 1 : 0), 3, 1, org);
+        this.px(bx + 11, by + 6, 2, 2, org); this.px(bx + 12, by + 5, 2, 1, dark);
+        // 招牌大圆头 + 橘色半遮大白死鱼眼 + 奶油胖嘴套！
+        this.px(bx + 1, by - 5, 10, 7, org);
+        this.px(bx + 1, by - 7, 3, 2, org); this.px(bx + 8, by - 7, 3, 2, org);
+        this.px(bx + 2, by - 4, 4, 3, '#ffffff'); this.px(bx + 6, by - 4, 4, 3, '#ffffff');
+        this.px(bx + 2, by - 4, 4, 1, org); this.px(bx + 6, by - 4, 4, 1, org);
+        const look = cat.dir < 0 ? 0 : 1;
+        this.px(bx + 3 + look, by - 3, 1, 2, dark); this.px(bx + 7 + look, by - 3, 1, 2, dark);
+        this.px(bx + 2, by - 1, 8, 3, crm); this.px(bx + 5, by - 1, 2, 1, pk);
+        if (st === 'eat' || st === 'drink') {
+          this.px(bx + 1, by + 3 - bob, 2, 2, org); this.px(bx + 9, by + 3 - bob, 2, 2, org);
+          if (st === 'eat') {
+            this.px(bx + 3, by + 2 - bob, 6, 1, '#ffd166');
+            this.px(bx + 3, by + 3 - bob, 6, 1, '#e63946');
+            this.px(bx + 3, by + 4 - bob, 6, 1, '#f4a261');
+            this.px(bx + 3, by + 5 - bob, 6, 1, '#e63946');
+          } else {
+            this.px(bx + 4, by + 2 - bob, 4, 3, '#90e0ef');
+          }
+        } else if (st === 'bury_food') {
+          this.px(bx + 9 + bob, by + 6, 3, 2, crm);
+        }
+        return;
+      }
+
+      // === 2. 🎀 凯蒂猫 Hello Kitty（修正版：吃饭时双手稳稳捧着红苹果吃！） ===
+      if (id === 'kitty') {
+        const w = '#ffffff', red = '#e63946', blue = '#3a86ff', yel = '#ffd166', bk = '#1d1d24';
+        if (isSleeping) {
+          this.px(bx - 2, by + 2, 7, 6, w);
+          this.px(bx - 2, by, 2, 2, w); this.px(bx + 3, by, 2, 2, w);
+          this.px(bx + 2, by, 3, 2, red); this.px(bx + 3, by + 1, 1, 1, '#ff8fa3');
+          this.px(bx - 1, by + 4, 1, 1, bk); this.px(bx + 2, by + 4, 1, 1, bk);
+          this.px(bx, by + 5, 2, 1, yel);
+          this.px(bx + 5, by + 2, 7, 6, blue); this.px(bx + 5, by + 2, 2, 6, red);
+          this.px(bx + 7, by + 4 + br, 2, 2, w); this.px(bx + 12, by + 3, 2, 4, w);
+          if (st === 'sleep') this.drawZ(bx + 6, by - 4 - Math.floor((t * 1.6) % 7));
+          return;
+        }
+        this.px(bx + 2, by + 2, 8, 6 - squishY, blue);
+        this.px(bx + 2, by + 2, 8, 2, red);
+        this.px(bx + 3, by + 2, 1, 2, blue); this.px(bx + 8, by + 2, 1, 2, blue);
+        this.px(bx + 3, by + 4, 1, 1, yel); this.px(bx + 8, by + 4, 1, 1, yel);
+        this.px(bx + 2, by + 8 - (isMoving && step ? 1 : 0), 3, 1, w);
+        this.px(bx + 7, by + 8 - (isMoving && !step ? 1 : 0), 3, 1, w);
+        // 圆润纯白大头 + 左耳大红蝴蝶结 + 黑豆眼黄圆鼻(经典无嘴)
+        this.px(bx + 1, by - 5, 10, 7, w); this.px(bx + 2, by - 6, 8, 1, w);
+        this.px(bx + 1, by - 7, 3, 2, w); this.px(bx + 8, by - 7, 3, 2, w);
+        this.px(bx + 7, by - 7, 5, 3, red); this.px(bx + 9, by - 6, 1, 1, '#ff8fa3');
+        this.px(bx + 3, by - 2, 1, 2, bk); this.px(bx + 8, by - 2, 1, 2, bk);
+        this.px(bx + 5, by - 1, 2, 1, yel);
+        this.px(bx, by - 2, 1, 1, bk); this.px(bx + 11, by - 2, 1, 1, bk);
+
+        if (st === 'eat' || st === 'drink') {
+          // 🍎 修正：双手稳稳在胸前捧着红苹果（喝水时捧粉色小茶杯）！
+          this.px(bx + 2, by + 2 - bob, 2, 2, w); // 左白手捧住！
+          this.px(bx + 8, by + 2 - bob, 2, 2, w); // 右白手捧住！
+          if (st === 'eat') {
+            this.px(bx + 4, by + 2 - bob, 4, 3, red);
+            this.px(bx + 5, by + 1 - bob, 2, 1, '#52b788');
+            this.px(bx + 5, by + 2 - bob, 1, 1, '#ff8fa3');
+          } else {
+            this.px(bx + 4, by + 2 - bob, 4, 3, '#ffcad4');
+            this.px(bx + 5, by + 2 - bob, 2, 1, '#ffffff');
+          }
+        } else if (st === 'bury_food') {
+          this.px(bx, by + 4, 2, 2, w);
+          this.px(bx + 9 + bob, by + 5, 3, 2, w);
+        } else {
+          const wave = (st === 'stand' || st === 'sit' || st === 'cuddle') ? (bob ? -2 : -1) : 0;
+          this.px(bx, by + 3 + wave, 2, 2, w);
+          this.px(bx + 10, by + 3, 2, 2, w);
+        }
+        return;
+      }
+
+      // === 3. 🌑 罗小黑（身边永驻两只蹦跶小黑咻！） ===
+      if (id === 'xiaohei') {
+        const bk = '#1e1e26', grn = '#70e000', grn2 = '#ccff33', ear = '#3c3c48';
+        const h1y = by - 3 + Math.round(Math.sin(t * 5) * 2);
+        const h2y = by + 2 + Math.round(Math.cos(t * 5.5) * 2);
+        this.px(bx - 4, h1y, 3, 3, bk); this.px(bx - 3, h1y + 1, 1, 1, '#ffffff');
+        this.px(bx + 13, h2y, 3, 3, bk); this.px(bx + 14, h2y + 1, 1, 1, '#ffffff');
+
+        if (isSleeping) {
+          this.px(bx + 1, by + 3 + br, 10, 6 - br, bk);
+          this.px(bx + 2, by + 2 + br, 2, 1, bk); this.px(bx + 6, by + 2 + br, 2, 1, bk);
+          this.px(bx + 3, by + 5, 2, 1, grn); this.px(bx + 6, by + 5, 2, 1, grn);
+          if (st === 'sleep') this.drawZ(bx + 8, by - 4 - Math.floor((t * 1.6) % 7));
+          return;
+        }
+        const hop = isMoving ? (step ? -1 : 0) : 0;
+        this.px(bx + 3, by + 3 + hop, 6, 6 - squishY, bk);
+        this.px(bx + 10, by + 5 + hop, 2, 2, bk); this.px(bx + 11, by + 3 + hop, 1, 2, bk);
+        this.px(bx + 2, by - 4 + hop, 8, 7, bk);
+        this.px(bx + 2, by - 6 + hop, 2, 2, bk); this.px(bx + 8, by - 6 + hop, 2, 2, bk);
+        this.px(bx + 3, by - 5 + hop, 1, 1, ear); this.px(bx + 8, by - 5 + hop, 1, 1, ear);
+        this.px(bx + 3, by - 2 + hop, 2, 3, grn); this.px(bx + 7, by - 2 + hop, 2, 3, grn);
+        this.px(bx + 3, by - 2 + hop, 1, 1, grn2); this.px(bx + 7, by - 2 + hop, 1, 1, grn2);
+        this.px(bx + 4, by - 1 + hop, 1, 2, '#111111'); this.px(bx + 7, by - 1 + hop, 1, 2, '#111111');
+        if (st === 'eat' || st === 'drink') {
+          this.px(bx + 2, by + 3 - bob, 2, 2, bk); this.px(bx + 8, by + 3 - bob, 2, 2, bk);
+          this.px(bx + 4, by + 2 - bob, 4, 2, st === 'eat' ? '#ff9f1c' : '#90e0ef');
+        } else if (st === 'bury_food') {
+          this.px(bx + 9 + bob, by + 6, 3, 2, bk);
+        }
+        return;
+      }
+
+      // === 4. 🌸 招财猫（定时举右爪疯狂招财！） ===
+      if (id === 'maneki') {
+        const w = '#fffdf7', red = '#e63946', gold = '#ffd166', org = '#f77f00', bk = '#2b211e';
+        if (isSleeping) {
+          this.px(bx + 1, by + 3 + br, 10, 6 - br, w);
+          this.px(bx + 2, by + 2, 3, 2, org); this.px(bx + 7, by + 3, 3, 2, bk);
+          this.px(bx + 2, by + 6, 2, 1, bk); this.px(bx + 6, by + 6, 2, 1, bk);
+          this.px(bx + 4, by + 7, 3, 1, red);
+          if (st === 'sleep') this.drawZ(bx + 8, by - 4 - Math.floor((t * 1.6) % 7));
+          return;
+        }
+        this.px(bx + 1, by + 2, 10, 7 - squishY, w);
+        this.px(bx + 2, by + 2, 8, 1, red); this.px(bx + 5, by + 2, 2, 2, gold);
+        this.px(bx + 4, by + 4, 4, 4, gold); this.px(bx + 5, by + 5, 2, 2, '#d4822a');
+        this.px(bx + 2, by + 8 - (isMoving && step ? 1 : 0), 3, 1, w);
+        this.px(bx + 7, by + 8 - (isMoving && !step ? 1 : 0), 3, 1, w);
+        // 招牌招财右爪（maneki_beckon 时疯狂快速招财，平时微微招手！）
+        const wave = st === 'maneki_beckon' ? (Math.floor(t * 9) % 2) * 2 : (Math.floor(t * 2.5) % 2);
+        this.px(bx, by - 1 + wave, 2, 4, w);
+        this.px(bx, by - 1 + wave, 2, 1, '#ff9ebb');
+        this.px(bx + 10, by + 4, 2, 3, w);
+        this.px(bx + 2, by - 5, 8, 7, w);
+        this.px(bx + 2, by - 7, 2, 2, org); this.px(bx + 8, by - 7, 2, 2, bk);
+        this.px(bx + 2, by - 5, 2, 2, org); this.px(bx + 8, by - 4, 2, 2, bk);
+        this.px(bx + 3, by - 2, 2, 1, bk); this.px(bx + 7, by - 2, 2, 1, bk);
+        this.px(bx + 5, by - 1, 2, 1, red);
+        if (st === 'eat' || st === 'drink') {
+          this.px(bx + 4, by + 3 - bob, 4, 2, st === 'eat' ? '#4cc9f0' : '#90e0ef');
+        }
+        return;
+      }
+
+      // === 5. 🌙 露娜 · 月野黑猫（入夜额头金色弯月发光，绝不隐身！） ===
+      if (id === 'luna') {
+        const navy = '#23203b', dark = '#161429', moon = '#ffd60a', eye = '#e63946', ear = '#9d4edd';
+        const nightGlow = game.timeOfDay === 'night' || st === 'stand' || st === 'watch_bird';
+        const moonC = (nightGlow && bob) ? '#fff3b0' : moon;
+        if (isSleeping) {
+          this.px(bx + 1, by + 3 + br, 10, 6 - br, navy);
+          this.px(bx + 2, by + 2, 2, 1, navy); this.px(bx + 6, by + 2, 2, 1, navy);
+          this.px(bx + 4, by + 3, 2, 1, moonC);
+          this.px(bx + 3, by + 6, 2, 1, '#ffffff'); this.px(bx + 6, by + 6, 2, 1, '#ffffff');
+          if (st === 'sleep') this.drawZ(bx + 8, by - 4 - Math.floor((t * 1.6) % 7));
+          return;
+        }
+        this.px(bx + 3, by + 2, 6, 7 - squishY, navy);
+        this.px(bx + 4, by + 4, 4, 5 - squishY, '#2d294d');
+        this.px(bx + 3, by + 8 - (isMoving && step ? 1 : 0), 2, 1, navy);
+        this.px(bx + 7, by + 8 - (isMoving && !step ? 1 : 0), 2, 1, navy);
+        this.px(bx + 9, by + 6, 2, 2, navy); this.px(bx + 11, by + 3, 1, 4, navy); this.px(bx + 10, by + 2, 2, 1, dark);
+        this.px(bx + 2, by - 4, 8, 6, navy);
+        this.px(bx + 2, by - 7, 2, 3, navy); this.px(bx + 8, by - 7, 2, 3, navy);
+        this.px(bx + 3, by - 6, 1, 2, ear); this.px(bx + 8, by - 6, 1, 2, ear);
+        this.px(bx + 5, by - 4, 2, 1, moonC); this.px(bx + 5, by - 3, 1, 1, moonC); this.px(bx + 6, by - 3, 1, 1, '#ffbe0b');
+        this.px(bx + 3, by - 1, 2, 2, eye); this.px(bx + 7, by - 1, 2, 2, eye);
+        this.px(bx + 3, by - 1, 1, 1, '#ffffff'); this.px(bx + 7, by - 1, 1, 1, '#ffffff');
+        this.px(bx + 5, by + 1, 2, 1, '#ff8fab');
+        if (st === 'eat' || st === 'drink') {
+          this.px(bx + 4, by + 3 - bob, 4, 2, st === 'eat' ? '#ffe6a7' : '#90e0ef');
+        } else if (st === 'bury_food') {
+          this.px(bx + 9 + bob, by + 6, 3, 2, navy);
+        }
+        return;
+      }
+
+      // === 6. 🍼 甜甜私房猫 · 小起（永远娇小迷你奶猫，走路一蹦一蹦！） ===
+      if (id === 'chi') {
+        const g = '#c8ccd0', stC = '#5c636a', w = '#ffffff', pk = '#ff9ebb';
+        if (isSleeping) {
+          this.px(bx + 2, by + 4 + br, 8, 5 - br, g);
+          this.px(bx + 4, by + 4 + br, 2, 1, stC); this.px(bx + 7, by + 4 + br, 2, 1, stC);
+          this.px(bx + 3, by + 7, 2, 1, '#222222'); this.px(bx + 6, by + 7, 2, 1, '#222222');
+          if (st === 'sleep') this.drawZ(bx + 8, by - 2 - Math.floor((t * 1.6) % 6));
+          return;
+        }
+        const hop = isMoving ? (step ? -2 : 0) : 0;
+        this.px(bx + 3, by + 4 + hop, 6, 5 - squishY, g);
+        this.px(bx + 4, by + 5 + hop, 4, 4 - squishY, w);
+        this.px(bx + 9, by + 7 + hop, 2, 1, stC);
+        this.px(bx + 2, by - 2 + hop, 8, 6, g);
+        this.px(bx + 3, by + 1 + hop, 6, 3, w);
+        this.px(bx + 2, by - 4 + hop, 2, 2, g); this.px(bx + 8, by - 4 + hop, 2, 2, g);
+        this.px(bx + 3, by - 3 + hop, 1, 1, pk); this.px(bx + 8, by - 3 + hop, 1, 1, pk);
+        this.px(bx + 4, by - 2 + hop, 1, 2, stC); this.px(bx + 6, by - 2 + hop, 1, 2, stC); this.px(bx + 7, by - 2 + hop, 1, 1, stC);
+        this.px(bx + 3, by + hop, 2, 2, '#1d1d24'); this.px(bx + 7, by + hop, 2, 2, '#1d1d24');
+        this.px(bx + 3, by + hop, 1, 1, '#ffffff'); this.px(bx + 7, by + hop, 1, 1, '#ffffff');
+        this.px(bx + 5, by + 2 + hop, 2, 1, pk);
+        if (st === 'eat' || st === 'drink') {
+          this.px(bx + 2, by + 5 - bob, 2, 2, w); this.px(bx + 8, by + 5 - bob, 2, 2, w);
+          this.px(bx + 3, by + 4 - bob, 6, 3, '#90e0ef');
+          this.px(bx + 4, by + 4 - bob, 4, 1, '#ffffff');
+        } else if (st === 'bury_food') {
+          this.px(bx + 9 + bob, by + 7, 3, 2, w);
+        }
+        return;
+      }
+
+      // === 7. 🍃 森林龙猫 Totoro（下雨/雷雨天自动撑翠绿大荷叶伞！） ===
+      if (id === 'totoro') {
+        const g = '#7d858c', dg = '#5a626a', crm = '#f4f1de', leaf = '#52b788', leaf2 = '#2d6a4f';
+        if (isSleeping) {
+          this.px(bx - 1, by + 1, 14, 8, g);
+          this.px(bx + 2, by + br, 10, 6, crm);
+          this.px(bx + 4, by + 2 + br, 2, 1, dg); this.px(bx + 7, by + 2 + br, 2, 1, dg); this.px(bx + 5, by + 4 + br, 2, 1, dg);
+          this.px(bx - 2, by, 2, 3, g);
+          this.px(bx - 1, by + 4, 2, 1, '#222222'); this.px(bx, by + 6, 2, 1, '#222222');
+          if (st === 'sleep') this.drawZ(bx + 8, by - 5 - Math.floor((t * 1.6) % 7));
+          return;
+        }
+        this.px(bx, by, 12, 9 - squishY, g);
+        this.px(bx + 1, by - 2, 10, 3, g);
+        this.px(bx + 2, by + 2, 8, 6 - squishY, crm);
+        this.px(bx + 3, by + 3, 2, 1, dg); this.px(bx + 7, by + 3, 2, 1, dg); this.px(bx + 5, by + 5, 2, 1, dg);
+        this.px(bx + 2, by + 9 - (isMoving && step ? 1 : 0), 3, 1, dg);
+        this.px(bx + 7, by + 9 - (isMoving && !step ? 1 : 0), 3, 1, dg);
+        this.px(bx + 2, by - 6, 2, 4, g); this.px(bx + 8, by - 6, 2, 4, g);
+        this.px(bx + 2, by - 2, 2, 2, '#ffffff'); this.px(bx + 8, by - 2, 2, 2, '#ffffff');
+        this.px(bx + 3, by - 2, 1, 1, '#111111'); this.px(bx + 8, by - 2, 1, 1, '#111111');
+        this.px(bx + 5, by - 1, 2, 1, '#222222');
+        const isRainy = game.weatherCondition === 'rain' || game.weatherCondition === 'storm' || st === 'stand' || st === 'watch_bird';
+        if (isRainy) {
+          this.px(bx + 11, by - 7, 1, 12, '#6b4c3e');
+          this.px(bx + 2, by - 10, 14, 3, leaf);
+          this.px(bx + 4, by - 11, 10, 1, leaf2);
+        } else {
+          this.px(bx + 5, by - 5, 2, 2, leaf);
+          this.px(bx + 6, by - 6, 2, 1, leaf2);
+        }
+        if (st === 'eat' || st === 'drink') {
+          this.px(bx + 2, by + 3 - bob, 2, 2, g); this.px(bx + 8, by + 3 - bob, 2, 2, g);
+          this.px(bx + 4, by + 2 - bob, 4, 3, st === 'eat' ? '#b0723b' : '#90e0ef');
+          if (st === 'eat') this.px(bx + 4, by + 1 - bob, 4, 1, '#5c3a21');
+        }
+      }
+    }
+
     drawCat(cat, game, t) {
       // 打架烟雾团、住院不在家(at_vet)、钻进晃动纸箱(hide_box)、或新领养应激躲箱内(stress@cardboardBox)时不画整只猫！
       if (
@@ -1113,6 +1401,27 @@
           this.px(gx + 4, oy - 10, 1, 1, '#ffd166');
           this.px(gx + 6, oy - 10, 1, 1, '#fff3b0');
           this.px(gx + 8, oy - 10, 1, 1, '#ffd166');
+        }
+        this._endCatBuffer(true);
+        if (cat.bubble) {
+          this.drawBubble(gx + 1, oy - 16, cat.bubble, t);
+        }
+        return;
+      }
+
+      // 🌟 7 大全新隐藏限定款（加菲猫 / 凯蒂猫 / 罗小黑 / 招财猫 / 露娜 / 小起 / 龙猫）全状态走专属像素绘师！
+      if (
+        meta.specialGarfield || meta.specialKitty || meta.specialXiaohei ||
+        meta.specialManeki || meta.specialLuna || meta.specialChi || meta.specialTotoro
+      ) {
+        this._beginCatBuffer(gx, oy);
+        this.drawLegendSpecial(cat, gx, oy, squishY, game, t);
+        if (game.getAlphaCatId && game.getAlphaCatId() === cat.id && cat.state !== 'sleep') {
+          const cy = meta.specialTotoro ? oy - 12 : oy - 9;
+          this.px(gx + 4, cy, 5, 2, '#ffd166');
+          this.px(gx + 4, cy - 1, 1, 1, '#ffd166');
+          this.px(gx + 6, cy - 1, 1, 1, '#fff3b0');
+          this.px(gx + 8, cy - 1, 1, 1, '#ffd166');
         }
         this._endCatBuffer(true);
         if (cat.bubble) {
@@ -2397,18 +2706,67 @@
       p(14, 14, 4, 2, '#1e1e24'); p(14, 16, 4, 1, '#555555');
       p(8, 16, 2, 1, '#ff9ebb'); p(22, 16, 2, 1, '#ff9ebb');
       p(12, 22, 12, 3, '#52b788'); p(17, 22, 1, 3, '#2d6a4f'); p(24, 20, 4, 2, '#52b788');
+    } else if (iconKey === 'garfield_vip') {
+      p(8, 18, 16, 10, '#f77f00'); p(10, 20, 4, 2, '#2b211e'); p(18, 20, 4, 2, '#2b211e');
+      p(7, 7, 18, 12, '#f77f00'); p(7, 4, 5, 3, '#f77f00'); p(20, 4, 5, 3, '#f77f00');
+      p(9, 9, 7, 5, '#ffffff'); p(16, 9, 7, 5, '#ffffff');
+      p(9, 9, 7, 2, '#f77f00'); p(16, 9, 7, 2, '#f77f00');
+      p(12, 11, 2, 3, '#2b211e'); p(18, 11, 2, 3, '#2b211e');
+      p(9, 14, 14, 5, '#ffdd99'); p(15, 14, 2, 2, '#ff8fab');
+      p(10, 22, 12, 2, '#ffd166'); p(10, 24, 12, 2, '#e63946');
+    } else if (iconKey === 'kitty') {
+      p(9, 18, 14, 10, '#3a86ff'); p(9, 18, 14, 3, '#e63946'); p(11, 21, 2, 2, '#ffd166'); p(19, 21, 2, 2, '#ffd166');
+      p(7, 7, 18, 11, '#ffffff'); p(7, 4, 5, 3, '#ffffff'); p(20, 4, 5, 3, '#ffffff');
+      p(18, 4, 9, 5, '#e63946'); p(22, 6, 2, 2, '#ff8fa3');
+      p(10, 12, 2, 3, '#1d1d24'); p(20, 12, 2, 3, '#1d1d24'); p(14, 14, 4, 2, '#ffd166');
+      p(12, 22, 8, 5, '#e63946'); p(15, 20, 2, 2, '#52b788');
+    } else if (iconKey === 'xiaohei') {
+      p(10, 19, 12, 9, '#1e1e26'); p(8, 8, 16, 11, '#1e1e26');
+      p(8, 4, 4, 4, '#1e1e26'); p(20, 4, 4, 4, '#1e1e26');
+      p(10, 11, 4, 5, '#70e000'); p(18, 11, 4, 5, '#70e000');
+      p(12, 12, 2, 3, '#111'); p(18, 12, 2, 3, '#111');
+      p(2, 10, 5, 5, '#1e1e26'); p(4, 12, 1, 1, '#fff');
+      p(25, 16, 5, 5, '#1e1e26'); p(27, 18, 1, 1, '#fff');
+    } else if (iconKey === 'maneki') {
+      p(8, 17, 16, 11, '#fffdf7'); p(9, 17, 14, 2, '#e63946'); p(14, 17, 4, 3, '#ffd166');
+      p(12, 21, 8, 6, '#ffd166'); p(14, 23, 4, 2, '#d4822a');
+      p(4, 11, 4, 7, '#fffdf7'); p(4, 11, 4, 2, '#ff9ebb');
+      p(9, 6, 14, 11, '#fffdf7'); p(9, 3, 4, 3, '#f77f00'); p(19, 3, 4, 3, '#2b211e');
+      p(11, 11, 3, 2, '#2b211e'); p(18, 11, 3, 2, '#2b211e'); p(15, 13, 2, 2, '#e63946');
+    } else if (iconKey === 'luna') {
+      p(11, 18, 10, 10, '#23203b'); p(9, 8, 14, 10, '#23203b');
+      p(9, 3, 4, 5, '#23203b'); p(19, 3, 4, 5, '#23203b');
+      p(10, 5, 2, 3, '#9d4edd'); p(20, 5, 2, 3, '#9d4edd');
+      p(14, 9, 4, 2, '#ffd60a'); p(14, 11, 2, 1, '#ffd60a');
+      p(11, 13, 3, 3, '#e63946'); p(18, 13, 3, 3, '#e63946');
+    } else if (iconKey === 'chi') {
+      p(11, 20, 10, 8, '#c8ccd0'); p(13, 21, 6, 7, '#ffffff');
+      p(9, 10, 14, 10, '#c8ccd0'); p(11, 15, 10, 5, '#ffffff');
+      p(9, 7, 4, 3, '#c8ccd0'); p(19, 7, 4, 3, '#c8ccd0');
+      p(13, 10, 2, 3, '#5c636a'); p(17, 10, 2, 3, '#5c636a');
+      p(11, 14, 3, 3, '#1d1d24'); p(18, 14, 3, 3, '#1d1d24');
+      p(11, 14, 1, 1, '#fff'); p(18, 14, 1, 1, '#fff'); p(15, 17, 2, 2, '#ff9ebb');
+    } else if (iconKey === 'totoro') {
+      p(6, 12, 20, 16, '#7d858c'); p(8, 9, 16, 4, '#7d858c');
+      p(9, 15, 14, 11, '#f4f1de');
+      p(11, 17, 3, 2, '#5a626a'); p(18, 17, 3, 2, '#5a626a'); p(14, 21, 4, 2, '#5a626a');
+      p(9, 3, 4, 6, '#7d858c'); p(19, 3, 4, 6, '#7d858c');
+      p(10, 11, 3, 3, '#ffffff'); p(19, 11, 3, 3, '#ffffff');
+      p(11, 11, 1, 2, '#111'); p(20, 11, 1, 2, '#111');
+      p(14, 4, 5, 3, '#52b788'); p(16, 2, 4, 2, '#2d6a4f');
     }
   };
 
   /**
-   * 静态工具：为盲盒领养揭晓卡绘制 32x32 猫咪大头照（支持世界名猫/无毛猫/汤姆/机器猫/大熊猫/蓝金异瞳！）
+   * 静态工具：为盲盒领养揭晓卡绘制 32x32 猫咪大头照（支持世界名猫/无毛猫/全 10 位隐藏款/蓝金异瞳！）
    */
   PixelRenderer.drawCatPortrait = function (canvas, palette, breedId, oddEyes = false) {
     const g = canvas.getContext('2d');
     g.imageSmoothingEnabled = false;
     g.clearRect(0, 0, 32, 32);
     const p = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
-    if (breedId === 'tom' || breedId === 'dora' || breedId === 'panda') {
+    const specialIcons = ['tom', 'dora', 'panda', 'garfield_vip', 'kitty', 'xiaohei', 'maneki', 'luna', 'chi', 'totoro'];
+    if (specialIcons.includes(breedId)) {
       PixelRenderer.drawShopIcon(canvas, breedId);
       return;
     }
