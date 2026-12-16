@@ -245,6 +245,7 @@
         cuddlePartnerId: null,
         playPartnerId: null,
         playSwapCd: 0,
+        escapePerchCd: 0,
         jump: null,
         prepJump: null,
         fallVz: 0,
@@ -510,6 +511,39 @@
       const years = Math.floor(m / 12);
       const stage = cat && cat.ageStage === 'senior' ? '老年' : '成年';
       return `${years}岁 (${stage})`;
+    }
+
+    /**
+     * ⚡ 计算每只猫的真实运动速度倍率（受体重、年龄、品种运动能力共同影响）：
+     * - 轻盈幼猫 / 豹猫 / 狸花 / 奶牛 / 汤姆 速度明显更快（最高 ~1.35×）
+     * - 微胖大橘 / 加菲 / 老年猫 / 圆滚滚大熊猫 明显偏慢（最低 ~0.66×）
+     */
+    getCatAgility(cat) {
+      if (!cat) return 1.0;
+      const w = Number.isFinite(cat.weight) ? cat.weight : 4.2;
+      const weightMult = w <= 3.6 ? 1.14 : (w <= 5.5 ? 1.0 : (w <= 7.2 ? 0.87 : 0.75));
+      const ageMult = cat.ageStage === 'kitten' ? 1.08 : (cat.ageStage === 'senior' ? 0.80 : 1.02);
+      const zc = (cat.statsMod && Number.isFinite(cat.statsMod.zoomieChance)) ? cat.statsMod.zoomieChance : 1.0;
+      const breedMult = clamp(0.84 + zc * 0.18, 0.84, 1.20);
+      return clamp(weightMult * ageMult * breedMult, 0.64, 1.38);
+    }
+
+    getCatMoveSpeed(cat, mode = 'wander') {
+      const ag = this.getCatAgility(cat);
+      const baseMap = {
+        wander:      11.5,
+        wander_goal: 22.0,
+        panda_roll:  34.0,
+        crab_walk:   42.0,
+        chase:       46.0,
+        chase_mouse: 44.0,
+        zoomies:     52.0,
+        play_chase:  46.0, // 追逐方正常冲刺
+        play_run:    56.0, // 被追方肾上腺素爆发，比平时跑得明显更快！
+        flee:        60.0,
+      };
+      const base = baseMap[mode] || 22.0;
+      return base * ag;
     }
 
     /** 🍋🌶️🍤🥩🥛 喂食趣味零食/酸辣试吃：88~90%猫讨厌酸辣触发虚空刨屎，10%极少数钝感淡定；虾/牛肉/羊奶依每猫独立口味反应！ */
@@ -3284,6 +3318,7 @@
       if (cat.wandJumpCd > 0) cat.wandJumpCd = Math.max(0, cat.wandJumpCd - dt);
       if (cat.vaultCd > 0) cat.vaultCd = Math.max(0, cat.vaultCd - dt);
       if (cat.playSwapCd > 0) cat.playSwapCd = Math.max(0, cat.playSwapCd - dt);
+      if (cat.escapePerchCd > 0) cat.escapePerchCd = Math.max(0, cat.escapePerchCd - dt);
       if (cat.squash > 0) cat.squash = Math.max(0, cat.squash - dt);
       if (cat.bubbleTimer > 0) {
         cat.bubbleTimer -= dt;
@@ -3735,7 +3770,7 @@
         }
 
         if (dFloor > 6) {
-          const spd = 48;
+          const spd = this.getCatMoveSpeed(cat, 'chase');
           const nav = this._steerOrVaultFurniture(cat, (dx / dFloor) * spd, (dy / dFloor) * spd, spd, tx, ty);
           if (nav.vaulted) return;
           cat.x = clamp(cat.x + nav.vx * dt, C.FLOOR_BOUNDS.minX, C.FLOOR_BOUNDS.maxX);
@@ -3775,7 +3810,7 @@
         cat.stateTimer -= dt;
         if (Math.random() < 0.3) this._spawnDust(cat.x + 4, cat.y + 7, 1);
         if (d > 4 && cat.stateTimer > 0) {
-          const spd = 62;
+          const spd = this.getCatMoveSpeed(cat, 'flee');
           const nav = this._steerOrVaultFurniture(cat, (dx / d) * spd, (dy / d) * spd, spd, cat.targetX, cat.targetY);
           if (nav.vaulted) return;
           cat.x = clamp(cat.x + nav.vx * dt, C.FLOOR_BOUNDS.minX, C.FLOOR_BOUNDS.maxX);
@@ -3795,7 +3830,7 @@
         cat.stateTimer -= dt;
         if (d > 3 && cat.stateTimer > 0) {
           const hasGoal = Boolean(cat.pendingJump || cat.pendingFloorGoal || cat.pendingAction);
-          const spd = hasGoal ? 22 : 11.5;
+          const spd = this.getCatMoveSpeed(cat, hasGoal ? 'wander_goal' : 'wander');
           let vx = (dx / d) * spd;
           let vy = (dy / d) * spd;
 
@@ -3934,7 +3969,7 @@
         if (Math.random() < 0.32) this._spawnDust(cat.x + 4, cat.y + 7, 1);
 
         if (d > 4 && cat.stateTimer > 0) {
-          const spd = 56;
+          const spd = this.getCatMoveSpeed(cat, 'zoomies');
           const nav = this._steerOrVaultFurniture(cat, (dx / d) * spd, (dy / d) * spd, spd, cat.targetX, cat.targetY);
           if (nav.vaulted) return;
           cat.x = clamp(cat.x + nav.vx * dt, C.FLOOR_BOUNDS.minX, C.FLOOR_BOUNDS.maxX);
@@ -4035,7 +4070,7 @@
         return;
       }
 
-      // 🏃‍♂️ 双猫互相追逐（逃跑方 play_run：满屋撒丫子绕家具逃跑！）
+      // 🏃‍♂️ 双猫互相追逐（逃跑方 play_run：肾上腺素加速比平时更快 + 危急时跳上沙发/大床/窗台/猫爬架高处躲避追击！）
       if (cat.state === 'play_run') {
         cat.stateTimer -= dt;
         const partner = this.cats.find((o) => o.id === cat.playPartnerId && (o.state === 'play_chase' || o.state === 'jump'));
@@ -4045,12 +4080,59 @@
           cat.stateTimer = rand(5, 9);
           return;
         }
+        const distPartner = dist(cat.x, cat.y, partner.x, partner.y);
+
+        // 🪜 躲避追击：当追逐者逼近 (<34px) 或跑经高台家具附近时，机灵跳上高处安全区躲避追击！
+        if ((cat.escapePerchCd || 0) <= 0 && (distPartner < 34 || Math.random() < 0.018)) {
+          const perchIds = ['sofaLeft', 'sofaRight', 'treeMid', 'treeTop', 'windowSill', 'wallShelf'];
+          if (this.furniture.cozyBed) perchIds.push('bedLeft', 'bedRight');
+          let bestPerch = null;
+          let bestDist = 56;
+          for (const id of perchIds) {
+            const sp = C.SPOTS[id];
+            if (!sp || this._isSpotOccupied(id, cat.id)) continue;
+            const dp = dist(cat.x, cat.y, sp.x, sp.y);
+            if (dp < bestDist) {
+              bestDist = dp;
+              bestPerch = sp;
+            }
+          }
+          if (bestPerch) {
+            cat.escapePerchCd = 8.0;
+            cat.playPartnerId = null;
+            this._startJump(cat, bestPerch, 'loaf', Math.min(18, Math.max(12, bestPerch.z * 0.32 + 10)), bestPerch.id, { skipPrep: true });
+            this.spawnFloatingText(cat.x + 6, cat.y - 12, `🏃‍♂️ 跳上${bestPerch.name}躲避追击!`, '#72efdd');
+            // 追逐者的反应：敏捷猫有概率试着跳上去接着追（胖猫可能爪滑！），否则在下方半身站立仰望喊话！
+            if (partner.state === 'play_chase') {
+              partner.playPartnerId = null;
+              const partnerAg = this.getCatAgility(partner);
+              if (partnerAg >= 1.02 && Math.random() < 0.45) {
+                const followIds = ['sofaLeft', 'sofaRight', 'treeMid', 'windowSill', ...(this.furniture.cozyBed ? ['bedLeft', 'bedRight'] : [])];
+                const freeFollow = followIds.map((id) => C.SPOTS[id]).find((sp) => sp && sp.id !== bestPerch.id && !this._isSpotOccupied(sp.id, partner.id) && dist(sp.x, sp.y, bestPerch.x, bestPerch.y) < 42);
+                if (freeFollow) {
+                  this._goToSpot(partner, freeFollow, 'sit', 16);
+                  this.spawnFloatingText(partner.x + 6, partner.y - 12, `🐾 别想跑! 我也跳上去!`, '#ffd166');
+                } else {
+                  partner.state = 'stand';
+                  partner.stateTimer = 3.2;
+                  this.spawnFloatingText(partner.x + 6, partner.y - 12, `😤 下来啊! 别躲高处!`, '#ffb703');
+                }
+              } else {
+                partner.state = 'stand';
+                partner.stateTimer = 3.2;
+                this.spawnFloatingText(partner.x + 6, partner.y - 12, `😤 下来啊! 别躲高处!`, '#ffb703');
+              }
+            }
+            return;
+          }
+        }
+
         const dx = (cat.targetX ?? 72) - cat.x;
         const dy = (cat.targetY ?? 145) - cat.y;
         const d = Math.sqrt(dx * dx + dy * dy);
-        if (Math.random() < 0.28) this._spawnDust(cat.x + 5, cat.y + 7, 1);
+        if (Math.random() < 0.30) this._spawnDust(cat.x + 5, cat.y + 7, 1);
         if (d > 8) {
-          const spd = 46;
+          const spd = this.getCatMoveSpeed(cat, 'play_run');
           const nav = this._steerOrVaultFurniture(cat, (dx / d) * spd, (dy / d) * spd, spd, cat.targetX, cat.targetY);
           if (nav.vaulted) return;
           cat.x = clamp(cat.x + nav.vx * dt, C.FLOOR_BOUNDS.minX, C.FLOOR_BOUNDS.maxX);
@@ -4067,7 +4149,7 @@
         return;
       }
 
-      // 🐾 双猫互相追逐（追逐方 play_chase：全力追赶，拍到对方立刻互换角色！）
+      // 🐾 双猫互相追逐（追逐方 play_chase：按体重/年龄/运动能力差异速度追赶，拍到对方立刻互换角色！）
       if (cat.state === 'play_chase') {
         cat.stateTimer -= dt;
         const partner = this.cats.find((o) => o.id === cat.playPartnerId && (o.state === 'play_run' || o.state === 'jump'));
@@ -4102,7 +4184,7 @@
           return;
         }
         if (d > 4) {
-          const spd = 52;
+          const spd = this.getCatMoveSpeed(cat, 'play_chase');
           const nav = this._steerOrVaultFurniture(cat, (dx / d) * spd, (dy / d) * spd, spd, partner.x, partner.y);
           if (nav.vaulted) return;
           cat.x = clamp(cat.x + nav.vx * dt, C.FLOOR_BOUNDS.minX, C.FLOOR_BOUNDS.maxX);
@@ -4138,7 +4220,7 @@
         const dy = this.rcMouse.y - (cat.y + 4);
         const d = Math.sqrt(dx * dx + dy * dy);
         const isFastHunter = (cat.breedMeta && cat.breedMeta.specialTom) || cat.breedId === 'tabby' || cat.breedId === 'bengal';
-        const spd = isFastHunter ? 54 : 42;
+        const spd = this.getCatMoveSpeed(cat, 'chase_mouse') * (isFastHunter ? 1.15 : 1.0);
         if (d > 7) {
           const nav = this._steerOrVaultFurniture(cat, (dx / d) * spd, (dy / d) * spd, spd, this.rcMouse.x, this.rcMouse.y);
           if (nav.vaulted) return;
