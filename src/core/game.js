@@ -78,7 +78,7 @@
       this.water = 80;
       this.poops = [];
       this.furballs = [];
-      this.shedTimer = 26;
+      this.shedTimer = 75;
       this.windowBird = null;
       this.birdCooldown = 36;
       this.cats = [];
@@ -629,8 +629,14 @@
       } else if (item.id === 'catnip') {
         Audio.purr();
         for (const c of this.cats) {
+          if (c.state === 'at_vet') continue;
           c.mood = 100;
           c.affection = clamp(c.affection + 8, 0, 100);
+          // 机器猫是机器人，对猫薄荷免疫（只是开心笑一笑！）
+          if (c.breedMeta && c.breedMeta.specialDora) {
+            this._setBubble(c, 'heart', 3.5);
+            continue;
+          }
           this._setBubble(c, 'catnip', 12);
           this._spawnHearts(c.x + 6, c.y - c.z - 5, 4);
           if (c.state !== 'jump' && c.state !== 'fight' && c.state !== 'standoff') {
@@ -659,10 +665,10 @@
         this._spawnSparkles(72, 118, 12);
         this.spawnFloatingText(72, 110, `已布置 ${item.name}!`, '#72efdd');
         this.toast(`✨ 已购买并布置「${item.name}」！`);
-        // 梗 #1：📦 纸箱魔咒！买完贵家具顺手多出快递纸箱，猫偏钻破纸箱摇晃起来！
+        // 梗 #1：📦 纸箱魔咒！买完贵家具顺手多出快递纸箱，猫偏钻破纸箱摇晃起来（机器猫不钻纸箱）
         if (item.furnitureKey === 'cozyBed' || item.furnitureKey === 'creamSofa' || item.furnitureKey === 'castleTree') {
           this.boxMagicTimer = 26;
-          const boxCat = this.cats.find((c) => c.state !== 'fight' && c.state !== 'jump' && c.state !== 'stress' && c.state !== 'at_vet');
+          const boxCat = this.cats.find((c) => c.state !== 'fight' && c.state !== 'jump' && c.state !== 'stress' && c.state !== 'at_vet' && !(c.breedMeta && c.breedMeta.specialDora));
           if (boxCat) {
             this._goToSpot(boxCat, C.SPOTS.cardboardBox, 'hide_box', 12);
             this.spawnFloatingText(24, 152, '📦 买贵家具却偏钻快递箱!', '#ffe6a7');
@@ -974,7 +980,7 @@
     }
 
     triggerHideCorner(where = 'auto') {
-      const cat = this.cats.find((c) => c.state !== 'fight' && c.state !== 'jump' && c.state !== 'at_vet') || this.cats[0];
+      const cat = this.cats.find((c) => c.state !== 'fight' && c.state !== 'jump' && c.state !== 'at_vet' && !(c.breedMeta && c.breedMeta.specialDora)) || this.cats[0];
       if (!cat) return;
       if (where === 'box') {
         this._goToSpot(cat, C.SPOTS.cardboardBox, 'hide_box', 12);
@@ -990,7 +996,7 @@
     }
 
     triggerScratchFurniture() {
-      const cat = this.cats.find((c) => c.state !== 'fight' && c.state !== 'jump' && c.state !== 'at_vet') || this.cats[0];
+      const cat = this.cats.find((c) => c.state !== 'fight' && c.state !== 'jump' && c.state !== 'at_vet' && !(c.breedMeta && c.breedMeta.specialDora)) || this.cats[0];
       if (!cat) return;
       const target = Math.random() < 0.6 ? 'sofa' : 'tree';
       cat.scratchTarget = target;
@@ -1277,7 +1283,9 @@
 
     spawnFurball(cat = null) {
       if (this.furballs.length >= C.MAX_FURBALLS) return;
-      const src = cat || pick(this.cats);
+      // 机器猫和无毛猫不会掉毛，住院中的猫也不在家掉毛！
+      const shedders = this.cats.filter((c) => c.state !== 'at_vet' && !(c.breedMeta && (c.breedMeta.specialDora || c.breedMeta.hairless)));
+      const src = cat || (shedders.length > 0 ? pick(shedders) : null);
       if (!src) return;
       this.furballs.push({
         id: `fur_${Date.now()}_${Math.floor(Math.random() * 999)}`,
@@ -1360,22 +1368,39 @@
       const breed = C.CAT_BREEDS.find((b) => b.id === pending.breedId) || C.CAT_BREEDS[0];
       const cleanFormal = (formalName || pending.defaultName || breed.name).trim().slice(0, 8);
       const cleanNick = (nickname || '').trim().slice(0, 8);
-      const newCat = this._createCatFromBreed(breed, { gender: pending.gender }, 'cardboardBox', pending.mbti, cleanFormal);
+      const isDora = Boolean(breed.specialDora);
+      const startSpot = isDora ? (this.furniture.cozyBed ? 'bedLeft' : 'sofaLeft') : 'cardboardBox';
+      const newCat = this._createCatFromBreed(breed, { gender: pending.gender }, startSpot, pending.mbti, cleanFormal);
       newCat.nickname = cleanNick;
       newCat.gender = pending.gender || newCat.gender;
       newCat.oddEyes = Boolean(pending.oddEyes);
       newCat.hasNamed = true;
-      newCat.state = 'stress';
-      newCat.stressLevel = 100;
-      newCat.stateTimer = 38;
-      this._setBubble(newCat, 'stress', 38);
-      this.cats.push(newCat);
-      this.selectedCatId = newCat.id;
-      this.inspectTimer = 5.0;
+      if (isDora) {
+        // 机器猫初来乍到从任意门大方登场，不钻纸箱不应激！
+        newCat.state = 'sit';
+        newCat.stressLevel = 0;
+        newCat.stateTimer = 8;
+        this._setBubble(newCat, 'heart', 3.5);
+        this.cats.push(newCat);
+        this.selectedCatId = newCat.id;
+        this.inspectTimer = 5.0;
+        Audio.boxOpen();
+        this._spawnSparkles(newCat.x + 6, newCat.y - newCat.z - 4, 8);
+        this.spawnFloatingText(newCat.x + 6, newCat.y - newCat.z - 12, `🚪 ${this.getDisplayName(newCat)} 从任意门来啦!`, '#4cc9f0');
+        this.toast(`🚪 未来蓝胖子「${this.getDisplayName(newCat)}」大方入住猫窝！他爱吃铜锣烧、爱躺大床沙发，不拉屎不掉毛不打架~`);
+      } else {
+        newCat.state = 'stress';
+        newCat.stressLevel = 100;
+        newCat.stateTimer = 38;
+        this._setBubble(newCat, 'stress', 38);
+        this.cats.push(newCat);
+        this.selectedCatId = newCat.id;
+        this.inspectTimer = 5.0;
 
-      Audio.meow(breed.pitch, 'stress');
-      this.spawnFloatingText(newCat.x + 6, newCat.y - 12, `😰 ${this.getDisplayName(newCat)} 有点怕生`, '#72efdd');
-      this.toast(`📦 新猫「${this.getDisplayName(newCat)}」刚到家躲在纸箱应激，轻抚它安抚适应新家吧！`);
+        Audio.meow(breed.pitch, 'stress');
+        this.spawnFloatingText(newCat.x + 6, newCat.y - 12, `😰 ${this.getDisplayName(newCat)} 有点怕生`, '#72efdd');
+        this.toast(`📦 新猫「${this.getDisplayName(newCat)}」刚到家躲在纸箱应激，轻抚纸箱安抚它出来吧！`);
+      }
       this.save();
       this._notifyUI();
       return newCat;
@@ -1410,9 +1435,9 @@
     }
 
     triggerMutualGroom() {
-      const ok = this.cats.filter((c) => c.state !== 'stress');
+      const ok = this.cats.filter((c) => c.state !== 'stress' && c.state !== 'at_vet' && !(c.breedMeta && c.breedMeta.specialDora));
       if (ok.length < 2) {
-        this.toast('至少需要两只适应新家的猫才能互相舔毛~');
+        this.toast('至少需要两只适应新家的普通猫猫才能互相舔毛~（机器猫不舔毛）');
         return;
       }
       if (this.activeFight) this._breakUpFight();
@@ -1605,11 +1630,12 @@
         this.toast('已经在打架啦！快点烟雾团劝架！');
         return;
       }
-      if (this.cats.length < 2) {
-        this.toast('至少需要两只猫在场才能打架~');
+      const fighters = this.cats.filter((c) => c.state !== 'at_vet' && !(c.breedMeta && c.breedMeta.specialDora));
+      if (fighters.length < 2) {
+        this.toast('至少需要两只普通猫猫才能打架~（机器猫性格温和不打架）');
         return;
       }
-      this._startFight(this.cats[0], this.cats[1]);
+      this._startFight(fighters[0], fighters[1]);
     }
 
     triggerCatCuddle() {
@@ -1764,8 +1790,8 @@
         return;
       }
 
-      // 极度生气时被硬撸：直接炸毛哈气警告！
-      if (cat.mood < 28 && cat.state !== 'hiss') {
+      // 极度生气时被硬撸：直接炸毛哈气警告！（机器猫脾气超级好，绝不会哈气！）
+      if (cat.mood < 28 && cat.state !== 'hiss' && !(cat.breedMeta && cat.breedMeta.specialDora)) {
         cat.state = 'hiss';
         cat.stateTimer = 3.2;
         Audio.hiss();
@@ -1850,9 +1876,9 @@
         this.spawnFloatingText(cat.x + 5, cat.y - cat.z - 10, `${callName} ♥`, '#ff8fab');
       }
 
-      // 撸猫后猫可能停下来享受，或顺便舔毛理顺被摸乱的毛！
+      // 撸猫后猫可能停下来享受，或顺便舔毛理顺被摸乱的毛（机器猫不舔毛，开心坐着笑！）
       if (cat.state === 'wander') {
-        cat.state = Math.random() < 0.35 ? 'groom' : 'sit';
+        cat.state = (Math.random() < 0.35 && !(cat.breedMeta && cat.breedMeta.specialDora)) ? 'groom' : 'sit';
         cat.stateTimer = 3.8;
       }
 
@@ -2196,6 +2222,7 @@
       cat.pendingAction = null;
       const mod = cat.mbtiMod;
       const isAlpha = this.getAlphaCatId() === cat.id;
+      const isDora = Boolean(cat.breedMeta && cat.breedMeta.specialDora);
 
       // 0. 住院中或生病中的猫保持对应状态
       if (cat.state === 'at_vet' || (cat.vetTimer || 0) > 0) {
@@ -2205,6 +2232,65 @@
       if (cat.sick) {
         cat.state = 'sick';
         cat.stateTimer = 8;
+        return;
+      }
+
+      // 🌟 机器猫专属温和行为树（绝不拉屎、绝不舔毛、绝不磨爪、绝不哈气打架、绝不钻纸箱床底；爱吃铜锣烧、爱像人一样躺大床/沙发睡午觉！）
+      if (isDora) {
+        cat.bladder = 0;
+        if (cat.hunger <= 42) {
+          this._sendCatToEat(cat);
+          return;
+        }
+        if ((cat.thirst || 80) <= 40) {
+          this._sendCatToDrink(cat);
+          return;
+        }
+        // 困了或想午睡：专门找大床或沙发像人一样躺倒睡大觉！
+        const humanBeds = this.furniture.cozyBed
+          ? ['bedLeft', 'bedRight', 'sofaLeft', 'sofaRight']
+          : ['sofaLeft', 'sofaRight'];
+        if (cat.energy <= 48 || Math.random() < 0.45) {
+          const freeBed = humanBeds.filter((id) => !this._isSpotOccupied(id, cat.id));
+          if (freeBed.length > 0) {
+            const chosen = C.SPOTS[pick(freeBed)];
+            this._goToSpot(cat, chosen, cat.energy <= 55 ? 'sleep' : 'belly_up', 14);
+            return;
+          }
+        }
+        // 天冷烤火 / 吹空调暖风，天热吹空调冷风
+        if (this.furniture.heater && this.heaterOn && this.outdoorTemp < 16 && Math.random() < 0.35) {
+          const hs = ['heaterSpot1', 'heaterSpot2', 'heaterSpot3'].filter((id) => !this._isSpotOccupied(id, cat.id));
+          if (hs.length > 0) { this._goToSpot(cat, C.SPOTS[hs[0]], 'warm_heater', 12); return; }
+        }
+        if (this.furniture.airCon && this.airConOn && !this._isSpotOccupied('acVentSpot', cat.id) && Math.random() < 0.3) {
+          this._goToSpot(cat, C.SPOTS.acVentSpot, 'sit', 12);
+          return;
+        }
+        // 偶尔和家里其他猫温和贴贴（不互相舔毛、不打架）
+        if (this.cats.length >= 2 && this.cuddleCooldown <= 0 && !this.activeFight && Math.random() < 0.16) {
+          const partner = this.cats.find((o) => o.id !== cat.id && o.z < 1 && (o.state === 'sit' || o.state === 'wander' || o.state === 'loaf'));
+          if (partner && cat.z < 1) {
+            this._startCuddle(cat, partner);
+            return;
+          }
+        }
+        // 留在床上/沙发上舒舒服服继续躺，或者下地悠闲散步
+        if (cat.spotId && Math.random() < 0.68) {
+          cat.state = Math.random() < 0.5 ? 'sleep' : (Math.random() < 0.5 ? 'belly_up' : 'sit');
+          cat.stateTimer = rand(14, 24);
+          return;
+        }
+        if (cat.z > 0.5) {
+          this._startJump(cat, this._nearbyFloorPoint(cat.x, cat.y), 'wander', 10);
+        } else {
+          this._releaseSpot(cat);
+          cat.z = 0;
+          cat.state = 'wander';
+          cat.targetX = clamp(cat.x + rand(-34, 34), C.FLOOR_BOUNDS.minX + 6, C.FLOOR_BOUNDS.maxX - 6);
+          cat.targetY = clamp(cat.y + rand(-22, 22), C.FLOOR_BOUNDS.minY + 4, C.FLOOR_BOUNDS.maxY - 6);
+          cat.stateTimer = rand(4.0, 6.5);
+        }
         return;
       }
 
@@ -2390,15 +2476,16 @@
         return;
       }
 
-      // 5. E / F 社牛猫主动找小伙伴贴贴蹭头或互相舔毛！
+      // 5. E / F 社牛猫主动找小伙伴贴贴蹭头或互相舔毛（机器猫只贴贴不互相舔毛！）
       if (this.cats.length >= 2 && this.cuddleCooldown <= 0 && !this.activeFight && Math.random() < mod.socialChance) {
         const partner = this.cats.find(
           (other) => other.id !== cat.id && other.z < 1 && (other.state === 'sit' || other.state === 'wander' || other.state === 'loaf')
         );
         if (partner) {
+          const partnerIsDora = Boolean(partner.breedMeta && partner.breedMeta.specialDora);
           if (cat.z > 0.5) {
             this._startJump(cat, this._nearbyFloorPoint(cat.x, cat.y), 'wander', 10);
-          } else if (Math.random() < 0.55) {
+          } else if (!partnerIsDora && Math.random() < 0.55) {
             this._startMutualGroom(cat, partner);
           } else {
             this._startCuddle(cat, partner);
@@ -2516,35 +2603,38 @@
         if (cat.bubbleTimer <= 0) cat.bubble = null;
       }
 
-      // 生理数值自然变化（更加舒缓惬意的真猫节奏）
+      // 生理数值自然变化（更加佛系舒缓的养猫节奏，减少频繁吃喝拉屎！）
+      const isDoraCat = Boolean(cat.breedMeta && cat.breedMeta.specialDora);
+      if (isDoraCat) cat.bladder = 0;
+
       if (cat.state === 'sleep') {
         cat.energy = clamp(cat.energy + 3.6 * dt, 0, 100);
-        cat.hunger = clamp(cat.hunger - 0.24 * cat.statsMod.hungerDrain * dt, 0, 100);
+        cat.hunger = clamp(cat.hunger - 0.10 * cat.statsMod.hungerDrain * dt, 0, 100);
         cat.mood = clamp(cat.mood + 1.0 * dt, 0, 100);
       } else if (cat.state === 'eat') {
-        const eatAmt = Math.min(this.food, 12 * dt);
+        const eatAmt = Math.min(this.food, 11 * dt);
         this.food = Math.max(0, this.food - eatAmt);
-        cat.hunger = clamp(cat.hunger + eatAmt * 1.45, 0, 100);
-        cat.bladder = clamp(cat.bladder + eatAmt * 0.65, 0, 100);
+        cat.hunger = clamp(cat.hunger + eatAmt * 1.55, 0, 100);
+        if (!isDoraCat) cat.bladder = clamp(cat.bladder + eatAmt * 0.28, 0, 100);
         cat.mood = clamp(cat.mood + 3.0 * dt, 0, 100);
       } else if (cat.state === 'drink') {
         const drinkAmt = this.furniture.waterFountain ? 18 * dt : Math.min(this.water, 18 * dt);
-        if (!this.furniture.waterFountain) this.water = Math.max(0, this.water - drinkAmt * 0.7);
-        cat.thirst = clamp((cat.thirst || 50) + drinkAmt * 1.6, 0, 100);
-        cat.bladder = clamp(cat.bladder + drinkAmt * 0.5, 0, 100);
+        if (!this.furniture.waterFountain) this.water = Math.max(0, this.water - drinkAmt * 0.55);
+        cat.thirst = clamp((cat.thirst || 50) + drinkAmt * 1.7, 0, 100);
+        if (!isDoraCat) cat.bladder = clamp(cat.bladder + drinkAmt * 0.22, 0, 100);
         cat.mood = clamp(cat.mood + 2.5 * dt, 0, 100);
       } else if (cat.state === 'zoomies') {
-        cat.energy = clamp(cat.energy - 4.5 * dt, 0, 100);
-        cat.hunger = clamp(cat.hunger - 1.1 * dt, 0, 100);
-        cat.thirst = clamp((cat.thirst || 80) - 1.0 * dt, 0, 100);
+        cat.energy = clamp(cat.energy - 4.0 * dt, 0, 100);
+        cat.hunger = clamp(cat.hunger - 0.55 * dt, 0, 100);
+        cat.thirst = clamp((cat.thirst || 80) - 0.50 * dt, 0, 100);
         cat.mood = clamp(cat.mood + 2.0 * dt, 0, 100);
       } else {
-        cat.hunger = clamp(cat.hunger - 0.38 * cat.statsMod.hungerDrain * cat.mbtiMod.hungerMult * dt, 0, 100);
-        cat.thirst = clamp((cat.thirst || 80) - 0.34 * dt, 0, 100);
-        cat.energy = clamp(cat.energy - 0.32 * cat.statsMod.energyDrain * cat.mbtiMod.energyMult * dt, 0, 100);
-        cat.bladder = clamp(cat.bladder + 0.26 * dt, 0, 100);
+        cat.hunger = clamp(cat.hunger - 0.16 * cat.statsMod.hungerDrain * cat.mbtiMod.hungerMult * dt, 0, 100);
+        cat.thirst = clamp((cat.thirst || 80) - 0.14 * dt, 0, 100);
+        cat.energy = clamp(cat.energy - 0.26 * cat.statsMod.energyDrain * cat.mbtiMod.energyMult * dt, 0, 100);
+        if (!isDoraCat) cat.bladder = clamp(cat.bladder + 0.10 * dt, 0, 100);
         if (this.poops.length >= cat.mbtiMod.dirtyThreshold || this.furballs.length >= 4) {
-          cat.mood = clamp(cat.mood - 1.0 * dt, 0, 100);
+          cat.mood = clamp(cat.mood - 0.7 * dt, 0, 100);
         }
         if (this.furniture.castleTree) {
           cat.mood = clamp(cat.mood + 0.35 * dt, 0, 100);
@@ -2587,8 +2677,8 @@
         cat.z = 0;
       }
 
-      // 地板浮毛误食风险：若地板积了 2 团以上毛球，贪吃/好奇猫有概率偷吃并引发毛球症！
-      if (!cat.sick && cat.z < 1 && this.furballs.length >= 2 && (cat.state === 'wander' || cat.state === 'sit')) {
+      // 地板浮毛误食风险：若地板积了 2 团以上毛球，贪吃/好奇猫有概率偷吃并引发毛球症（机器猫绝不吃毛球！）
+      if (!isDoraCat && !cat.sick && cat.z < 1 && this.furballs.length >= 2 && (cat.state === 'wander' || cat.state === 'sit')) {
         cat.furEatCd = (cat.furEatCd || 18) - dt;
         if (cat.furEatCd <= 0) {
           cat.furEatCd = rand(28, 52);
@@ -2694,10 +2784,10 @@
           this._spawnDust(cat.x + 5, cat.y + 7, 5);
           this.particles.push({ type: 'star', x: cat.x + 2, y: cat.y - 4, vx: -12, vy: -18, life: 0.55 });
           this.particles.push({ type: 'star', x: cat.x + 9, y: cat.y - 4, vx: 12, vy: -18, life: 0.55 });
-          // 经典养猫神梗：摔下来立刻坐定假装舔毛挽尊！
-          cat.state = 'groom';
+          // 经典养猫神梗：摔下来立刻坐定假装舔毛挽尊（机器猫则是挠头傻笑坐好！）
+          cat.state = isDoraCat ? 'sit' : 'groom';
           cat.stateTimer = 4.5;
-          this.spawnFloatingText(cat.x + 6, cat.y - 12, '😳 没事! 我就是想下来舔个毛!', '#ffe6a7');
+          this.spawnFloatingText(cat.x + 6, cat.y - 12, isDoraCat ? '😅 哎呀腿太短没跳上去!' : '😳 没事! 我就是想下来舔个毛!', '#ffe6a7');
           this._notifyUI();
         }
         return;
@@ -2983,29 +3073,34 @@
             cat.z = 0;
             this._setBubble(cat, 'poop', 2.6);
           } else {
-            const roll = Math.random();
-            if (roll < 0.36) {
-              cat.state = 'loaf';
-              cat.stateTimer = rand(14.0, 24.0);
-            } else if (roll < 0.50 && cat.mood >= 68) {
-              cat.state = 'belly_up';
-              cat.stateTimer = rand(12.0, 20.0);
-            } else if (roll < 0.55) {
-              cat.state = 'stand';
-              cat.stateTimer = rand(3.5, 5.5);
-            } else if (roll < 0.65) {
-              cat.stretchAngle = Math.floor(Math.random() * 4);
-              cat.state = 'side_stretch';
-              cat.stateTimer = 3.4;
-            } else if (roll < 0.74) {
-              cat.state = 'scratch_ear';
-              cat.stateTimer = rand(3.5, 5.2);
-            } else if (roll < (cat.gender === 'female' ? 0.85 : 0.80)) {
-              cat.state = 'groom';
-              cat.stateTimer = rand(4.5, 7.0);
+            if (isDoraCat) {
+              cat.state = Math.random() < 0.45 ? 'belly_up' : 'sit';
+              cat.stateTimer = rand(10.0, 16.0);
             } else {
-              cat.state = 'sit';
-              cat.stateTimer = rand(11.0, 18.0);
+              const roll = Math.random();
+              if (roll < 0.36) {
+                cat.state = 'loaf';
+                cat.stateTimer = rand(14.0, 24.0);
+              } else if (roll < 0.50 && cat.mood >= 68) {
+                cat.state = 'belly_up';
+                cat.stateTimer = rand(12.0, 20.0);
+              } else if (roll < 0.55) {
+                cat.state = 'stand';
+                cat.stateTimer = rand(3.5, 5.5);
+              } else if (roll < 0.65) {
+                cat.stretchAngle = Math.floor(Math.random() * 4);
+                cat.state = 'side_stretch';
+                cat.stateTimer = 3.4;
+              } else if (roll < 0.74) {
+                cat.state = 'scratch_ear';
+                cat.stateTimer = rand(3.5, 5.2);
+              } else if (roll < (cat.gender === 'female' ? 0.85 : 0.80)) {
+                cat.state = 'groom';
+                cat.stateTimer = rand(4.5, 7.0);
+              } else {
+                cat.state = 'sit';
+                cat.stateTimer = rand(11.0, 18.0);
+              }
             }
           }
         }
@@ -3064,7 +3159,7 @@
           const maxW = (cat.breedMeta && (cat.breedMeta.chubby || cat.breedMeta.maine)) ? 9.2 : 6.8;
           cat.weight = Math.min(maxW, Math.round(((cat.weight || 4.2) + (cat.breedMeta && cat.breedMeta.chubby ? 0.08 : 0.03)) * 10) / 10);
           this._setBubble(cat, 'heart', 1.6);
-          cat.state = Math.random() < 0.65 ? 'groom' : 'loaf';
+          cat.state = isDoraCat ? 'sit' : (Math.random() < 0.65 ? 'groom' : 'loaf');
           cat.stateTimer = rand(4.5, 7.0);
           this._notifyUI();
         }
@@ -3236,7 +3331,7 @@
           cat.state = 'sit';
           cat.stateTimer = 4.0;
         } else if (cat.thirst >= 95) {
-          cat.state = 'groom';
+          cat.state = isDoraCat ? 'sit' : 'groom';
           cat.stateTimer = 3.8;
           this._notifyUI();
         }
@@ -3313,7 +3408,10 @@
       if (cat.state === 'sleep') {
         cat.stateTimer -= dt;
         if (cat.energy >= 96 || cat.stateTimer <= 0) {
-          if (Math.random() < 0.5) {
+          if (isDoraCat) {
+            cat.state = 'sit';
+            cat.stateTimer = 6.0;
+          } else if (Math.random() < 0.5) {
             cat.stretchAngle = Math.floor(Math.random() * 4);
             cat.state = 'side_stretch';
             cat.stateTimer = 3.2;
@@ -3431,8 +3529,9 @@
     _enterEatOrBeg(cat) {
       cat.pendingAction = null;
       if (this.food > 0) {
-        // 梗 #5：🍽️ 偶尔嫌弃猫粮，在碗边刨两下空气假装埋食！
-        if (cat.hunger > 34 && Math.random() < (cat.mbtiMod && cat.mbtiMod.isJ ? 0.24 : 0.12)) {
+        // 梗 #5：🍽️ 偶尔嫌弃猫粮，在碗边刨两下空气假装埋食（机器猫爱吃铜锣烧绝不埋食！）
+        const isDora = Boolean(cat.breedMeta && cat.breedMeta.specialDora);
+        if (!isDora && cat.hunger > 34 && Math.random() < (cat.mbtiMod && cat.mbtiMod.isJ ? 0.24 : 0.12)) {
           cat.state = 'bury_food';
           cat.dir = 1;
           cat.stateTimer = 2.6;
@@ -3443,6 +3542,9 @@
         cat.state = 'eat';
         cat.dir = 1;
         Audio.kibble();
+        if (isDora) {
+          this.spawnFloatingText(cat.x + 6, cat.y - 12, '🥞 啃最爱的红豆铜锣烧!', '#ffd166');
+        }
       } else {
         cat.state = 'beg';
         cat.stateTimer = 4.0;
@@ -3671,10 +3773,10 @@
       // 自动饮水机保持满水
       if (this.furniture.waterFountain) this.water = C.WATER_MAX;
 
-      // 定时掉落轻柔像素浮毛团（提醒铲屎官梳毛！）
+      // 定时掉落轻柔像素浮毛团（大幅降低掉毛频率，更治愈不添乱！）
       this.shedTimer -= dt;
       if (this.shedTimer <= 0) {
-        this.shedTimer = rand(36, 56);
+        this.shedTimer = rand(85, 135);
         if (this.cats.length > 0 && this.furballs.length < C.MAX_FURBALLS) {
           this.spawnFurball();
         }
@@ -3776,7 +3878,7 @@
         this.fightCooldown -= dt;
         if (this.fightCooldown <= 0 && this.cats.length >= 2) {
           const floorCats = this.cats.filter(
-            (c) => c.z < 2 && (c.state === 'wander' || c.state === 'sit' || c.state === 'zoomies')
+            (c) => c.z < 2 && !(c.breedMeta && c.breedMeta.specialDora) && (c.state === 'wander' || c.state === 'sit' || c.state === 'zoomies')
           );
           if (floorCats.length >= 2) {
             for (let i = 0; i < floorCats.length; i++) {

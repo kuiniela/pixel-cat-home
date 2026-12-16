@@ -593,8 +593,9 @@
 
     /**
      * 🌟 隐藏款「未来蓝胖子（机器猫）」全姿势专属像素绘制：
-     * 无论坐、走、跳、发抖怕老鼠、睡觉、露肚皮、烤火、伸懒腰，都严格保持
-     * 「圆圆蓝头无猫耳 + 大白脸 + 并排白眼 + 红圆鼻 + 红项圈金铃铛 + 白肚四次元口袋 + 小红球尾」的经典造型！
+     * - 吃饭：端坐双手捧着红豆铜锣烧大口幸福开吃！
+     * - 睡觉/躺倒：像人一样舒舒服服平躺在床（头枕枕头仰卧）或沙发（横躺仰卧露白肚百宝袋）上！
+     * - 其他动作：严格保持「无耳圆蓝头 + 大白脸 + 并排白眼 + 红圆鼻 + 红项圈金铃铛 + 白肚百宝袋」经典造型！
      */
     drawDoraemon(cat, gx, oy, squishY, t) {
       const st = cat.state;
@@ -607,33 +608,114 @@
       const facingLeft = cat.dir < 0;
       const step = Math.floor(t * (st === 'zoomies' || st === 'chase' || st === 'chase_mouse' ? 12 : 5)) % 2;
 
-      if (st === 'sleep' || st === 'belly_up' || st === 'catnip_high' || st === 'side_stretch') {
-        // 侧躺/翻肚皮/睡觉机器猫：圆滚滚蓝身白肚 + 四次元口袋 + 经典红鼻金铃铛！
-        const roll = st === 'catnip_high' ? (Math.floor(t * 6) % 2) : 0;
-        // 身体
-        this.px(gx + 3, oy + 2 + roll, 9, 6, blue);
-        this.px(gx + 4, oy + 3 + roll, 7, 4, white);
-        this.px(gx + 6, oy + 5 + roll, 4, 1, '#6c757d'); // 百宝袋线
-        // 红项圈+金铃铛
-        this.px(gx + 3, oy + 2 + roll, 1, 6, red);
-        this.px(gx + 2, oy + 4 + roll, 2, 2, gold);
-        // 左侧圆圆无耳大蓝头
-        this.px(gx - 3, oy + 1 + roll, 6, 7, blue);
-        this.px(gx - 2, oy + 2 + roll, 5, 5, white);
-        this.px(gx - 1, oy + 2 + roll, 2, 1, dark); // 闭眼睡觉 / 享受
-        this.px(gx, oy + 4 + roll, 2, 2, red);      // 红鼻子
-        // 白色小手脚 + 小红圆尾巴
-        this.px(gx + 12, oy + 4 + roll, 2, 2, red);
-        this.px(gx + 11, oy + 7, 2, 2, white);
-        this.px(gx + 4, oy + 7, 2, 2, white);
+      // === 姿势 1：像人一样仰卧睡在大床上（头枕在枕头上，双手安详放肚皮，两只白脚并排，呼吸起伏 + Zzz！） ===
+      const onBed = cat.spotId === 'bedLeft' || cat.spotId === 'bedRight';
+      if ((st === 'sleep' || st === 'belly_up' || st === 'side_stretch') && onBed) {
+        const breath = Math.floor(t * 1.5) % 2;
+        const bx = gx;
+        const by = oy;
+        // 圆圆蓝头枕在床枕上
+        this.px(bx + 2, by - 7, 8, 1, blue);
+        this.px(bx + 1, by - 6, 10, 7, blue);
+        this.px(bx + 2, by - 4, 8, 5, white);
+        // 安详闭眼睡觉 ^ ^ + 红鼻子 + 微笑
+        this.px(bx + 3, by - 4, 2, 1, dark);
+        this.px(bx + 7, by - 4, 2, 1, dark);
+        this.px(bx + 5, by - 2, 2, 2, red);
+        this.px(bx + 5, by - 2, 1, 1, '#ff8fa3');
+        this.px(bx + 4, by, 4, 1, '#495057');
+        // 红项圈 + 金铃铛
+        this.px(bx + 2, by + 1, 8, 1, red);
+        this.px(bx + 5, by + 1, 2, 2, gold);
+        // 平躺的圆滚滚蓝身白肚 + 四次元百宝袋 + 双手安详搭在肚子上（呼吸起伏！）
+        this.px(bx + 2, by + 2, 8, 6, blue);
+        this.px(bx + 3, by + 3, 6, 4, white);
+        this.px(bx + 4, by + 5, 4, 1, '#5c677d');
+        this.px(bx + 2, by + 4 + breath, 2, 2, white); // 左圆手搭肚子
+        this.px(bx + 8, by + 4 + breath, 2, 2, white); // 右圆手搭肚子
+        // 并排伸直的小白脚丫
+        this.px(bx + 2, by + 8, 3, 2, white);
+        this.px(bx + 7, by + 8, 3, 2, white);
         if (st === 'sleep') {
           const zy = Math.floor((t * 1.6) % 7);
-          this.drawZ(gx + 9, oy - 3 - zy);
+          this.drawZ(bx + 10, by - 6 - zy);
         }
         return;
       }
 
-      // 通用立体萌版蓝胖子（支持发抖吓坏、半蹲蓄力、爪滑摔落、走路摇摆、开心揣手、烤火红脸、生病、哈气！）
+      // === 姿势 2：在沙发或地板上像人一样横着仰躺午睡（完整清晰朝上的大圆脸、红鼻、金铃铛、白肚百宝袋、两只小圆脚！） ===
+      if (st === 'sleep' || st === 'belly_up' || st === 'side_stretch') {
+        const breath = Math.floor(t * 1.6) % 2;
+        const bx = gx - 2;
+        const by = oy + 1;
+        // 左侧躺平的大圆蓝头（清晰朝上，不糊脸！）
+        this.px(bx, by, 7, 7, blue);
+        this.px(bx + 1, by - 1, 5, 1, blue);
+        this.px(bx + 1, by + 1, 5, 5, white);
+        // 闭眼安详午睡 / 悠闲微笑
+        this.px(bx + 2, by + 1, 1, 2, dark);
+        this.px(bx + 2, by + 4, 1, 2, dark);
+        this.px(bx + 4, by + 2, 2, 2, red); // 红鼻子朝上！
+        // 红项圈 + 金铃铛
+        this.px(bx + 7, by + 1, 1, 6, red);
+        this.px(bx + 7, by + 3, 2, 2, gold);
+        // 仰躺伸直的蓝胖子身体 + 大白肚皮 + 四次元百宝袋
+        this.px(bx + 8, by + 1, 6, 6, blue);
+        this.px(bx + 9, by + 2 - breath * 0, 4, 4, white);
+        this.px(bx + 11, by + 2, 1, 4, '#5c677d'); // 百宝袋线
+        // 一只小白手悠闲搭在肚子上，另一只枕在头顶！
+        this.px(bx + 10, by + 3 + breath, 2, 2, white);
+        this.px(bx - 1, by + 2, 2, 2, white);
+        // 右侧两只并排小白脚丫
+        this.px(bx + 14, by + 1, 2, 2, white);
+        this.px(bx + 14, by + 5, 2, 2, white);
+        if (st === 'sleep') {
+          const zy = Math.floor((t * 1.6) % 7);
+          this.drawZ(bx + 4, by - 5 - zy);
+        }
+        return;
+      }
+
+      // === 姿势 3：吃饭 / 喝水专属——坐着双手捧着金黄红豆铜锣烧大口幸福开吃！ ===
+      if (st === 'eat' || st === 'drink') {
+        const chomp = Math.floor(t * 6) % 2;
+        const bx = gx;
+        const by = oy;
+        // 圆滚滚坐姿身体 + 白肚皮 + 红项圈金铃铛
+        this.px(bx + 2, by + 2, 8, 6, blue);
+        this.px(bx + 3, by + 3, 6, 4, white);
+        this.px(bx + 2, by + 2, 8, 1, red);
+        this.px(bx + 5, by + 2, 2, 2, gold);
+        this.px(bx + 2, by + 8, 3, 1, white);
+        this.px(bx + 7, by + 8, 3, 1, white);
+        // 圆圆蓝头 + 幸福眯眼 ^ ^ + 红鼻子 + 张嘴大口咬铜锣烧！
+        this.px(bx + 2, by - 6, 8, 1, blue);
+        this.px(bx + 1, by - 5, 10, 7, blue);
+        this.px(bx + 2, by - 3, 8, 5, white);
+        this.px(bx + 3, by - 4, 2, 1, dark);
+        this.px(bx + 7, by - 4, 2, 1, dark);
+        this.px(bx + 5, by - 2, 2, 2, red);
+        this.px(bx + 5, by - 2, 1, 1, '#ff8fa3');
+        if (chomp) {
+          this.px(bx + 4, by, 4, 2, red); // 开心张嘴咬！
+        } else {
+          this.px(bx + 4, by, 4, 1, '#333333');
+        }
+        // 双手在胸前捧着一块金黄夹心红豆铜锣烧（喝水时捧着蓝色小茶杯）！
+        this.px(bx + 2, by + 2 - chomp, 2, 2, white); // 左白手
+        this.px(bx + 8, by + 2 - chomp, 2, 2, white); // 右白手
+        if (st === 'eat') {
+          this.px(bx + 4, by + 1 - chomp, 4, 1, '#f4a261'); // 铜锣烧上饼
+          this.px(bx + 4, by + 2 - chomp, 4, 1, '#5c2c16'); // 香甜红豆馅！
+          this.px(bx + 4, by + 3 - chomp, 4, 1, '#d4822a'); // 铜锣烧下饼
+        } else {
+          this.px(bx + 4, by + 1 - chomp, 4, 3, '#90e0ef'); // 小茶杯
+          this.px(bx + 5, by + 1 - chomp, 2, 1, '#48cae4');
+        }
+        return;
+      }
+
+      // 通用立体萌版蓝胖子（支持发抖吓坏、半蹲蓄力、爪滑摔落、走路摇摆、开心坐姿、烤火红脸、生病！）
       const isScared = st === 'shiver' || st === 'stress' || st === 'jump_slip' || st === 'jump_fall';
       const sh = isScared ? (Math.floor(t * 18) % 2 ? 1 : -1) : (st === 'jump_prep' ? (Math.floor(t * 14) % 2) : 0);
       const bx = gx + sh;
@@ -654,12 +736,12 @@
       this.px(bx + 5, by + 3, 2, 1, '#e09f3e');
 
       // === 4. 白色小短圆手（吓坏/站立时举高双手，平时自然垂在两侧） ===
-      const handsUp = isScared || st === 'stand' || st === 'watch_bird' || st === 'hiss';
+      const handsUp = isScared || st === 'stand' || st === 'watch_bird';
       this.px(bx, by + (handsUp ? 0 : 4), 2, 2, white);
       this.px(bx + 10, by + (handsUp ? 0 : 4), 2, 2, white);
 
       // === 5. 白色小圆脚（走路/跑酷交替迈步） ===
-      const isMoving = st === 'wander' || st === 'zoomies' || st === 'chase' || st === 'chase_mouse' || st === 'flee' || st === 'crab_walk';
+      const isMoving = st === 'wander' || st === 'zoomies' || st === 'chase' || st === 'chase_mouse' || st === 'flee';
       this.px(bx + 2, by + 8 - (isMoving && step ? 1 : 0), 3, 1, white);
       this.px(bx + 7, by + 8 - (isMoving && !step ? 1 : 0), 3, 1, white);
 
@@ -670,19 +752,18 @@
       this.px(bx + 10, by - 5, 1, 1, darkBlue);
       // 白色大脸颊
       this.px(bx + 2, by - 3, 8, 5, white);
-      // 并排两只大白圆眼（微微高出白脸颊，极度还原！）
+      // 并排两只大白圆眼
       this.px(bx + 3, by - 5, 3, 3, white);
       this.px(bx + 6, by - 5, 3, 3, white);
-      this.px(bx + 5, by - 5, 1, 3, '#ced4da'); // 两眼中缝轻分隔
+      this.px(bx + 5, by - 5, 1, 3, '#ced4da');
 
-      // 眼睛表情：闭眼享受 / 害怕瞪大 / 正常黑亮眼珠
-      const happyClosed = st === 'loaf' || st === 'warm_heater' || st === 'knead' || st === 'groom' || st === 'scratch_ear';
+      // 眼睛表情
+      const happyClosed = st === 'loaf' || st === 'warm_heater' || st === 'knead';
       const blink = (Math.floor(t * 2) % 9) === 0;
       if (happyClosed || (blink && !isScared)) {
         this.px(bx + 3, by - 4, 2, 1, dark);
         this.px(bx + 7, by - 4, 2, 1, dark);
       } else if (isScared) {
-        // 吓傻了的中心小黑点惊恐眼！
         this.px(bx + 4, by - 4, 1, 1, dark);
         this.px(bx + 7, by - 4, 1, 1, dark);
       } else {
@@ -691,20 +772,18 @@
         this.px(bx + 6 + look, by - 4, 1, 2, dark);
       }
 
-      // 招牌亮红圆鼻子（居中正下方）
+      // 招牌亮红圆鼻子
       this.px(bx + 5, by - 2, 2, 2, red);
-      this.px(bx + 5, by - 2, 1, 1, '#ff8fa3'); // 鼻子高光
+      this.px(bx + 5, by - 2, 1, 1, '#ff8fa3');
 
-      // 小胡须（左右各 1px 精致黑点）+ 嘴巴
+      // 小胡须 + 嘴巴
       this.px(bx + 2, by - 1, 1, 1, '#495057');
       this.px(bx + 9, by - 1, 1, 1, '#495057');
-      if (isScared || st === 'hiss') {
-        // 吓得大叫张开红嘴！
+      if (isScared) {
         this.px(bx + 4, by, 4, 2, red);
       } else if (st === 'sick') {
         this.px(bx + 4, by, 4, 1, '#52b788');
       } else {
-        // 温柔大笑嘴
         this.px(bx + 4, by, 4, 1, '#333333');
         if (st === 'warm_heater') {
           this.px(bx + 2, by, 1, 1, '#ff758f');
