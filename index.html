@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>像素猫窝 PixelCatHome · V0.6.3</title>
+  <title>像素猫窝 PixelCatHome · V0.6.4</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     body {
@@ -788,6 +788,81 @@
       resize: vertical;
       font-family: monospace;
     }
+    .stage-right-dock {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      z-index: 6;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 5px;
+    }
+    .stage-right-dock .quick-brush-btn {
+      position: static;
+    }
+    .pan-arrow-btn {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 6;
+      width: 24px;
+      height: 44px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 230, 167, 0.55);
+      background: rgba(43, 29, 23, 0.72);
+      color: #ffe6a7;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+    }
+    .pan-arrow-btn.left { left: 6px; }
+    .pan-arrow-btn.right { right: 6px; }
+    .pan-arrow-btn.show { display: flex; }
+    .edit-toolbar {
+      position: absolute;
+      left: 8px;
+      right: 8px;
+      bottom: 8px;
+      z-index: 7;
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 6px 8px;
+      border-radius: 12px;
+      background: rgba(33, 22, 18, 0.92);
+      border: 1px solid #00f5d4;
+      color: #fff3d6;
+      font-size: 11px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+    }
+    .edit-toolbar.show { display: flex; }
+    .test-section-title {
+      font-size: 12px;
+      font-weight: 800;
+      color: #ffe6a7;
+      margin: 10px 0 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .test-btn-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+    .test-btn-grid .mini-btn {
+      padding: 6px 4px;
+      font-size: 11px;
+      text-align: center;
+      white-space: nowrap;
+    }
   </style>
 </head>
 <body>
@@ -817,10 +892,22 @@
         <button id="btnAirConQuick" class="stage-chip" style="display:none" title="开关壁挂变频空调">❄️ 空调</button>
         <span id="vetStatusChip" class="stage-chip active" style="display:none;cursor:default">🏥 住院中</span>
       </div>
-      <button id="btnBrushQuick" class="quick-brush-btn" title="给猫猫梳毛并清理地板浮毛团">
-        <span>✨ 梳毛</span>
-        <span id="furCountBadge" class="fur-dot">0</span>
-      </button>
+      <div class="stage-right-dock">
+        <button id="btnBrushQuick" class="quick-brush-btn" title="给猫猫梳毛并清理地板浮毛团">
+          <span>✨ 梳毛</span>
+          <span id="furCountBadge" class="fur-dot">0</span>
+        </button>
+        <button id="btnEditLayout" class="stage-chip" title="自由拖拽摆放房屋里的每一件家具！">🛠️ 装修</button>
+      </div>
+      <button id="btnPanLeft" class="pan-arrow-btn left" title="向左滑动看主房间">◀</button>
+      <button id="btnPanRight" class="pan-arrow-btn right" title="向右滑动看扩建新房间">▶</button>
+      <div id="editToolbar" class="edit-toolbar">
+        <span id="editToolbarHint">🛠️ 拖家具自由摆(拖边缘自动滑屏)</span>
+        <div style="display:flex;gap:4px">
+          <button id="btnResetLayout" class="mini-btn" style="padding:4px 7px;font-size:11px">🔄 默认</button>
+          <button id="btnDoneEdit" class="mini-btn primary" style="padding:4px 8px;font-size:11px">✅ 完成</button>
+        </div>
+      </div>
       <div id="catMiniCard" class="cat-mini-card"></div>
       <div id="toast" class="toast"></div>
     </main>

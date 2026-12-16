@@ -2,12 +2,35 @@
   const PixelCat = (global.PixelCat = global.PixelCat || {});
 
   const Config = {
-    VERSION: 'v0.6.3',
+    VERSION: 'v0.6.4',
     SAVE_VERSION: 2,
 
     // 逻辑像素分辨率（搭配顶部 HUD 和底部操作栏后正好组成标准 9:16 竖屏）
     WIDTH: 144,
     HEIGHT: 204,
+
+    // 🏡 横向全景房屋 3 档扩容（保持 144x204 黄金近景视角绝不缩小猫咪，左右滑动浏览新房间！）
+    HOUSE_LEVELS: [
+      { level: 0, name: '温馨小单间',   width: 144, desc: '经典一室温馨小猫窝' },
+      { level: 1, name: '阳光双厅大宅', width: 240, desc: '向右扩出阳光侧厅 + 第 2 扇大窗，可左右滑动浏览！' },
+      { level: 2, name: '全景三厅豪宅', width: 336, desc: '再扩出全景露台 + 第 3 扇观景窗 + 豪华空中长猫道！' },
+    ],
+
+    // 🛠️ 可自由编辑摆放的家具默认坐标表（支持装修模式直接拖拽并永久存档）
+    DEFAULT_FURNITURE_LAYOUT: {
+      rug:          { x: 42,  y: 132, w: 56, h: 30, type: 'floor', name: '中心地毯' },
+      sofa:         { x: 8,   y: 84,  w: 46, h: 29, type: 'wall',  name: '大沙发' },
+      cozyBed:      { x: 58,  y: 86,  w: 36, h: 29, type: 'wall',  name: '珊瑚大床',   req: 'cozyBed' },
+      catTree:      { x: 102, y: 40,  w: 34, h: 63, type: 'wall',  name: '猫爬架' },
+      lamp:         { x: 55,  y: 63,  w: 12, h: 31, type: 'wall',  name: '落地暖灯' },
+      airCon:       { x: 100, y: 10,  w: 36, h: 12, type: 'wall',  name: '壁挂空调',   req: 'airCon' },
+      fishTank:     { x: 5,   y: 118, w: 19, h: 24, type: 'floor', name: '发光鱼缸',   req: 'fishTank' },
+      cardboardBox: { x: 12,  y: 156, w: 26, h: 18, type: 'floor', name: '快递纸箱' },
+      heater:       { x: 48,  y: 172, w: 16, h: 14, type: 'floor', name: '小太阳暖炉', req: 'heater' },
+      foodBowl:     { x: 110, y: 127, w: 16, h: 10, type: 'floor', name: '猫粮碗' },
+      waterBowl:    { x: 110, y: 153, w: 16, h: 10, type: 'floor', name: '饮水点' },
+      litterBox:    { x: 106, y: 174, w: 28, h: 18, type: 'floor', name: '猫砂盆' },
+    },
 
     // 房间划分：上方 0..92 为高墙立体区，下方 92..204 为宽敞 2.5D 地板
     WALL_BOTTOM: 92,
@@ -191,6 +214,17 @@
         repeatable: false,
       },
       {
+        id: 'cat_slot_expand',
+        category: 'item',
+        iconKey: 'expand_cat',
+        name: '猫窝扩容许可 (+2猫位)',
+        icon: '🪪',
+        desc: '永久增加 2 只猫咪收容上限（最高可扩至 30 只，可重复购买！）',
+        currency: 'coins',
+        price: 120,
+        repeatable: true,
+      },
+      {
         id: 'sphynx_sweater',
         category: 'item',
         iconKey: 'sweater',
@@ -204,6 +238,17 @@
       },
 
       // === 高颜值家具 ===
+      {
+        id: 'house_expand',
+        category: 'furniture',
+        iconKey: 'expand_house',
+        name: '房屋扩容蓝图 (横厅扩建)',
+        icon: '🏗️',
+        desc: '横向扩建猫窝：小单间 → 阳光双厅 → 全景三厅豪宅！左右滑屏不缩小猫咪，还能把家具拖进新房！',
+        currency: 'goldfish',
+        price: 18,
+        repeatable: true,
+      },
       {
         id: 'cozy_bed',
         category: 'furniture',
@@ -940,6 +985,7 @@
       },
     ],
     MAX_CATS: 18,
+    ABS_MAX_CATS: 30,
     POOL_REFRESH_COST: 12,
 
     // 打工小任务列表

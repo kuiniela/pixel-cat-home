@@ -155,121 +155,144 @@
       }
     }
 
-    drawRoom(game, t) {
+    /** 🪟 复用晴雨雪实时联动像素大窗户（支持主厅 + Lv.2 阳光侧厅 + Lv.3 全景露台多扇窗户！） */
+    drawWindow(wx, game, t, hasBird = false) {
       const tod = game.timeOfDay;
-      const wallColor = tod === 'night' ? '#c9b79c' : tod === 'sunset' ? '#f3d4b0' : '#f6e7cb';
-      const wallStripe = tod === 'night' ? '#bfa98a' : tod === 'sunset' ? '#eac69e' : '#efe0bf';
-
-      // === 上半墙面 (y: 0..92) ===
-      this.px(0, 0, this.W, C.WALL_BOTTOM, wallColor);
-      for (let x = 0; x < this.W; x += 8) {
-        this.px(x, 0, 2, C.WALL_BOTTOM, wallStripe);
-      }
-      // 踢脚线
-      this.px(0, C.WALL_BOTTOM - 3, this.W, 3, '#b08968');
-      this.px(0, C.WALL_BOTTOM, this.W, 1, '#7f5539');
-
-      // === 阳光/雨雪大窗户 + 窗台 (实时联动 IP 天气与时间！) ===
       const weather = game.weatherCondition || 'sunny';
-      this.px(50, 14, 46, 38, '#8d6e63');
+      this.px(wx, 14, 46, 38, '#8d6e63');
       let skyColor = tod === 'night' ? '#1d2d44' : tod === 'sunset' ? '#f48c72' : '#9ad1f5';
       if (weather === 'hot') skyColor = tod === 'night' ? '#242c44' : '#ffcf70';
       else if (weather === 'cloudy') skyColor = tod === 'night' ? '#253245' : '#9db4c4';
       else if (weather === 'rain') skyColor = tod === 'night' ? '#1c2838' : '#7a94a8';
       else if (weather === 'snow') skyColor = tod === 'night' ? '#2b3d54' : '#b8d0e4';
       else if (weather === 'storm') skyColor = '#2b3445';
-      this.px(52, 16, 42, 34, skyColor);
+      this.px(wx + 2, 16, 42, 34, skyColor);
       if (weather === 'hot' && tod !== 'night') {
-        // 酷暑烈日大太阳！
-        this.px(79, 19, 8, 8, '#ff7b00');
-        this.px(80, 20, 6, 6, '#ffe600');
+        this.px(wx + 29, 19, 8, 8, '#ff7b00');
+        this.px(wx + 30, 20, 6, 6, '#ffe600');
       }
-
       if (weather === 'storm' && Math.floor(t * 7) % 23 === 0) {
-        // 雷雨偶发像素闪电
-        this.px(52, 16, 42, 34, 'rgba(255,255,230,0.45)');
-        this.px(68, 17, 2, 8, '#fff7cc');
-        this.px(66, 25, 4, 2, '#fff7cc');
-        this.px(69, 27, 2, 9, '#fff7cc');
+        this.px(wx + 2, 16, 42, 34, 'rgba(255,255,230,0.45)');
+        this.px(wx + 18, 17, 2, 8, '#fff7cc');
+        this.px(wx + 16, 25, 4, 2, '#fff7cc');
+        this.px(wx + 19, 27, 2, 9, '#fff7cc');
       }
-
       if (tod === 'night' && weather === 'sunny') {
-        // 晴朗夜晚：弯月与星星
-        this.px(80, 21, 6, 6, '#ffe6a7');
-        this.px(82, 21, 4, 4, skyColor);
+        this.px(wx + 30, 21, 6, 6, '#ffe6a7');
+        this.px(wx + 32, 21, 4, 4, skyColor);
         const blink = Math.floor(t * 2) % 2 === 0;
-        this.px(58, 22, 1, 1, blink ? '#ffffff' : '#a8dadc');
-        this.px(66, 28, 1, 1, blink ? '#a8dadc' : '#ffffff');
-        this.px(75, 34, 1, 1, '#ffffff');
-        this.px(60, 38, 1, 1, '#ffe6a7');
+        this.px(wx + 8, 22, 1, 1, blink ? '#ffffff' : '#a8dadc');
+        this.px(wx + 16, 28, 1, 1, blink ? '#a8dadc' : '#ffffff');
+        this.px(wx + 25, 34, 1, 1, '#ffffff');
+        this.px(wx + 10, 38, 1, 1, '#ffe6a7');
       } else {
-        // 飘动的像素云朵（阴雨天变深灰云）
-        const cx = 54 + ((t * (weather === 'storm' ? 6 : 3)) % 28);
+        const cx = wx + 4 + ((t * (weather === 'storm' ? 6 : 3) + wx * 0.1) % 28);
         const cloudC = (weather === 'rain' || weather === 'storm') ? '#5d6d7e' : weather === 'cloudy' ? '#d9e2ec' : '#fffdf7';
         this.px(cx, 21, 11, 3, cloudC);
         this.px(cx + 2, 19, 6, 2, cloudC);
         if (tod === 'sunset' && weather === 'sunny') {
-          this.px(52, 42, 42, 8, '#ffb703');
+          this.px(wx + 2, 42, 42, 8, '#ffb703');
         }
       }
-
-      // 下雨 / 雷雨：斜落雨丝
       if (weather === 'rain' || weather === 'storm') {
         const dropCount = weather === 'storm' ? 14 : 9;
         for (let i = 0; i < dropCount; i++) {
-          const rx = 53 + ((i * 7 + Math.floor(t * 14)) % 40);
+          const rx = wx + 3 + ((i * 7 + Math.floor(t * 14)) % 40);
           const ry = 17 + ((i * 11 + Math.floor(t * 36)) % 31);
           this.px(rx, ry, 1, 3, '#cde8ff');
         }
       } else if (weather === 'snow') {
-        // 下雪：缓缓飘落雪花 + 窗台积雪！
         for (let i = 0; i < 12; i++) {
-          const sx = 53 + ((i * 9 + Math.round(Math.sin(t * 2 + i) * 3) + 40) % 40);
+          const sx = wx + 3 + ((i * 9 + Math.round(Math.sin(t * 2 + i) * 3) + 40) % 40);
           const sy = 17 + ((i * 7 + Math.floor(t * 11)) % 31);
           this.px(sx, sy, 1, 1, '#ffffff');
         }
-        this.px(52, 47, 42, 3, '#f1f8ff');
+        this.px(wx + 2, 47, 42, 3, '#f1f8ff');
       }
-      // 窗外飞鸟奇遇！
-      if (game.windowBird) {
+      if (hasBird && game.windowBird) {
         const b = game.windowBird;
         const wing = Math.floor(t * 12) % 2;
         this.px(b.x, b.y, 4, 2, b.color);
         this.px(b.x + 1, b.y - 1 + wing * 2, 2, 1, '#ffffff');
         this.px(b.dir > 0 ? b.x + 4 : b.x - 1, b.y, 1, 1, '#ffd166');
       }
-      // 窗框十字
-      this.px(72, 16, 2, 34, '#8d6e63');
-      this.px(52, 32, 42, 2, '#8d6e63');
-      // 窗台（宽敞，适合猫晒太阳）
-      this.px(47, 52, 52, 4, '#c89b6e');
-      this.px(47, 56, 52, 2, '#8d5b3e');
+      this.px(wx + 22, 16, 2, 34, '#8d6e63');
+      this.px(wx + 2, 32, 42, 2, '#8d6e63');
+      this.px(wx - 3, 52, 52, 4, '#c89b6e');
+      this.px(wx - 3, 56, 52, 2, '#8d5b3e');
+    }
 
-      // === 墙上挂画 ===
+    drawRoom(game, t) {
+      const tod = game.timeOfDay;
+      const worldW = game.getWorldWidth ? game.getWorldWidth() : this.W;
+      const L = game.furnitureLayout || C.DEFAULT_FURNITURE_LAYOUT || {};
+      const wallColor = tod === 'night' ? '#c9b79c' : tod === 'sunset' ? '#f3d4b0' : '#f6e7cb';
+      const wallStripe = tod === 'night' ? '#bfa98a' : tod === 'sunset' ? '#eac69e' : '#efe0bf';
+
+      // === 上半墙面（横跨全部扩建房间 worldW！） ===
+      this.px(0, 0, worldW, C.WALL_BOTTOM, wallColor);
+      for (let x = 0; x < worldW; x += 8) {
+        this.px(x, 0, 2, C.WALL_BOTTOM, wallStripe);
+      }
+      // 扩建房间木拱柱分隔装饰
+      if (worldW >= 240) {
+        this.px(142, 0, 5, C.WALL_BOTTOM, '#b08968');
+        this.px(143, 0, 2, C.WALL_BOTTOM, '#c89b6e');
+        this.px(140, 0, 9, 6, '#8d5b3e');
+      }
+      if (worldW >= 336) {
+        this.px(238, 0, 5, C.WALL_BOTTOM, '#b08968');
+        this.px(239, 0, 2, C.WALL_BOTTOM, '#c89b6e');
+        this.px(236, 0, 9, 6, '#8d5b3e');
+      }
+      // 踢脚线
+      this.px(0, C.WALL_BOTTOM - 3, worldW, 3, '#b08968');
+      this.px(0, C.WALL_BOTTOM, worldW, 1, '#7f5539');
+
+      // === 主厅 & 扩建厅实时天气大窗户 ===
+      const weather = game.weatherCondition || 'sunny';
+      this.drawWindow(50, game, t, true);
+      if (worldW >= 240) {
+        this.drawWindow(168, game, t, false);
+        // 侧厅清新猫爪挂画 + 绿植小架
+        this.px(220, 22, 14, 12, '#7f5539');
+        this.px(222, 24, 10, 8, '#e8f5e9');
+        this.px(225, 27, 4, 3, '#52b788');
+        this.px(226, 26, 2, 1, '#74c69d');
+      }
+      if (worldW >= 336) {
+        this.drawWindow(264, game, t, false);
+        // Lv.3 豪华空中木质长猫道（可跳上去俯视全景豪宅！）
+        this.px(250, 54, 74, 4, '#a47148');
+        this.px(254, 58, 3, 4, '#7f4f24');
+        this.px(286, 58, 3, 4, '#7f4f24');
+        this.px(317, 58, 3, 4, '#7f4f24');
+        this.px(316, 48, 5, 6, '#c96b4b');
+        this.px(315, 44, 7, 4, '#52b788');
+      }
+
+      // === 主厅墙上挂画 ===
       this.px(10, 16, 16, 14, '#7f5539');
       this.px(12, 18, 12, 10, '#fff3d6');
       this.px(15, 21, 6, 5, '#f4a261');
       this.px(15, 20, 2, 1, '#f4a261');
       this.px(19, 20, 2, 1, '#f4a261');
 
-      // === 商店家具：右上墙面壁挂变频空调（冬暖夏凉恒温 24°C，点击可直接开关！） ===
+      // === 商店家具：壁挂变频空调（支持装修自由横向移动！） ===
       if (game.furniture && game.furniture.airCon) {
-        const ax = 100, ay = 10;
-        // 机身主体
+        const acP = L.airCon || { x: 100, y: 10 };
+        const ax = acP.x, ay = acP.y;
         this.px(ax, ay, 36, 11, '#f8f9fa');
         this.px(ax + 1, ay - 1, 34, 1, '#ffffff');
         this.px(ax, ay + 10, 36, 2, '#ced4da');
         this.px(ax + 1, ay + 12, 34, 1, 'rgba(40,20,10,0.18)');
-        // 出风口导风板
         this.px(ax + 3, ay + 8, 30, 2, '#495057');
         this.px(ax + 4, ay + 9, 28, 1, game.airConOn ? '#adb5bd' : '#6c757d');
-        // 温控 LED 指示灯（随自动制冷/制热/恒温切换颜色！）
         const acMode = game.getAirConMode ? game.getAirConMode() : (game.airConOn ? 'cool' : 'off');
         const isWarmMode = acMode === 'heat';
         const ledColor = !game.airConOn ? '#adb5bd' : (isWarmMode ? '#ff9f1c' : '#00f5d4');
         this.px(ax + 29, ay + 3, 4, 2, '#2b2d42');
         this.px(ax + 30, ay + 3, 2, 2, ledColor);
-        // 开启时的动态冷风/暖风波纹！
         if (game.airConOn) {
           const wave = Math.floor(t * 7) % 4;
           const windC = isWarmMode ? 'rgba(255, 183, 3, 0.72)' : 'rgba(114, 239, 221, 0.78)';
@@ -282,50 +305,56 @@
         }
       }
 
-      // === 壁挂猫跳台 (z=34) ===
+      // === 壁挂猫跳台 (z=47) ===
       this.px(12, 54, 30, 4, '#a47148');
       this.px(15, 58, 3, 4, '#7f4f24');
       this.px(36, 58, 3, 4, '#7f4f24');
-      // 小绿植
       this.px(13, 48, 5, 6, '#c96b4b');
       this.px(12, 44, 7, 4, '#52b788');
       this.px(14, 42, 3, 2, '#74c69d');
-      // 梗 #4：壁挂猫架右侧的小水杯（没被打翻时安安静静放架子上！）
       if (game.shelfCup && !game.shelfCup.fallen) {
         this.px(35, 49, 4, 5, '#fffdf7');
         this.px(36, 50, 2, 2, '#4cc9f0');
         this.px(39, 50, 1, 3, '#fffdf7');
       }
 
-      // === 下半宽敞木地板 (y: 92..204) ===
+      // === 下半宽敞木地板 (横跨全部房间 worldW！) ===
       const floorColor = tod === 'night' ? '#b38860' : '#d8a878';
       const floorLine = tod === 'night' ? '#9c734e' : '#c49262';
-      this.px(0, C.WALL_BOTTOM + 1, this.W, this.H - C.WALL_BOTTOM, floorColor);
+      this.px(0, C.WALL_BOTTOM + 1, worldW, this.H - C.WALL_BOTTOM, floorColor);
       for (let y = C.WALL_BOTTOM + 9; y < this.H; y += 10) {
-        this.px(0, y, this.W, 1, floorLine);
+        this.px(0, y, worldW, 1, floorLine);
       }
       for (let y = C.WALL_BOTTOM + 1; y < this.H; y += 20) {
-        this.px(36, y, 1, 10, floorLine);
-        this.px(94, y + 10, 1, 10, floorLine);
+        for (let sx = 36; sx < worldW; sx += 58) {
+          this.px(sx, y, 1, 10, floorLine);
+          if (sx + 28 < worldW) this.px(sx + 28, y + 10, 1, 10, floorLine);
+        }
       }
 
-      // 窗外光线投射（晴天暖光随时间略微柔和）
+      // 窗外光线投射（每扇窗都投射柔和阳光！）
       if (tod !== 'night' && (weather === 'sunny' || weather === 'cloudy')) {
         this.ctx.fillStyle = weather === 'cloudy'
           ? 'rgba(220, 232, 242, 0.10)'
           : (tod === 'sunset' ? 'rgba(255, 190, 118, 0.22)' : 'rgba(255, 245, 185, 0.20)');
-        this.ctx.beginPath();
-        this.ctx.moveTo(52, 56);
-        this.ctx.lineTo(94, 56);
-        this.ctx.lineTo(116, 138);
-        this.ctx.lineTo(58, 138);
-        this.ctx.closePath();
-        this.ctx.fill();
+        const winXs = [50];
+        if (worldW >= 240) winXs.push(168);
+        if (worldW >= 336) winXs.push(264);
+        for (const wx of winXs) {
+          this.ctx.beginPath();
+          this.ctx.moveTo(wx + 2, 56);
+          this.ctx.lineTo(wx + 44, 56);
+          this.ctx.lineTo(wx + 66, 138);
+          this.ctx.lineTo(wx + 8, 138);
+          this.ctx.closePath();
+          this.ctx.fill();
+        }
       }
 
-      // === 温馨落地暖灯（可升级为复古星空暖灯；若买了大床则居中移至沙发与大床缝隙正中 x=55，不被扶手截断！） ===
+      // === 温馨落地暖灯（可自由拖拽摆设！） ===
       const hasStarLamp = game.furniture && game.furniture.starLamp;
-      const lx = (game.furniture && game.furniture.cozyBed) ? 55 : 60;
+      const lampP = L.lamp || { x: 55, y: 63 };
+      const lx = lampP.x + 5;
       this.px(lx, 74, 2, 18, hasStarLamp ? '#4a3b5c' : '#6b4c3e');
       this.px(lx - 3, 91, 8, 3, hasStarLamp ? '#4a3b5c' : '#6b4c3e');
       if (hasStarLamp) {
@@ -352,104 +381,98 @@
         }
       }
 
-      // === 商店家具：珊瑚绒像素大床（摆在窗下中央，天冷时猫猫最爱钻被窝！） ===
+      // === 商店家具：珊瑚绒像素大床（支持自由横向搬动！） ===
       if (game.furniture && game.furniture.cozyBed) {
-        const bx = 58, by = 86;
-        // 木质床头板
+        const bedP = L.cozyBed || { x: 58, y: 86 };
+        const bx = bedP.x, by = bedP.y;
         this.px(bx, by - 7, 36, 9, '#7f4f24');
         this.px(bx + 2, by - 5, 32, 6, '#9c6644');
-        // 柔软床垫与两个蓬松枕头
         this.px(bx, by + 2, 36, 22, '#fff8f0');
         this.px(bx + 3, by + 3, 13, 6, '#ffffff');
         this.px(bx + 20, by + 3, 13, 6, '#ffffff');
         this.px(bx + 4, by + 4, 11, 4, '#ffe5ec');
         this.px(bx + 21, by + 4, 11, 4, '#e0fbfc');
-        // 珊瑚绒暖被子与折边
         this.px(bx + 1, by + 10, 34, 14, '#e58e8e');
         this.px(bx + 1, by + 10, 34, 3, '#f7c6c6');
         this.px(bx + 3, by + 15, 30, 1, '#d67676');
-        // 床脚与高脚镂空床底暗缝（猫和电动老鼠可以钻进去！）
         this.px(bx + 1, by + 24, 3, 5, '#582f0e');
         this.px(bx + 32, by + 24, 3, 5, '#582f0e');
         this.px(bx + 4, by + 24, 28, 5, 'rgba(26, 14, 8, 0.56)');
       }
 
-      // === 中心编织地毯 ===
-      this.px(42, 132, 56, 30, '#e9c46a');
-      this.px(46, 129, 48, 36, '#e9c46a');
-      this.px(47, 134, 46, 26, '#f4d58d');
-      this.px(52, 138, 36, 18, '#e76f51');
-      this.px(56, 141, 28, 12, '#f4d58d');
+      // === 中心编织地毯（支持全屋任意拖拽！） ===
+      const rugP = L.rug || { x: 42, y: 132 };
+      const rx = rugP.x, ry = rugP.y;
+      this.px(rx, ry, 56, 30, '#e9c46a');
+      this.px(rx + 4, ry - 3, 48, 36, '#e9c46a');
+      this.px(rx + 5, ry + 2, 46, 26, '#f4d58d');
+      this.px(rx + 10, ry + 6, 36, 18, '#e76f51');
+      this.px(rx + 14, ry + 9, 28, 12, '#f4d58d');
 
-      // === 左侧毛绒大沙发 (可升级为奶油云朵大沙发！) ===
+      // === 毛绒大沙发 (支持自由横向搬动 + 奶油云朵升级！) ===
       const isCream = game.furniture && game.furniture.creamSofa;
-      this.px(8, 84, 46, 25, isCream ? '#e6ccb2' : '#d66853');
-      this.px(10, 80, 42, 8, isCream ? '#f5ebe0' : '#e07a5f');
-      this.px(8, 91, 6, 18, isCream ? '#d5bdaf' : '#b8503d');
-      this.px(48, 91, 6, 18, isCream ? '#d5bdaf' : '#b8503d');
-      this.px(14, 93, 34, 12, isCream ? '#fffaf3' : '#f29e86');
-      this.px(31, 93, 1, 12, isCream ? '#d5bdaf' : '#d66853');
+      const sofaP = L.sofa || { x: 8, y: 84 };
+      const sx = sofaP.x, sy = sofaP.y;
+      this.px(sx, sy, 46, 25, isCream ? '#e6ccb2' : '#d66853');
+      this.px(sx + 2, sy - 4, 42, 8, isCream ? '#f5ebe0' : '#e07a5f');
+      this.px(sx, sy + 7, 6, 18, isCream ? '#d5bdaf' : '#b8503d');
+      this.px(sx + 40, sy + 7, 6, 18, isCream ? '#d5bdaf' : '#b8503d');
+      this.px(sx + 6, sy + 9, 34, 12, isCream ? '#fffaf3' : '#f29e86');
+      this.px(sx + 23, sy + 9, 1, 12, isCream ? '#d5bdaf' : '#d66853');
       if (isCream) {
-        // 柔软云朵小抱枕
-        this.px(15, 86, 7, 6, '#ffcad4');
-        this.px(40, 86, 7, 6, '#bde0fe');
+        this.px(sx + 7, sy + 2, 7, 6, '#ffcad4');
+        this.px(sx + 32, sy + 2, 7, 6, '#bde0fe');
       }
-      // 沙发木脚 + 镂空沙发底暗缝（社恐猫和老鼠会钻进去！）
-      this.px(9, 109, 3, 4, '#582f0e');
-      this.px(50, 109, 3, 4, '#582f0e');
-      this.px(12, 109, 38, 4, 'rgba(26, 14, 8, 0.54)');
-      // 耐久度偏低时显示真实猫抓痕与脱线毛丝！
+      this.px(sx + 1, sy + 25, 3, 4, '#582f0e');
+      this.px(sx + 42, sy + 25, 3, 4, '#582f0e');
+      this.px(sx + 4, sy + 25, 38, 4, 'rgba(26, 14, 8, 0.54)');
       const sofaDur = (game.durability && typeof game.durability.sofa === 'number') ? game.durability.sofa : 100;
       if (sofaDur < 62) {
-        this.px(48, 95, 5, 1, '#fff3d6');
-        this.px(49, 98, 4, 1, '#6b2c20');
-        this.px(47, 101, 5, 1, '#fff3d6');
-        this.px(52, 103, 2, 2, isCream ? '#f5ebe0' : '#f29e86');
+        this.px(sx + 40, sy + 11, 5, 1, '#fff3d6');
+        this.px(sx + 41, sy + 14, 4, 1, '#6b2c20');
+        this.px(sx + 39, sy + 17, 5, 1, '#fff3d6');
+        this.px(sx + 44, sy + 19, 2, 2, isCream ? '#f5ebe0' : '#f29e86');
       }
       if (sofaDur < 32) {
-        this.px(14, 96, 6, 1, '#6b2c20');
-        this.px(15, 99, 5, 1, '#fff3d6');
-        this.px(35, 97, 5, 1, '#6b2c20');
+        this.px(sx + 6, sy + 12, 6, 1, '#6b2c20');
+        this.px(sx + 7, sy + 15, 5, 1, '#fff3d6');
+        this.px(sx + 27, sy + 13, 5, 1, '#6b2c20');
       }
 
-      // === 右侧多层高猫爬架 (可升级为豪华城堡猫爬架！) ===
+      // === 多层高猫爬架 (支持自由横向搬动 + 豪华城堡升级！) ===
       const isCastle = game.furniture && game.furniture.castleTree;
-      this.px(102, 95, 34, 8, isCastle ? '#cdb4db' : '#d4a373');
-      this.px(104, 103, 30, 3, 'rgba(40,20,10,0.22)');
-      this.px(118, 40, 5, 56, isCastle ? '#e2d4f0' : '#bc8a5f');
+      const treeP = L.catTree || { x: 102, y: 40 };
+      const tx = treeP.x;
+      this.px(tx, 95, 34, 8, isCastle ? '#cdb4db' : '#d4a373');
+      this.px(tx + 2, 103, 30, 3, 'rgba(40,20,10,0.22)');
+      this.px(tx + 16, 40, 5, 56, isCastle ? '#e2d4f0' : '#bc8a5f');
       for (let y = 44; y < 94; y += 3) {
-        this.px(118, y, 5, 1, isCastle ? '#ffd166' : '#e6ccb2');
+        this.px(tx + 16, y, 5, 1, isCastle ? '#ffd166' : '#e6ccb2');
       }
-      // 猫爬架立柱麻绳抓损起毛效果
       const treeDur = (game.durability && typeof game.durability.tree === 'number') ? game.durability.tree : 100;
       if (treeDur < 65) {
-        this.px(116, 82, 2, 1, '#e6ccb2');
-        this.px(123, 86, 2, 1, '#e6ccb2');
-        this.px(116, 89, 2, 1, '#d4a373');
+        this.px(tx + 14, 82, 2, 1, '#e6ccb2');
+        this.px(tx + 21, 86, 2, 1, '#e6ccb2');
+        this.px(tx + 14, 89, 2, 1, '#d4a373');
       }
-      // 猫窝小木箱 / 城堡门洞
-      this.px(112, 78, 22, 16, isCastle ? '#b8a0d2' : '#c08552');
-      this.px(117, 83, 11, 11, '#4a2c1d');
+      this.px(tx + 10, 78, 22, 16, isCastle ? '#b8a0d2' : '#c08552');
+      this.px(tx + 15, 83, 11, 11, '#4a2c1d');
       if (isCastle) {
-        // 城堡小垛口与金色装饰
-        this.px(112, 75, 4, 3, '#cdb4db');
-        this.px(121, 75, 4, 3, '#cdb4db');
-        this.px(130, 75, 4, 3, '#cdb4db');
-        this.px(119, 81, 7, 2, '#ffd166');
+        this.px(tx + 10, 75, 4, 3, '#cdb4db');
+        this.px(tx + 19, 75, 4, 3, '#cdb4db');
+        this.px(tx + 28, 75, 4, 3, '#cdb4db');
+        this.px(tx + 17, 81, 7, 2, '#ffd166');
       }
-      // 中层跳台
-      this.px(96, 70, 24, 5, isCastle ? '#cdb4db' : '#d4a373');
-      this.px(97, 68, 22, 3, isCastle ? '#ffe5ec' : '#faedcd');
-      // 顶层瞭望台
-      this.px(106, 40, 28, 5, isCastle ? '#cdb4db' : '#d4a373');
-      this.px(107, 38, 26, 3, isCastle ? '#bde0fe' : '#faedcd');
+      this.px(tx - 6, 70, 24, 5, isCastle ? '#cdb4db' : '#d4a373');
+      this.px(tx - 5, 68, 22, 3, isCastle ? '#ffe5ec' : '#faedcd');
+      this.px(tx + 4, 40, 28, 5, isCastle ? '#cdb4db' : '#d4a373');
+      this.px(tx + 5, 38, 26, 3, isCastle ? '#bde0fe' : '#faedcd');
       if (isCastle) {
-        // 顶部小旗帜 & 晃动逗猫吊球
-        this.px(131, 30, 1, 8, '#ffd166');
-        this.px(132, 30, 5, 3, '#ff5e7e');
+        this.px(tx + 29, 30, 1, 8, '#ffd166');
+        this.px(tx + 30, 30, 5, 3, '#ff5e7e');
         const ballSw = Math.round(Math.sin(t * 3) * 1.5);
-        this.px(102, 74, 1, 7, '#fff3d6');
-        this.px(101 + ballSw, 81, 3, 3, '#ff8fab');
+        this.px(tx, 74, 1, 7, '#fff3d6');
+        this.px(tx - 1 + ballSw, 81, 3, 3, '#ff8fab');
       }
 
       // === 打翻在地上的水渍（平面水渍贴在地板上，杯身进入 2.5D 遮挡队列！） ===
@@ -459,41 +482,35 @@
         this.px(cx - 5, cy + 2, 11, 3, 'rgba(76, 201, 240, 0.55)');
       }
 
-      // === 地板浮毛团（完整保留掉毛猫的专属花色：主色+条纹+肚皮斑，一眼认出是谁掉的！） ===
+      // === 地板浮毛团 ===
       for (const fur of game.furballs || []) {
         const fx = Math.round(fur.x);
         const fy = Math.round(fur.y);
         const mainC = fur.color || '#efe5d8';
         const stripeC = fur.stripe || '#c8b6a6';
         const bellyC = fur.belly || mainC;
-        // 轻微阴影衬底，防止浅色猫毛与地板融在一起
         this.px(fx, fy + 3, 6, 1, 'rgba(40, 20, 10, 0.24)');
-        // 蓬松毛团主体 (6x3 + 顶部 4x1)
         this.px(fx + 1, fy - 1, 4, 1, mainC);
         this.px(fx, fy, 6, 3, mainC);
-        // 品种辨识花纹斑点（大橘深橘纹 / 奶牛黑白斑 / 三花橘+黑斑 / 暹罗焦糖边 / 蓝猫深灰纹）
         this.px(fx + 1, fy, 2, 1, stripeC);
         this.px(fx + 4, fy + 1, 2, 1, stripeC);
         this.px(fx + 1, fy + 2, 2, 1, bellyC);
         if (fur.breedId === 'calico') {
-          // 三花猫毛团明确呈现 白 + 橘 + 深灰三色！
           this.px(fx, fy, 2, 2, '#e76f51');
           this.px(fx + 4, fy + 1, 2, 2, '#3d405b');
         } else if (fur.breedId === 'tuxedo') {
-          // 奶牛猫毛团明确呈现 黑 + 纯白双色！
           this.px(fx + 2, fy + 1, 2, 2, '#f8f9fa');
         }
       }
 
-      // === 猫砂盆（内含真实便便！） ===
-      const lb = C.SPOTS.litterBox;
-      this.px(lb.x - 8, lb.y - 2, 28, 18, '#8ecae6');
-      this.px(lb.x - 6, lb.y, 24, 14, '#e9d8a6');
-      this.px(lb.x - 2, lb.y + 3, 1, 1, '#cbb57c');
-      this.px(lb.x + 10, lb.y + 9, 1, 1, '#cbb57c');
-      this.px(lb.x + 5, lb.y + 6, 1, 1, '#cbb57c');
+      // === 猫砂盆底盘（支持自由拖拽，内含真实便便！） ===
+      const lt = L.litterBox || { x: 106, y: 174 };
+      this.px(lt.x, lt.y, 28, 18, '#8ecae6');
+      this.px(lt.x + 2, lt.y + 2, 24, 14, '#e9d8a6');
+      this.px(lt.x + 6, lt.y + 5, 1, 1, '#cbb57c');
+      this.px(lt.x + 18, lt.y + 11, 1, 1, '#cbb57c');
+      this.px(lt.x + 13, lt.y + 8, 1, 1, '#cbb57c');
 
-      // 绘制猫砂盆里的每一坨便便
       for (const poop of game.poops) {
         const px = Math.round(poop.x);
         const py = Math.round(poop.y);
@@ -2330,8 +2347,9 @@
       const wx = Math.round(game.wandPos.x);
       const wy = Math.round(game.wandPos.y);
       const sway = Math.sin(t * 12) * 2;
-      // 逗猫棒细杆：伸到高处时也保持杆身自然可见
-      const handleX = Math.min(this.W - 2, wx + 26);
+      const worldW = game.getWorldWidth ? game.getWorldWidth() : this.W;
+      // 逗猫棒细杆：伸到高处或右侧扩建厅时都保持杆身自然可见
+      const handleX = Math.min(worldW - 2, wx + 26);
       const handleY = wy < 46 ? wy + 18 : wy - 24;
       const tipX = wx + 3;
       const tipY = Math.max(4, wy - 9);
@@ -2388,61 +2406,66 @@
       this.ctx.globalAlpha = 1;
     }
 
-    /** 独立立式家具 1：发光像素鱼缸（参与 2.5D 前后遮挡排序，基线 y=142） */
+    /** 独立立式家具 1：发光像素鱼缸（参与 2.5D 前后遮挡排序，坐标随装修动态移动！） */
     drawFishTank(game, t) {
       const tod = game.timeOfDay;
-      this.px(5, 134, 19, 8, '#7f5539');
-      this.px(6, 136, 17, 5, '#5c3a21');
-      this.px(6, 142, 17, 2, 'rgba(35,18,10,0.22)');
-      this.px(5, 118, 19, 16, '#3d5a80');
-      this.px(7, 120, 15, 12, '#48cae4');
-      this.px(7, 129, 15, 3, '#e9c46a');
+      const pos = (game.furnitureLayout && game.furnitureLayout.fishTank) || { x: 5, y: 118 };
+      const fx = pos.x, fy = pos.y;
+      this.px(fx, fy + 16, 19, 8, '#7f5539');
+      this.px(fx + 1, fy + 18, 17, 5, '#5c3a21');
+      this.px(fx + 1, fy + 24, 17, 2, 'rgba(35,18,10,0.22)');
+      this.px(fx, fy, 19, 16, '#3d5a80');
+      this.px(fx + 2, fy + 2, 15, 12, '#48cae4');
+      this.px(fx + 2, fy + 11, 15, 3, '#e9c46a');
       const sw = Math.floor(t * 2) % 2;
-      this.px(8, 124, 2, 5, '#2a9d8f');
-      this.px(8 + sw, 122, 2, 2, '#52b788');
-      this.px(19, 125, 2, 4, '#2a9d8f');
-      const fx1 = 11 + Math.sin(t * 1.6) * 4;
-      const fy1 = 123 + Math.cos(t * 2.2) * 1.5;
+      this.px(fx + 3, fy + 6, 2, 5, '#2a9d8f');
+      this.px(fx + 3 + sw, fy + 4, 2, 2, '#52b788');
+      this.px(fx + 14, fy + 7, 2, 4, '#2a9d8f');
+      const fx1 = fx + 6 + Math.sin(t * 1.6) * 4;
+      const fy1 = fy + 5 + Math.cos(t * 2.2) * 1.5;
       this.px(fx1, fy1, 3, 2, '#ff6b35');
       this.px(fx1 + (Math.cos(t * 1.6) > 0 ? -1 : 3), fy1, 1, 2, '#ffd166');
-      const fx2 = 14 + Math.cos(t * 1.2) * 3.5;
-      const fy2 = 126 + Math.sin(t * 1.9) * 1;
+      const fx2 = fx + 9 + Math.cos(t * 1.2) * 3.5;
+      const fy2 = fy + 8 + Math.sin(t * 1.9) * 1;
       this.px(fx2, fy2, 2, 2, '#ffd166');
-      const by = 128 - ((t * 5) % 7);
-      this.px(17, by, 1, 1, '#ffffff');
+      const by = fy + 10 - ((t * 5) % 7);
+      this.px(fx + 12, by, 1, 1, '#ffffff');
       if (tod === 'night' || tod === 'sunset') {
         this.ctx.fillStyle = 'rgba(72, 202, 228, 0.16)';
         this.ctx.beginPath();
-        this.ctx.arc(14, 126, 18, 0, Math.PI * 2);
+        this.ctx.arc(fx + 9, fy + 8, 18, 0, Math.PI * 2);
         this.ctx.fill();
       }
     }
 
-    /** 独立立式家具 2：快递纸箱（参与 2.5D 前后遮挡排序，基线 y=174） */
+    /** 独立立式家具 2：快递纸箱（参与 2.5D 前后遮挡排序，坐标随装修动态移动！） */
     drawCardboardBox(game, t) {
+      const pos = (game.furnitureLayout && game.furnitureLayout.cardboardBox) || { x: 12, y: 156 };
+      const bx = pos.x, by = pos.y;
       const stressInBox = game.cats && game.cats.find((c) => c.state === 'stress' && c.spotId === 'cardboardBox');
       const hasBoxHider = Boolean(stressInBox) || (game.cats && game.cats.some((c) => c.state === 'hide_box'));
       const wobBurst = hasBoxHider && (stressInBox ? true : (Math.floor(t * 1.4) % 2 === 0));
       const bxOff = wobBurst ? (Math.floor(t * (stressInBox ? 16 : 20)) % 2 === 0 ? -1 : 1) : 0;
-      this.px(12 + bxOff, 156, 26, 18, '#c68b59');
-      this.px(15 + bxOff, 159, 20, 13, '#6f4518');
-      this.px(9 + bxOff, 160, 4, 11, '#ddb892');
-      this.px(37 + bxOff, 160, 4, 11, '#ddb892');
+      this.px(bx + bxOff, by, 26, 18, '#c68b59');
+      this.px(bx + 3 + bxOff, by + 3, 20, 13, '#6f4518');
+      this.px(bx - 3 + bxOff, by + 4, 4, 11, '#ddb892');
+      this.px(bx + 25 + bxOff, by + 4, 4, 11, '#ddb892');
       if (wobBurst) {
-        this.px(7, 162, 1, 3, '#fff3d6');
-        this.px(42, 162, 1, 3, '#fff3d6');
-        this.px(21 + bxOff, 153, 8, 1, stressInBox ? '#72efdd' : '#ffe6a7');
+        this.px(bx - 5, by + 6, 1, 3, '#fff3d6');
+        this.px(bx + 30, by + 6, 1, 3, '#fff3d6');
+        this.px(bx + 9 + bxOff, by - 3, 8, 1, stressInBox ? '#72efdd' : '#ffe6a7');
       } else if (game.boxMagicTimer > 0 && Math.floor(t * 4) % 2 === 0) {
-        this.px(19, 153, 12, 2, '#ffe6a7');
+        this.px(bx + 7, by - 3, 12, 2, '#ffe6a7');
       }
       if (stressInBox) {
-        this.drawBubble(19 + bxOff, 144, 'stress', t);
+        this.drawBubble(bx + 7 + bxOff, by - 12, 'stress', t);
       }
     }
 
-    /** 独立立式家具 3：复古小太阳电暖炉（参与 2.5D 前后遮挡排序，底座基线 y=186，前方留舒适走道！） */
+    /** 独立立式家具 3：复古小太阳电暖炉（参与 2.5D 前后遮挡排序，坐标随装修动态移动！） */
     drawHeater(game, t) {
-      const hx = 48, hy = 172;
+      const pos = (game.furnitureLayout && game.furnitureLayout.heater) || { x: 48, y: 172 };
+      const hx = pos.x, hy = pos.y;
       if (game.heaterOn) {
         const glowA = 0.22 + Math.sin(t * 5) * 0.05;
         this.ctx.fillStyle = `rgba(255, 125, 45, ${glowA})`;
@@ -2461,10 +2484,11 @@
       this.px(hx + 3, hy + 12, 10, 2, '#38302d');
     }
 
-    /** 独立立式道具 4：猫粮碗（参与 2.5D 前后遮挡排序，基线 y=133，上位猫被碗沿自然遮挡、下位猫挡在碗前！） */
+    /** 独立立式道具 4：猫粮碗（参与 2.5D 前后遮挡排序，坐标随装修动态移动！） */
     drawFoodBowl(game, t) {
-      const bowlX = 110;
-      const bowlY = 127;
+      const pos = (game.furnitureLayout && game.furnitureLayout.foodBowl) || { x: 110, y: 127 };
+      const bowlX = pos.x;
+      const bowlY = pos.y;
       this.px(bowlX, bowlY - 2, 16, 10, '#e9ecef');
       this.px(bowlX + 1, bowlY, 14, 7, '#adb5bd');
       this.px(bowlX + 2, bowlY + 1, 12, 5, '#495057');
@@ -2479,10 +2503,11 @@
       }
     }
 
-    /** 独立立式道具 5：饮水碗 / 自动流动饮水机（参与 2.5D 前后遮挡排序，基线 y=159！） */
+    /** 独立立式道具 5：饮水碗 / 自动流动饮水机（参与 2.5D 前后遮挡排序，坐标随装修动态移动！） */
     drawWaterBowl(game, t) {
-      const waterX = 110;
-      const waterY = 153;
+      const pos = (game.furnitureLayout && game.furnitureLayout.waterBowl) || { x: 110, y: 153 };
+      const waterX = pos.x;
+      const waterY = pos.y;
       if (game.furniture && game.furniture.waterFountain) {
         this.px(waterX, waterY - 2, 16, 10, '#e9ecef');
         this.px(waterX + 2, waterY, 12, 5, '#48cae4');
@@ -2503,11 +2528,87 @@
       }
     }
 
-    /** 独立立式道具 6：猫砂盆蓝色前边框（sortY=192，让站在猫砂盆里的猫脚真正被盆沿自然包裹！） */
-    drawLitterFrontLip() {
-      const lb = C.SPOTS.litterBox;
-      this.px(lb.x - 8, lb.y + 13, 28, 3, '#8ecae6');
-      this.px(lb.x - 7, lb.y + 15, 26, 1, '#68b0d1');
+    /** 独立立式道具 6：猫砂盆蓝色前边框（动态 sortY，让站在猫砂盆里的猫脚自然包裹！） */
+    drawLitterFrontLip(game) {
+      const lt = (game && game.furnitureLayout && game.furnitureLayout.litterBox) || { x: 106, y: 174 };
+      this.px(lt.x, lt.y + 15, 28, 3, '#8ecae6');
+      this.px(lt.x + 1, lt.y + 17, 26, 1, '#68b0d1');
+    }
+
+    /** 🛠️ 装修模式辅助层：地板 12px 对齐网格 + 可拖拽家具金色虚线选框（拖拽中亮青高亮！） */
+    drawEditOverlay(game, t) {
+      const worldW = game.getWorldWidth ? game.getWorldWidth() : this.W;
+      const ctx = this.ctx;
+      ctx.save();
+      // 柔和地板网格
+      ctx.fillStyle = 'rgba(255, 243, 214, 0.16)';
+      for (let x = 12; x < worldW; x += 12) ctx.fillRect(x, C.WALL_BOTTOM + 2, 1, this.H - C.WALL_BOTTOM - 4);
+      for (let y = C.WALL_BOTTOM + 12; y < this.H; y += 12) ctx.fillRect(0, y, worldW, 1);
+
+      const defs = C.DEFAULT_FURNITURE_LAYOUT || {};
+      const L = game.furnitureLayout || {};
+      for (const id of Object.keys(defs)) {
+        if (!game.isFurniturePlaced || !game.isFurniturePlaced(id)) continue;
+        const d = defs[id];
+        const p = L[id] || d;
+        const isDrag = game.draggingFurnId === id;
+        ctx.strokeStyle = isDrag ? '#72efdd' : 'rgba(255, 209, 102, 0.92)';
+        ctx.lineWidth = isDrag ? 1.5 : 1;
+        ctx.setLineDash(isDrag ? [] : [3, 2]);
+        ctx.strokeRect(p.x - 0.5, p.y - 0.5, d.w + 1, d.h + 1);
+        ctx.setLineDash([]);
+        if (isDrag) {
+          ctx.fillStyle = 'rgba(114, 239, 221, 0.18)';
+          ctx.fillRect(p.x, p.y, d.w, d.h);
+        }
+        // 四角小抓手像素点
+        const c = isDrag ? '#72efdd' : '#ffd166';
+        this.px(p.x - 1, p.y - 1, 2, 2, c);
+        this.px(p.x + d.w - 1, p.y - 1, 2, 2, c);
+        this.px(p.x - 1, p.y + d.h - 1, 2, 2, c);
+        this.px(p.x + d.w - 1, p.y + d.h - 1, 2, 2, c);
+      }
+      ctx.restore();
+    }
+
+    /** 🗺️ 横向全景小地图胶囊条（扩建至双厅/三厅后显示在底部中央，绝不遮挡左上角温控芯片，实时指示镜头位置与每只猫方位！） */
+    drawPanoramicMinimap(game) {
+      const worldW = game.getWorldWidth ? game.getWorldWidth() : this.W;
+      if (worldW <= this.W) return;
+      const barW = 58;
+      const barH = 7;
+      const bx = Math.round((this.W - barW) / 2);
+      const by = game.editMode ? (this.H - 28) : (this.H - 10);
+      this.ctx.fillStyle = 'rgba(30, 20, 16, 0.70)';
+      this.ctx.fillRect(bx - 1, by - 1, barW + 2, barH + 2);
+      this.ctx.fillStyle = 'rgba(255, 230, 167, 0.16)';
+      this.ctx.fillRect(bx, by, barW, barH);
+      // 房间分隔线
+      const rooms = Math.round(worldW / 96);
+      if (worldW >= 240) {
+        const div1 = bx + Math.round((144 / worldW) * barW);
+        this.ctx.fillStyle = 'rgba(255, 230, 167, 0.35)';
+        this.ctx.fillRect(div1, by, 1, barH);
+      }
+      if (worldW >= 336) {
+        const div2 = bx + Math.round((240 / worldW) * barW);
+        this.ctx.fillStyle = 'rgba(255, 230, 167, 0.35)';
+        this.ctx.fillRect(div2, by, 1, barH);
+      }
+      // 每只猫的实时小色点
+      for (const c of game.cats || []) {
+        if (c.state === 'at_vet') continue;
+        const cx = bx + Math.round((c.x / worldW) * (barW - 2));
+        const cy = by + 2 + (c.y > 145 ? 2 : 0);
+        this.ctx.fillStyle = (c.palette && c.palette.body) || '#ffd166';
+        this.ctx.fillRect(cx, cy, 2, 2);
+      }
+      // 当前镜头取景框高亮
+      const vx = bx + Math.round(((game.cameraX || 0) / worldW) * barW);
+      const vw = Math.max(10, Math.round((this.W / worldW) * barW));
+      this.ctx.strokeStyle = '#ffd166';
+      this.ctx.lineWidth = 1;
+      this.ctx.strokeRect(vx + 0.5, by + 0.5, vw - 1, barH - 1);
     }
 
     /** 独立小道具 7：地板毛线球（sortY=188） */
@@ -2555,20 +2656,40 @@
         this.ctx.translate(Math.round(sx), Math.round(sy));
       }
 
+      // 🏡 横向全景镜头平移（始终维持 144x204 黄金近景比例，绝不缩小猫咪！）
+      this.ctx.save();
+      const camX = Math.round(game.cameraX || 0);
+      if (camX) this.ctx.translate(-camX, 0);
+
       this.drawRoom(game, t);
 
-      // 统一 2.5D Y 轴前后遮挡渲染队列：立式家具/碗盆/猫砂前边框/地板道具 + 电动老鼠 + 所有猫猫按精确脚底接地 Y 排序！
+      // 统一 2.5D Y 轴前后遮挡渲染队列：立式家具/碗盆/猫砂前边框/地板道具 + 电动老鼠 + 所有猫猫按实时脚底接地 Y 排序！
+      const L = game.furnitureLayout || C.DEFAULT_FURNITURE_LAYOUT || {};
       const queue = [];
       if (game.furniture && game.furniture.fishTank) {
-        queue.push({ sortY: 142, z: 0, draw: () => this.drawFishTank(game, t) });
+        const p = L.fishTank || { x: 5, y: 118 };
+        queue.push({ sortY: p.y + 24, z: 0, draw: () => this.drawFishTank(game, t) });
       }
-      queue.push({ sortY: 174, z: 0, draw: () => this.drawCardboardBox(game, t) });
+      {
+        const p = L.cardboardBox || { x: 12, y: 156 };
+        queue.push({ sortY: p.y + 18, z: 0, draw: () => this.drawCardboardBox(game, t) });
+      }
       if (game.furniture && game.furniture.heater) {
-        queue.push({ sortY: 186, z: 0, draw: () => this.drawHeater(game, t) });
+        const p = L.heater || { x: 48, y: 172 };
+        queue.push({ sortY: p.y + 14, z: 0, draw: () => this.drawHeater(game, t) });
       }
-      queue.push({ sortY: 133, z: 0, draw: () => this.drawFoodBowl(game, t) });
-      queue.push({ sortY: 159, z: 0, draw: () => this.drawWaterBowl(game, t) });
-      queue.push({ sortY: 192, z: 0, draw: () => this.drawLitterFrontLip() });
+      {
+        const p = L.foodBowl || { x: 110, y: 127 };
+        queue.push({ sortY: p.y + 6, z: 0, draw: () => this.drawFoodBowl(game, t) });
+      }
+      {
+        const p = L.waterBowl || { x: 110, y: 153 };
+        queue.push({ sortY: p.y + 6, z: 0, draw: () => this.drawWaterBowl(game, t) });
+      }
+      {
+        const p = L.litterBox || { x: 106, y: 174 };
+        queue.push({ sortY: p.y + 18, z: 0, draw: () => this.drawLitterFrontLip(game) });
+      }
       queue.push({ sortY: 188, z: 0, draw: () => this.drawYarnBall() });
       if (game.shelfCup && game.shelfCup.fallen) {
         queue.push({ sortY: Math.round(game.shelfCup.y) + 2, z: 0, draw: () => this.drawFallenCup(game) });
@@ -2602,11 +2723,20 @@
       this.drawParticles(game);
       this.drawWand(game, t);
 
+      if (game.editMode) {
+        this.drawEditOverlay(game, t);
+      }
+
+      this.ctx.restore();
+
       // 夜晚轻微冷暖滤镜，让暖灯和窗口更治愈
       if (game.timeOfDay === 'night') {
         this.ctx.fillStyle = 'rgba(20, 28, 56, 0.14)';
         this.ctx.fillRect(0, 0, this.W, this.H);
       }
+
+      // 横向全景小地图胶囊条（屏幕空间置顶）
+      this.drawPanoramicMinimap(game);
 
       this.ctx.restore();
     }
@@ -2754,6 +2884,19 @@
       p(10, 11, 3, 3, '#ffffff'); p(19, 11, 3, 3, '#ffffff');
       p(11, 11, 1, 2, '#111'); p(20, 11, 1, 2, '#111');
       p(14, 4, 5, 3, '#52b788'); p(16, 2, 4, 2, '#2d6a4f');
+    } else if (iconKey === 'expand_cat') {
+      // 🪪 猫窝扩容许可 (+2猫位)
+      p(4, 7, 24, 18, '#ffd166'); p(6, 9, 20, 14, '#fffdf7');
+      p(8, 12, 7, 7, '#f4a261'); p(8, 10, 2, 2, '#f4a261'); p(13, 10, 2, 2, '#f4a261');
+      p(10, 14, 1, 2, '#2b211e'); p(13, 14, 1, 2, '#2b211e');
+      p(19, 12, 2, 7, '#2a9d8f'); p(17, 14, 6, 2, '#2a9d8f');
+    } else if (iconKey === 'expand_house') {
+      // 🏗️ 房屋横厅扩容蓝图
+      p(3, 6, 26, 20, '#1d3557'); p(5, 8, 22, 16, '#264653');
+      p(6, 13, 8, 9, '#a8dadc'); p(15, 11, 11, 11, '#72efdd');
+      p(15, 13, 1, 9, '#1d3557');
+      p(17, 15, 3, 3, '#ffd166'); p(22, 15, 3, 3, '#ffd166');
+      p(8, 10, 4, 2, '#ffd166'); p(12, 10, 2, 1, '#ffd166');
     }
   };
 

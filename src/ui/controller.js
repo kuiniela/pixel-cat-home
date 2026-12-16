@@ -30,6 +30,13 @@
     const badgeScoop = document.getElementById('badgeScoop');
     const btnBrushQuick = document.getElementById('btnBrushQuick');
     const furCountBadge = document.getElementById('furCountBadge');
+    const btnEditLayout = document.getElementById('btnEditLayout');
+    const btnPanLeft = document.getElementById('btnPanLeft');
+    const btnPanRight = document.getElementById('btnPanRight');
+    const editToolbar = document.getElementById('editToolbar');
+    const editToolbarHint = document.getElementById('editToolbarHint');
+    const btnResetLayout = document.getElementById('btnResetLayout');
+    const btnDoneEdit = document.getElementById('btnDoneEdit');
     const btnWeatherQuick = document.getElementById('btnWeatherQuick');
     const btnHeaterQuick = document.getElementById('btnHeaterQuick');
     const btnAirConQuick = document.getElementById('btnAirConQuick');
@@ -114,6 +121,18 @@
       btnWand.classList.toggle('active', game.wandMode || (game.rcMouse && game.rcMouse.active));
       btnZGuide.classList.toggle('active', game.showZGuide);
 
+      // 🏡 横向全景滑屏按钮 & 🛠️ 装修模式状态同步
+      if (btnEditLayout) {
+        btnEditLayout.classList.toggle('active', Boolean(game.editMode));
+        btnEditLayout.textContent = game.editMode ? '✅ 装修中' : '🛠️ 装修';
+      }
+      if (editToolbar) {
+        editToolbar.classList.toggle('show', Boolean(game.editMode));
+      }
+      const maxCam = game.getMaxCameraX ? game.getMaxCameraX() : 0;
+      if (btnPanLeft) btnPanLeft.classList.toggle('show', maxCam > 0 && (game.cameraX || 0) > 2);
+      if (btnPanRight) btnPanRight.classList.toggle('show', maxCam > 0 && (game.cameraX || 0) < maxCam - 2);
+
       // 左上角天气与室温 / 暖炉 / 空调快捷芯片
       if (btnWeatherQuick) {
         const wInfo = PixelCat.Weather ? PixelCat.Weather.getConditionInfo(game.weatherCondition) : { icon: '☀️', label: '晴' };
@@ -171,7 +190,7 @@
     game.onStateChange = syncHUD;
     syncHUD();
 
-    // 坐标换算：屏幕点击 → 逻辑像素 (144x204)
+    // 坐标换算：屏幕点击 → 视口逻辑像素 (144x204)
     function getLogicalCoords(e) {
       const rect = canvas.getBoundingClientRect();
       const clientX = e.touches ? e.touches[0].clientX : e.clientX;
@@ -182,24 +201,129 @@
       };
     }
 
+    // 🏡 横向全景滑屏 + 🛠️ 自由拖拽家具交互状态
+    let pointerDown = false;
+    let downPt = null;
+    let downCamX = 0;
+    let didPan = false;
+    let dragFurnOffset = { x: 0, y: 0 };
+    let lastPointerViewportPt = null;
+    let panGlideTarget = null;
+
     canvas.addEventListener('pointerdown', (e) => {
       const pt = getLogicalCoords(e);
+      pointerDown = true;
+      downPt = pt;
+      downCamX = game.cameraX || 0;
+      didPan = false;
+      panGlideTarget = null;
+      lastPointerViewportPt = pt;
+      try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+
+      const wx = pt.x + (game.cameraX || 0);
+      const wy = pt.y;
+
+      if (game.editMode) {
+        const hitId = game.getHitFurniture(wx, wy);
+        if (hitId) {
+          game.draggingFurnId = hitId;
+          const pos = (game.furnitureLayout && game.furnitureLayout[hitId]) || C.DEFAULT_FURNITURE_LAYOUT[hitId];
+          const def = C.DEFAULT_FURNITURE_LAYOUT[hitId];
+          dragFurnOffset = { x: wx - pos.x, y: wy - pos.y };
+          if (editToolbarHint && def) {
+            editToolbarHint.textContent = `✋ 拖动：${def.name}${def.type === 'wall' ? '(沿墙横移)' : '(地板任摆)'}`;
+          }
+          Audio.click();
+        }
+        return;
+      }
+
       if (game.wandMode) {
-        game.updateWandPos(pt.x, pt.y, true);
-      } else {
-        game.handleCanvasTap(pt.x, pt.y);
+        game.updateWandPos(wx, wy, true);
       }
     });
 
     canvas.addEventListener('pointermove', (e) => {
-      if (!game.wandMode) return;
       const pt = getLogicalCoords(e);
-      game.updateWandPos(pt.x, pt.y, true);
+      lastPointerViewportPt = pt;
+
+      if (game.editMode) {
+        if (!pointerDown) return;
+        if (game.draggingFurnId) {
+          const wx = pt.x + (game.cameraX || 0);
+          game.moveFurniture(game.draggingFurnId, wx - dragFurnOffset.x, pt.y - dragFurnOffset.y);
+          return;
+        }
+        if (downPt && game.getMaxCameraX() > 0) {
+          const dx = pt.x - downPt.x;
+          if (Math.abs(dx) > 3) didPan = true;
+          game.setCameraX(downCamX - dx);
+          syncHUD();
+        }
+        return;
+      }
+
+      if (game.wandMode) {
+        game.updateWandPos(pt.x + (game.cameraX || 0), pt.y, true);
+        return;
+      }
+
+      if (pointerDown && downPt && game.getMaxCameraX() > 0) {
+        const dx = pt.x - downPt.x;
+        if (Math.abs(dx) > 5) {
+          didPan = true;
+          game.setCameraX(downCamX - dx);
+          syncHUD();
+        }
+      }
     });
 
+    function finishPointer(e) {
+      if (!pointerDown) return;
+      const pt = e ? getLogicalCoords(e) : lastPointerViewportPt;
+      const wasDraggingFurn = Boolean(game.draggingFurnId);
+      pointerDown = false;
+      lastPointerViewportPt = null;
+
+      if (game.editMode) {
+        if (wasDraggingFurn) {
+          game.draggingFurnId = null;
+          game.save();
+          if (editToolbarHint) editToolbarHint.textContent = '🛠️ 拖家具自由摆(拖边缘自动滑屏)';
+        }
+        syncHUD();
+        return;
+      }
+
+      if (!game.wandMode && !didPan && pt) {
+        game.handleCanvasTap(pt.x + (game.cameraX || 0), pt.y);
+      }
+      downPt = null;
+      didPan = false;
+    }
+
+    canvas.addEventListener('pointerup', finishPointer);
+    canvas.addEventListener('pointercancel', finishPointer);
     canvas.addEventListener('pointerleave', () => {
-      if (game.wandMode) game.updateWandPos(72, 144, false);
+      if (game.wandMode) game.updateWandPos((game.cameraX || 0) + 72, 144, false);
     });
+
+    // 快捷滑屏箭头 & 装修按钮
+    if (btnEditLayout) btnEditLayout.onclick = () => { game.toggleEditMode(); };
+    if (btnDoneEdit) btnDoneEdit.onclick = () => { game.toggleEditMode(false); };
+    if (btnResetLayout) btnResetLayout.onclick = () => { game.resetFurnitureLayout(); };
+    if (btnPanLeft) {
+      btnPanLeft.onclick = () => {
+        Audio.click();
+        panGlideTarget = Math.max(0, (game.cameraX || 0) - 96);
+      };
+    }
+    if (btnPanRight) {
+      btnPanRight.onclick = () => {
+        Audio.click();
+        panGlideTarget = Math.min(game.getMaxCameraX(), (game.cameraX || 0) + 96);
+      };
+    }
 
     // 顶部功能按钮
     btnTime.onclick = () => game.cycleTimeOfDay();
@@ -453,21 +577,41 @@
       const renderGrid = (cat) =>
         `<div class="shop-grid">` +
         C.SHOP_ITEMS.filter((i) => i.category === cat).map((item) => {
+          const isHouseMax = item.id === 'house_expand' && game.houseLevel >= (C.HOUSE_LEVELS.length - 1);
+          const isCatCapMax = item.id === 'cat_slot_expand' && game.getMaxCats() >= (C.ABS_MAX_CATS || 30);
           const owned =
+            isHouseMax ||
+            isCatCapMax ||
             (item.furnitureKey && game.furniture[item.furnitureKey]) ||
             (item.specialBreedId && game.cats.some((c) => c.breedId === item.specialBreedId));
           const isGold = item.currency === 'goldfish';
-          const priceLabel = isGold ? `🐟 ${item.price} 金鱼干` : `💰 ${item.price} 猫币`;
+          const actualPrice = item.id === 'house_expand' ? game.getHouseExpandPrice() : item.price;
+          const nextLv = item.id === 'house_expand' && !isHouseMax ? C.HOUSE_LEVELS[game.houseLevel + 1] : null;
+          const priceLabel = item.id === 'house_expand' && nextLv
+            ? `🐟 ${actualPrice} 升${nextLv.name.slice(0, 4)}`
+            : (isGold ? `🐟 ${actualPrice} 金鱼干` : `💰 ${actualPrice} 猫币`);
           const btnClass = isGold ? 'shop-buy-btn mini-btn gold-btn' : 'shop-buy-btn mini-btn primary';
-          const badge = item.id === 'rename_card' ? `（持有 ${game.inventory.renameCards || 0}）` : '';
+          const badge = item.id === 'rename_card'
+            ? `（持有 ${game.inventory.renameCards || 0}）`
+            : item.id === 'cat_slot_expand'
+              ? `（上限 ${game.getMaxCats()}/${C.ABS_MAX_CATS || 30}）`
+              : item.id === 'house_expand'
+                ? `（Lv.${(game.houseLevel || 0) + 1}/3）`
+                : '';
+          const descText = item.id === 'house_expand'
+            ? (isHouseMax
+              ? '已扩建至最高级「全景三厅豪宅」：3扇观景窗 + 空中长猫道 + 全屋自由装修！'
+              : `当前「${C.HOUSE_LEVELS[game.houseLevel].name}」→ 升级「${nextLv.name}」：${nextLv.desc}`)
+            : item.desc;
+          const ownedText = isHouseMax ? '✓ 已满级豪宅' : isCatCapMax ? '✓ 已达上限' : '✓ 已拥有';
           return `
             <div class="shop-card">
               <canvas class="shop-thumb" width="32" height="32" data-icon="${item.iconKey}"></canvas>
               <div class="shop-name">${item.name}${badge}</div>
-              <div class="shop-desc">${item.desc}</div>
+              <div class="shop-desc">${descText}</div>
               ${
                 owned
-                  ? `<span class="owned-tag" style="width:100%;text-align:center">✓ 已拥有</span>`
+                  ? `<span class="owned-tag" style="width:100%;text-align:center">${ownedText}</span>`
                   : `<button class="${btnClass}" data-buy="${item.id}">${priceLabel}</button>`
               }
             </div>
@@ -766,7 +910,7 @@
           <div class="box-wobble">📦</div>
           <div style="font-size:14px;font-weight:800;color:#ffe6a7">门口传来神秘小猫叫声！</div>
           <p class="modal-tip">拆开盲盒随机邂逅不同品种与 16 型 MBTI 猫格，<strong>现场完成唯一大名+小名命名</strong>！新猫到家会短暂应激，记得轻抚安抚哦~</p>
-          <div class="modal-tip">当前猫窝容量：${game.cats.length} / ${C.MAX_CATS} 只</div>
+          <div class="modal-tip">当前猫窝容量：${game.cats.length} / ${game.getMaxCats()} 只（商店买 🪪 扩容许可可扩至 ${C.ABS_MAX_CATS || 30} 只）</div>
         </div>
         <div class="card-list">
           <div class="card-item">
@@ -794,7 +938,41 @@
       `;
 
       const toolsHtml = `
-        <p class="modal-tip">当前版本：<strong>${C.VERSION}</strong> · 一键测试全部 V0.5 新动作、天气与猫梗：</p>
+        <p class="modal-tip">当前版本：<strong>${C.VERSION}</strong> · 房屋等级：<strong>Lv.${(game.houseLevel || 0) + 1} ${C.HOUSE_LEVELS[game.houseLevel || 0].name}</strong></p>
+
+        <div class="test-section-title"><span>🎁 测试补给（高额一键畅玩）</span><span style="font-size:10px;color:#d6c0aa">买隐藏猫/扩建/家具无压力</span></div>
+        <div class="card-item" style="margin-bottom:8px">
+          <div class="pool-actions" style="width:100%;display:grid;grid-template-columns:repeat(3,1fr);gap:6px">
+            <button id="btnTestCoins" class="mini-btn primary">+2000💰</button>
+            <button id="btnTestFish" class="mini-btn gold-btn">+200🐟</button>
+            <button id="btnTestAllFurn" class="mini-btn ad-btn">✨ 一键全家具</button>
+          </div>
+        </div>
+
+        <div class="test-section-title"><span>🐾 互动与事件测试</span><span style="font-size:10px;color:#d6c0aa">点击关闭弹窗立刻演示</span></div>
+        <div class="test-btn-grid">
+          <button id="btnTestPlayChase" class="mini-btn primary">🐾 追逐战</button>
+          <button id="btnTestDinner" class="mini-btn primary">🥣 围碗干饭</button>
+          <button id="btnTestFight" class="mini-btn">😾 老吴打架</button>
+          <button id="btnTestMutual" class="mini-btn">👅 互相舔毛</button>
+
+          <button id="btnTestPeek" class="mini-btn">👀 暗中偷看</button>
+          <button id="btnTestBoxHide" class="mini-btn">📦 摇晃纸箱</button>
+          <button id="btnTestScratchFurn" class="mini-btn">🐾 站立磨爪</button>
+          <button id="btnTestCup" class="mini-btn">☕ 推倒水杯</button>
+
+          <button id="btnTestJumpOk" class="mini-btn">🦘 蓄力起跳</button>
+          <button id="btnTestJumpFail" class="mini-btn gold-btn">🍊 起跳摔落</button>
+          <button id="btnTestZoom" class="mini-btn">⚡ 发疯跑酷</button>
+          <button id="btnTestBird" class="mini-btn">🐦 窗外飞鸟</button>
+
+          <button id="btnTestMouse" class="mini-btn">🐭 电动老鼠</button>
+          <button id="btnTestMouseUnder" class="mini-btn">🕳️ 鼠钻床底</button>
+          <button id="btnTestFur" class="mini-btn">🧶 掉浮毛团</button>
+          <button id="btnTestHot" class="mini-btn">🥵 酷暑热浪</button>
+        </div>
+
+        <div class="test-section-title"><span>😸 猫咪单人动作演示</span><span style="font-size:10px;color:#d6c0aa">选中首只猫展示</span></div>
         <div class="pose-grid">
           <button class="mini-btn primary" data-pose="hiss">😾 炸毛哈气</button>
           <button class="mini-btn primary" data-pose="scratch_ear">🦵 后脚蹬脸</button>
@@ -806,52 +984,10 @@
           <button class="mini-btn" data-pose="stand">👀 半身站立</button>
           <button class="mini-btn" data-pose="sick_hairball">🤢 毛球症</button>
         </div>
+
+        <div class="test-section-title"><span>🛡️ 存档护盾与重置</span></div>
         <div class="card-list">
-          <div class="card-item">
-            <div class="card-left"><div class="card-title">🥣 群猫干饭 / 🦘 蓄力跳 / 🍊 跳摔落 / 🥵 酷暑</div><div class="card-sub">一键测试 360° 围碗排队干饭、半蹲蓄力摔落与气温偏好</div></div>
-            <div class="pool-actions">
-              <button id="btnTestDinner" class="mini-btn primary">围碗干饭</button>
-              <button id="btnTestJumpOk" class="mini-btn">蓄力跳</button>
-              <button id="btnTestJumpFail" class="mini-btn gold-btn">跳摔落</button>
-              <button id="btnTestHot" class="mini-btn">酷暑</button>
-            </div>
-          </div>
-          <div class="card-item">
-            <div class="card-left"><div class="card-title">👀 偷看 / 📦 躲箱 / 🐾 磨爪 / 🐭 鼠钻底</div><div class="card-sub">一键测试家具后探头偷看、摇晃纸箱自动跳出与磨爪</div></div>
-            <div class="pool-actions">
-              <button id="btnTestPeek" class="mini-btn primary">偷看</button>
-              <button id="btnTestBoxHide" class="mini-btn">晃箱</button>
-              <button id="btnTestScratchFurn" class="mini-btn">磨爪</button>
-              <button id="btnTestMouseUnder" class="mini-btn">鼠钻底</button>
-            </div>
-          </div>
-          <div class="card-item">
-            <div class="card-left"><div class="card-title">🐭 电动鼠 / ☕ 推杯 / 😾 老吴 / 🐦 飞鸟</div><div class="card-sub">快速体验电动老鼠、推杯子、老吴打架与窗外飞鸟</div></div>
-            <div class="pool-actions">
-              <button id="btnTestMouse" class="mini-btn">老鼠</button>
-              <button id="btnTestCup" class="mini-btn">推杯</button>
-              <button id="btnTestFight" class="mini-btn">打架</button>
-              <button id="btnTestBird" class="mini-btn">飞鸟</button>
-            </div>
-          </div>
-          <div class="card-item">
-            <div class="card-left"><div class="card-title">🐾 追逐 / 👅 互舔 / 🧶 毛团 / ⚡ 跑酷</div><div class="card-sub">一键体验双猫你追我赶互换角色、互相舔毛与跑酷</div></div>
-            <div class="pool-actions">
-              <button id="btnTestPlayChase" class="mini-btn primary">追逐</button>
-              <button id="btnTestMutual" class="mini-btn">互舔</button>
-              <button id="btnTestFur" class="mini-btn">毛团</button>
-              <button id="btnTestZoom" class="mini-btn">跑酷</button>
-            </div>
-          </div>
-          <div class="card-item">
-            <div class="card-left"><div class="card-title">🐟 测试补给（+200💰 / +40🐟）</div><div class="card-sub">方便测试大床、暖炉、隐藏款汤姆与机器猫</div></div>
-            <div class="pool-actions">
-              <button id="btnTestCoins" class="mini-btn primary">+200💰</button>
-              <button id="btnTestFish" class="mini-btn gold-btn">+40🐟</button>
-            </div>
-          </div>
           <div class="card-item" style="flex-direction:column;align-items:stretch;gap:6px">
-            <div class="card-title">🛡️ 存档护盾（跨手机 / 防清缓存一键搬家）</div>
             <div class="card-sub">点「导出复制」把存档码存微信收藏；换设备时粘贴点「导入恢复」即可！</div>
             <textarea id="inpSaveCode" class="save-textarea" placeholder="点下方导出生成存档码，或粘贴 PCH1_... 存档码到这里"></textarea>
             <div class="pool-actions">
@@ -960,9 +1096,11 @@
       const btnTestFight = document.getElementById('btnTestFight');
       if (btnTestFight) btnTestFight.onclick = () => { closeModal(); game.triggerCatFight(); };
       const btnTestCoins = document.getElementById('btnTestCoins');
-      if (btnTestCoins) btnTestCoins.onclick = () => { closeModal(); game.addCoins(200, 72, 95, '测试赞助 +200'); };
+      if (btnTestCoins) btnTestCoins.onclick = () => { closeModal(); game.addCoins(2000, (game.cameraX || 0) + 72, 95, '测试赞助 +2000💰'); };
       const btnTestFish = document.getElementById('btnTestFish');
-      if (btnTestFish) btnTestFish.onclick = () => { closeModal(); game.addGoldFish(40, 72, 95, '测试赞助 🐟+40'); };
+      if (btnTestFish) btnTestFish.onclick = () => { closeModal(); game.addGoldFish(200, (game.cameraX || 0) + 72, 95, '测试赞助 🐟+200'); };
+      const btnTestAllFurn = document.getElementById('btnTestAllFurn');
+      if (btnTestAllFurn) btnTestAllFurn.onclick = () => { closeModal(); game.unlockAllTestFurniture(); };
       const btnExportSave = document.getElementById('btnExportSave');
       if (btnExportSave) btnExportSave.onclick = () => {
         const code = game.exportSaveCode();
@@ -993,6 +1131,7 @@
     let fightNode = null;
 
     function syncFxLayer() {
+      const camX = game.cameraX || 0;
       const aliveIds = new Set();
       for (const ft of game.floatingTexts) {
         aliveIds.add(ft.id);
@@ -1005,9 +1144,14 @@
           fxLayer.appendChild(el);
           floatNodes.set(ft.id, el);
         }
-        el.style.left = `${(ft.x / C.WIDTH) * 100}%`;
-        el.style.top = `${(ft.y / C.HEIGHT) * 100}%`;
-        el.style.opacity = String(Math.min(1, ft.life / (ft.maxLife * 0.45)));
+        const vx = ft.x - camX;
+        if (vx < -18 || vx > C.WIDTH + 18) {
+          el.style.opacity = '0';
+        } else {
+          el.style.left = `${(vx / C.WIDTH) * 100}%`;
+          el.style.top = `${(ft.y / C.HEIGHT) * 100}%`;
+          el.style.opacity = String(Math.min(1, ft.life / (ft.maxLife * 0.45)));
+        }
       }
       for (const [id, el] of floatNodes.entries()) {
         if (!aliveIds.has(id)) {
@@ -1029,7 +1173,9 @@
             : ph === 'chew_pause'
               ? '🍬 嚼口香糖回血 · 点我劝架!'
               : '💢 打起来了 · 点我劝架!';
-        fightNode.style.left = `${((game.activeFight.x + 4) / C.WIDTH) * 100}%`;
+        const fvx = game.activeFight.x + 4 - camX;
+        fightNode.style.display = (fvx < -16 || fvx > C.WIDTH + 16) ? 'none' : 'block';
+        fightNode.style.left = `${(fvx / C.WIDTH) * 100}%`;
         fightNode.style.top = `${((game.activeFight.y - 16) / C.HEIGHT) * 100}%`;
       } else if (fightNode) {
         fightNode.remove();
@@ -1045,6 +1191,33 @@
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       const t = now / 1000;
+
+      // 🏡 快捷箭头平滑滑屏 + 拖拽家具贴近左右边缘自动滑屏！
+      if (panGlideTarget !== null) {
+        const diff = panGlideTarget - (game.cameraX || 0);
+        if (Math.abs(diff) <= 1.2) {
+          game.setCameraX(panGlideTarget);
+          panGlideTarget = null;
+          syncHUD();
+        } else {
+          game.setCameraX((game.cameraX || 0) + diff * Math.min(1, dt * 11));
+        }
+      } else if (game.editMode && game.draggingFurnId && lastPointerViewportPt && game.getMaxCameraX() > 0) {
+        const edgeSpeed = 76 * dt;
+        let movedCam = false;
+        if (lastPointerViewportPt.x < 18 && game.cameraX > 0) {
+          game.setCameraX(game.cameraX - edgeSpeed);
+          movedCam = true;
+        } else if (lastPointerViewportPt.x > C.WIDTH - 18 && game.cameraX < game.getMaxCameraX()) {
+          game.setCameraX(game.cameraX + edgeSpeed);
+          movedCam = true;
+        }
+        if (movedCam) {
+          const wx = lastPointerViewportPt.x + game.cameraX;
+          game.moveFurniture(game.draggingFurnId, wx - dragFurnOffset.x, lastPointerViewportPt.y - dragFurnOffset.y);
+          syncHUD();
+        }
+      }
 
       game.update(dt);
       renderer.render(game, t);
