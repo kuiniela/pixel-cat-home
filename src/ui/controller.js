@@ -230,11 +230,13 @@
         const hitId = game.getHitFurniture(wx, wy);
         if (hitId) {
           game.draggingFurnId = hitId;
-          const pos = (game.furnitureLayout && game.furnitureLayout[hitId]) || C.DEFAULT_FURNITURE_LAYOUT[hitId];
-          const def = C.DEFAULT_FURNITURE_LAYOUT[hitId];
-          dragFurnOffset = { x: wx - pos.x, y: wy - pos.y };
-          if (editToolbarHint && def) {
-            editToolbarHint.textContent = `✋ 拖动：${def.name}${def.type === 'wall' ? '(沿墙横移)' : '(地板任摆)'}`;
+          const all = game.getAllFurnitureItems ? game.getAllFurnitureItems() : [];
+          const hitItem = all.find((f) => f.id === hitId);
+          if (hitItem) {
+            dragFurnOffset = { x: wx - hitItem.x, y: wy - hitItem.y };
+            if (editToolbarHint) {
+              editToolbarHint.textContent = `✋ 拖动：${hitItem.name}${hitItem.type === 'wall' ? '(沿墙横移)' : '(地板任摆)'}`;
+            }
           }
           Audio.click();
         }
@@ -646,14 +648,18 @@
           const owned =
             isHouseMax ||
             isCatCapMax ||
-            (item.furnitureKey && game.furniture[item.furnitureKey]) ||
+            (!item.repeatable && item.furnitureKey && game.furniture[item.furnitureKey]) ||
             (item.specialBreedId && game.cats.some((c) => c.breedId === item.specialBreedId));
           const isGold = item.currency === 'goldfish';
           const actualPrice = item.id === 'house_expand' ? game.getHouseExpandPrice() : item.price;
           const nextLv = item.id === 'house_expand' && !isHouseMax ? C.HOUSE_LEVELS[game.houseLevel + 1] : null;
+          const placedCount = item.placeKind && game.getFurnitureCount ? game.getFurnitureCount(item.placeKind) : 0;
+          const alreadyUpgraded = Boolean(item.repeatable && item.furnitureKey && game.furniture[item.furnitureKey]);
           const priceLabel = item.id === 'house_expand' && nextLv
             ? `🐟 ${actualPrice} 升${nextLv.name.slice(0, 4)}`
-            : (isGold ? `🐟 ${actualPrice} 金鱼干` : `💰 ${actualPrice} 猫币`);
+            : alreadyUpgraded
+              ? (isGold ? `🐟 ${actualPrice} 再摆 1 件` : `💰 ${actualPrice} 再摆 1 件`)
+              : (isGold ? `🐟 ${actualPrice} 金鱼干` : `💰 ${actualPrice} 猫币`);
           const btnClass = isGold ? 'shop-buy-btn mini-btn gold-btn' : 'shop-buy-btn mini-btn primary';
           const badge = item.id === 'rename_card'
             ? `（持有 ${game.inventory.renameCards || 0}）`
@@ -663,7 +669,9 @@
                 ? `（上限 ${game.getMaxCats()}/${C.ABS_MAX_CATS || 30}）`
                 : item.id === 'house_expand'
                   ? `（Lv.${(game.houseLevel || 0) + 1}/3）`
-                  : '';
+                  : (item.placeKind && placedCount > 0)
+                    ? `（已摆 ${placedCount}）`
+                    : '';
           const descText = item.id === 'house_expand'
             ? (isHouseMax
               ? '已扩建至最高级「全景三厅豪宅」：3扇观景窗 + 空中长猫道 + 全屋自由装修！'
