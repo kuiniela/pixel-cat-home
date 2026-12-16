@@ -618,6 +618,8 @@
         this.timeOfDay = this.timeMode === 'realtime' ? this.getRealTimeOfDay() : this.timeMode;
         this.stats = Object.assign(this.stats, save.stats || {});
         const initialSpots = ['treeTop', 'sofaLeft', 'rugCenter', 'windowSill', 'wallShelf', 'cardboardBox'];
+        if (this.houseLevel >= 1) initialSpots.push('windowSill2', 'sunbeam2');
+        if (this.houseLevel >= 2) initialSpots.push('catwalkL', 'windowSill3', 'catwalkR');
         this.cats = save.cats.map((sc, idx) => {
           const breed = C.CAT_BREEDS.find((b) => b.id === sc.breedId) || C.CAT_BREEDS[0];
           const cat = this._createCatFromBreed(breed, sc, initialSpots[idx % initialSpots.length]);
@@ -1088,7 +1090,17 @@
         const lvInfo = C.HOUSE_LEVELS[this.houseLevel];
         this._spawnSparkles(this.cameraX + 72, 112, 14);
         this.spawnFloatingText(this.cameraX + 72, 98, `🏗️ 升级「${lvInfo.name}」!`, '#ffd166');
-        this.toast(`🏗️ 扩建完成！「${lvInfo.name}」已落成！左右滑动逛新厅，点右侧 🛠️ 装修 可把家具搬进新房！`);
+        // 🏡 新厅刚建好，派 2~3 只闲着的猫立刻兴冲冲走过去巡视新房间！
+        const newMinX = this.houseLevel === 1 ? 156 : 252;
+        const newMaxX = this.getWorldWidth() - 26;
+        const scouts = this.cats.filter((c) => c.state !== 'at_vet' && c.state !== 'fight' && c.state !== 'stress' && !c.sick).slice(0, 3);
+        scouts.forEach((sc, idx) => {
+          const destX = clamp(newMinX + idx * 24 + rand(-6, 8), newMinX, newMaxX);
+          const destY = rand(122, 174);
+          this._goToSpot(sc, { id: null, x: destX, y: destY, z: 0 }, 'sit', 12);
+          sc.stateTimer = Math.max(18, dist(sc.x, sc.y, destX, destY) / 14 + 5);
+        });
+        this.toast(`🏗️ 扩建完成！「${lvInfo.name}」已落成！猫猫们正兴冲冲去巡视新房间，点 🛠️ 装修 可搬家具过去！`);
       } else if (item.id === 'hairball_gel') {
         Audio.purr();
         const healed = [];
@@ -1862,7 +1874,7 @@
       if (!src) return;
       this.furballs.push({
         id: `fur_${Date.now()}_${Math.floor(Math.random() * 999)}`,
-        x: clamp(src.x + rand(-8, 12), 18, 114),
+        x: clamp(src.x + rand(-8, 12), 18, Math.max(114, this.getWorldWidth() - 24)),
         y: clamp(src.z > 2 ? rand(118, 178) : src.y + rand(-4, 6), 114, 184),
         color: src.palette.body,
         stripe: src.palette.stripe,
@@ -2977,6 +2989,26 @@
       return best;
     }
 
+    /** 🏡 全屋跨厅散步选点：房屋扩建后（Lv.2/Lv.3）主动引导猫猫往右侧新厅探索巡逻，偏向人少宽敞的区域！ */
+    _pickRoamPoint(cat) {
+      const worldW = this.getWorldWidth();
+      if (this.houseLevel >= 1 && Math.random() < 0.62) {
+        // 统计各厅猫数，优先挑人少的新厅或随机全屋漫步
+        const wings = [{ min: 18, max: 132 }];
+        if (worldW >= 240) wings.push({ min: 150, max: 226 });
+        if (worldW >= 336) wings.push({ min: 246, max: 320 });
+        const scored = wings.map((w) => {
+          const cnt = this.cats.filter((c) => c.id !== cat.id && c.state !== 'at_vet' && c.x >= w.min - 8 && c.x <= w.max + 8).length;
+          return { w, score: cnt + Math.random() * 1.4 };
+        }).sort((a, b) => a.score - b.score);
+        const targetWing = scored[0].w;
+        const rx = rand(targetWing.min, targetWing.max);
+        const ry = rand(C.FLOOR_BOUNDS.minY + 6, C.FLOOR_BOUNDS.maxY - 8);
+        return this._pickClearFloorPoint(rx, ry, 20, 14, cat.id);
+      }
+      return this._pickClearFloorPoint(cat.x, cat.y, this.houseLevel >= 1 ? 68 : 38, 24, cat.id);
+    }
+
     /** 计算当前高台正下方附近的自然落地地板点（禁止跨屏斜飞，且避开家具和地板上已有猫猫！） */
     _nearbyFloorPoint(x, y, excludeCatId = null) {
       return this._pickClearFloorPoint(x, Math.max(y + 12, C.FLOOR_BOUNDS.minY + 4), 18, 10, excludeCatId);
@@ -3012,14 +3044,14 @@
 
       // 情况 2：猫已经在地板上
       if (destSpot.z <= 0.5) {
-        // 目的地也在地板上：优雅走过去，绝不飞着过去！
+        // 目的地也在地板上：优雅走过去，绝不飞着过去！（按实际跨厅距离动态给足行走时间！）
         this._releaseSpot(cat);
         cat.z = 0;
         cat.state = 'wander';
         cat.targetX = destSpot.x;
         cat.targetY = destSpot.y;
         cat.pendingFloorGoal = { nextState, spotId: destSpot.id };
-        cat.stateTimer = 10;
+        cat.stateTimer = Math.max(10, d / 14 + 4);
         return;
       }
 
@@ -3033,7 +3065,7 @@
         cat.targetX = clamp(destSpot.x + rand(-8, 8), C.FLOOR_BOUNDS.minX + 2, C.FLOOR_BOUNDS.maxX - 2);
         cat.targetY = clamp(Math.max(destSpot.y + 10, C.FLOOR_BOUNDS.minY + 2), C.FLOOR_BOUNDS.minY, C.FLOOR_BOUNDS.maxY - 4);
         cat.pendingJump = { dest: destSpot, nextState, arc: Math.min(18, arc), spotId: destSpot.id };
-        cat.stateTimer = 10;
+        cat.stateTimer = Math.max(10, d / 14 + 4);
       }
     }
 
@@ -3137,8 +3169,9 @@
       catA.pendingJump = null; catA.pendingWalkGoal = null; catA.pendingFloorGoal = null;
       catB.pendingJump = null; catB.pendingWalkGoal = null; catB.pendingFloorGoal = null;
 
-      const pt = this._pickClearFloorPoint(clamp((catA.x + catB.x) / 2, 34, 96), clamp(Math.max(catA.y, catB.y, 126), 120, 168), 16, 12);
-      const midX = clamp(pt.x, 34, 96);
+      const maxMidX = Math.max(96, this.getWorldWidth() - 32);
+      const pt = this._pickClearFloorPoint(clamp((catA.x + catB.x) / 2, 34, maxMidX), clamp(Math.max(catA.y, catB.y, 126), 120, 168), 16, 12);
+      const midX = clamp(pt.x, 34, maxMidX);
       const midY = clamp(pt.y, 120, 168);
       catA.x = midX - 11; catA.y = midY; catA.z = 0; catA.jump = null; catA.dir = 1; catA.state = 'standoff';
       catB.x = midX + 8;  catB.y = midY; catB.z = 0; catB.jump = null; catB.dir = -1; catB.state = 'standoff';
@@ -3171,8 +3204,9 @@
       this.activeFight = null;
       this.stats.totalBreakups += 1;
 
-      this._startJump(catA, { x: clamp(x - 20, 16, 120), y: clamp(y + 4, 112, 182), z: 0 }, 'sit', 11);
-      this._startJump(catB, { x: clamp(x + 20, 16, 120), y: clamp(y + 4, 112, 182), z: 0 }, 'sit', 11);
+      const maxX = this.getWorldWidth() - 18;
+      this._startJump(catA, { x: clamp(x - 20, 16, maxX), y: clamp(y + 4, 112, 182), z: 0 }, 'sit', 11);
+      this._startJump(catB, { x: clamp(x + 20, 16, maxX), y: clamp(y + 4, 112, 182), z: 0 }, 'sit', 11);
       catA.mood = clamp(catA.mood + 8, 0, 100);
       catB.mood = clamp(catB.mood + 8, 0, 100);
       catA.affection = clamp(catA.affection + 3, 0, 100);
@@ -3205,7 +3239,8 @@
           this.toast(`🏳️ ${loser.name} 认怂翻肚皮投降，${winner.name} 成为👑猫窝老大！`);
         } else {
           loser.state = 'flee';
-          loser.targetX = loser.x < 72 ? rand(96, 120) : rand(16, 38);
+          const wMid = this.getWorldWidth() * 0.5;
+          loser.targetX = loser.x < wMid ? rand(wMid + 16, this.getWorldWidth() - 22) : rand(16, Math.max(38, wMid - 24));
           loser.targetY = rand(118, 182);
           loser.stateTimer = 3.0;
           loser.submittedToId = winner.id;
@@ -3224,7 +3259,7 @@
         } else {
           loser.submittedToId = null;
           loser.mood = clamp(loser.mood - 10, 0, 100);
-          this._startJump(loser, { x: clamp(f.x + (loser === f.catA ? -22 : 22), 16, 118), y: clamp(f.y + 4, 114, 182), z: 0 }, 'sit', 11);
+          this._startJump(loser, { x: clamp(f.x + (loser === f.catA ? -22 : 22), 16, this.getWorldWidth() - 20), y: clamp(f.y + 4, 114, 182), z: 0 }, 'sit', 11);
           this.spawnFloatingText(winner.x + 6, winner.y - 14, `👑 ${winner.name} 暂居老大!`, '#ffd166');
           this.spawnFloatingText(loser.x + 6, loser.y - 4, `💢 ${loser.name}倔脾气不服!`, '#ff8fab');
           this.toast(`👑 ${winner.name} 赢得本轮，但倔脾气的 ${loser.name} 不服气，下次还要争！`);
@@ -3237,8 +3272,9 @@
     _startCuddle(catA, catB) {
       this._releaseSpot(catA);
       this._releaseSpot(catB);
-      const pt = this._pickClearFloorPoint(clamp((catA.x + catB.x) / 2, 32, 98), clamp(Math.max(catA.y, catB.y, 126), 120, 168), 16, 12);
-      const midX = clamp(pt.x, 32, 98);
+      const maxMidX = Math.max(98, this.getWorldWidth() - 30);
+      const pt = this._pickClearFloorPoint(clamp((catA.x + catB.x) / 2, 32, maxMidX), clamp(Math.max(catA.y, catB.y, 126), 120, 168), 16, 12);
+      const midX = clamp(pt.x, 32, maxMidX);
       const midY = clamp(pt.y, 120, 168);
       catA.x = midX - 7; catA.y = midY; catA.z = 0; catA.jump = null; catA.dir = 1;
       catB.x = midX + 7; catB.y = midY; catB.z = 0; catB.jump = null; catB.dir = -1;
@@ -3260,8 +3296,9 @@
     _startMutualGroom(catA, catB) {
       this._releaseSpot(catA);
       this._releaseSpot(catB);
-      const pt = this._pickClearFloorPoint(clamp((catA.x + catB.x) / 2, 32, 98), clamp(Math.max(catA.y, catB.y, 128), 120, 168), 16, 12);
-      const midX = clamp(pt.x, 32, 98);
+      const maxMidX = Math.max(98, this.getWorldWidth() - 30);
+      const pt = this._pickClearFloorPoint(clamp((catA.x + catB.x) / 2, 32, maxMidX), clamp(Math.max(catA.y, catB.y, 128), 120, 168), 16, 12);
+      const midX = clamp(pt.x, 32, maxMidX);
       const midY = clamp(pt.y, 120, 168);
       // 紧挨着坐下（间距 11px），方便探头舔到对方的脸颊和头顶！
       catA.x = midX - 6; catA.y = midY; catA.z = 0; catA.jump = null; catA.dir = 1;
@@ -3289,7 +3326,8 @@
       cat.pendingJump = null;
       cat.pendingFloorGoal = null;
       cat.pendingWalkGoal = null;
-      const farX = cat.x < 72 ? rand(76, 114) : rand(24, 62);
+      const worldW = this.getWorldWidth();
+      const farX = cat.x < worldW * 0.5 ? rand(worldW * 0.52, worldW - 24) : rand(24, Math.max(62, worldW * 0.45));
       const farY = clamp(cat.y + rand(-24, 24), C.FLOOR_BOUNDS.minY + 6, C.FLOOR_BOUNDS.maxY - 8);
       const pt = this._pickClearFloorPoint(farX, farY, 18, 12, cat.id);
       cat.state = 'panda_roll';
@@ -3330,7 +3368,8 @@
       runner.playSwapCd = 1.6;
       runner.playRounds = rounds;
       runner.escapePerchCd = 0.8;
-      const fleePt = this._pickClearFloorPoint(runner.x < 72 ? 104 : 32, rand(122, 174), 18, 16, runner.id);
+      const wMid = this.getWorldWidth() * 0.5;
+      const fleePt = this._pickClearFloorPoint(runner.x < wMid ? rand(wMid + 14, this.getWorldWidth() - 24) : rand(24, Math.max(48, wMid - 14)), rand(122, 174), 18, 16, runner.id);
       runner.targetX = fleePt.x;
       runner.targetY = fleePt.y;
 
@@ -3410,8 +3449,9 @@
     _startSniffGreet(catA, catB) {
       this._releaseSpot(catA);
       this._releaseSpot(catB);
-      const pt = this._pickClearFloorPoint(clamp((catA.x + catB.x) / 2, 32, 98), clamp(Math.max(catA.y, catB.y, 128), 120, 168), 16, 12);
-      const midX = clamp(pt.x, 32, 98);
+      const maxMidX = Math.max(98, this.getWorldWidth() - 30);
+      const pt = this._pickClearFloorPoint(clamp((catA.x + catB.x) / 2, 32, maxMidX), clamp(Math.max(catA.y, catB.y, 128), 120, 168), 16, 12);
+      const midX = clamp(pt.x, 32, maxMidX);
       const midY = clamp(pt.y, 120, 168);
       catA.x = midX - 8; catA.y = midY; catA.z = 0; catA.jump = null; catA.dir = 1;
       catB.x = midX + 5; catB.y = midY; catB.z = 0; catB.jump = null; catB.dir = 1;
@@ -3500,9 +3540,10 @@
           this._releaseSpot(cat);
           cat.z = 0;
           cat.state = 'wander';
-          cat.targetX = clamp(cat.x + rand(-34, 34), C.FLOOR_BOUNDS.minX + 6, C.FLOOR_BOUNDS.maxX - 6);
-          cat.targetY = clamp(cat.y + rand(-22, 22), C.FLOOR_BOUNDS.minY + 4, C.FLOOR_BOUNDS.maxY - 6);
-          cat.stateTimer = rand(4.0, 6.5);
+          const pt = this._pickRoamPoint(cat);
+          cat.targetX = pt.x;
+          cat.targetY = pt.y;
+          cat.stateTimer = Math.max(rand(4.5, 7.0), dist(cat.x, cat.y, pt.x, pt.y) / 10 + 2);
         }
         return;
       }
@@ -3534,9 +3575,9 @@
         } else {
           this._releaseSpot(cat);
           cat.state = 'wander';
-          const pt = this._pickClearFloorPoint(cat.x, cat.y, 34, 22, cat.id);
+          const pt = this._pickRoamPoint(cat);
           cat.targetX = pt.x; cat.targetY = pt.y;
-          cat.stateTimer = rand(4.0, 6.5);
+          cat.stateTimer = Math.max(rand(4.5, 7.0), dist(cat.x, cat.y, pt.x, pt.y) / 10 + 2);
         }
         return;
       }
@@ -3706,8 +3747,15 @@
         if (this.furniture.cozyBed && !isHot) sleepSpots.push('bedLeft', 'bedRight');
         if (mod.isE) sleepSpots.push('sofaLeft', 'sofaRight', 'rugCenter', 'treeMid');
         else sleepSpots.push('cardboardBox', 'sofaLeft', 'treeTop', 'treeMid');
-        if (!isCold) sleepSpots.push('windowSill', 'wallShelf');
-        if (hasSun && !isHot) sleepSpots.unshift('sunbeam');
+        if (!isCold) {
+          sleepSpots.push('windowSill', 'wallShelf');
+          if (this.houseLevel >= 1 && C.SPOTS.windowSill2) sleepSpots.push('windowSill2');
+          if (this.houseLevel >= 2 && C.SPOTS.windowSill3) sleepSpots.push('windowSill3', 'catwalkL', 'catwalkR');
+        }
+        if (hasSun && !isHot) {
+          sleepSpots.unshift('sunbeam');
+          if (this.houseLevel >= 1 && C.SPOTS.sunbeam2) sleepSpots.unshift('sunbeam2');
+        }
         const free = sleepSpots.filter((id) => !this._isSpotOccupied(id, cat.id));
         const chosen = C.SPOTS[pick(free.length ? free : ['rugCenter'])];
         const restState = (isCold && this.getIndoorTemp() < 13 && !this.heaterOn && !this.airConOn)
@@ -3723,10 +3771,15 @@
         return;
       }
 
-      // 3.6 白天/黄昏偶尔专门走去阳光光斑里揣手晒太阳
-      if ((this.timeOfDay === 'day' || this.timeOfDay === 'sunset') && !this._isSpotOccupied('sunbeam', cat.id) && Math.random() < 0.14) {
-        this._goToSpot(cat, C.SPOTS.sunbeam, Math.random() < 0.6 ? 'loaf' : 'sleep', 12);
-        return;
+      // 3.6 白天/黄昏偶尔专门走去阳光光斑里揣手晒太阳（含侧厅新阳光斑！）
+      if ((this.timeOfDay === 'day' || this.timeOfDay === 'sunset') && Math.random() < 0.16) {
+        const sunCandidates = ['sunbeam'];
+        if (this.houseLevel >= 1 && C.SPOTS.sunbeam2) sunCandidates.push('sunbeam2');
+        const freeSun = sunCandidates.filter((id) => !this._isSpotOccupied(id, cat.id));
+        if (freeSun.length > 0) {
+          this._goToSpot(cat, C.SPOTS[pick(freeSun)], Math.random() < 0.6 ? 'loaf' : 'sleep', 12);
+          return;
+        }
       }
 
       // 4. MBTI 与奶牛猫(猫中哈士奇)驱动的跑酷/螃蟹步概率
@@ -3740,7 +3793,8 @@
           } else {
             this._releaseSpot(cat);
             cat.state = 'crab_walk';
-            cat.targetX = cat.x < 72 ? rand(84, 114) : rand(18, 48);
+            const wMid = this.getWorldWidth() * 0.5;
+            cat.targetX = cat.x < wMid ? rand(wMid + 12, this.getWorldWidth() - 22) : rand(18, Math.max(48, wMid - 14));
             cat.targetY = clamp(cat.y + rand(-10, 10), C.FLOOR_BOUNDS.minY + 4, C.FLOOR_BOUNDS.maxY - 6);
             cat.stateTimer = 3.2;
           }
@@ -3823,18 +3877,20 @@
         return;
       }
 
-      // 7. 根据 I/E 与大床/天气偏好决定是否前往高台/钻纸箱（天冷大幅减少去窗台！）
-      if (Math.random() < (isCold ? 0.78 : isHot ? 0.32 : mod.soloPerchChance)) {
+      // 7. 根据 I/E 与大床/天气偏好决定是否前往高台/钻纸箱（含 Lv.2/Lv.3 侧厅大窗与空中长猫道！）
+      if (Math.random() < (isCold ? 0.72 : isHot ? 0.32 : mod.soloPerchChance)) {
         const perchSpots = mod.isE
           ? (isCold ? ['sofaLeft', 'sofaRight', 'treeMid', 'treeTop'] : ['sofaLeft', 'sofaRight', 'treeMid', 'windowSill', 'treeTop'])
           : (isCold ? ['cardboardBox', 'treeTop', 'sofaLeft', 'treeMid'] : ['cardboardBox', 'treeTop', 'wallShelf', 'windowSill', 'treeMid']);
         if (this.furniture.cozyBed && !isHot) perchSpots.unshift('bedLeft', 'bedRight');
+        if (this.houseLevel >= 1 && C.SPOTS.windowSill2 && !isCold) perchSpots.push('windowSill2');
+        if (this.houseLevel >= 2 && C.SPOTS.windowSill3 && !isCold) perchSpots.push('windowSill3', 'catwalkL', 'catwalkR');
         const free = perchSpots.filter((id) => !this._isSpotOccupied(id, cat.id));
         if (free.length > 0) {
           const chosen = C.SPOTS[pick(free)];
           let landState = 'loaf';
           if (chosen.id === 'cardboardBox') landState = 'hide_box';
-          else if (chosen.id === 'windowSill' && Math.random() < 0.12) landState = 'stand';
+          else if ((chosen.id === 'windowSill' || chosen.id === 'windowSill2' || chosen.id === 'windowSill3') && Math.random() < 0.14) landState = 'stand';
           else if ((chosen.id === 'sofaLeft' || chosen.id === 'sofaRight' || chosen.id === 'bedLeft' || chosen.id === 'bedRight') && Math.random() < 0.32) landState = 'knead';
           else if (Math.random() < 0.42) landState = 'sleep';
           this._goToSpot(cat, chosen, landState, 16);
@@ -3842,17 +3898,18 @@
         }
       }
 
-      // 8. 在地板悠闲闲逛（天冷时缩短地板停留时间，且主动避开家具和其他猫猫！）
+      // 8. 在地板悠闲闲逛（扩建后主动跨厅探索右侧新房间，动态算足走路时长，绝不半路停下！）
       if (cat.z > 0.5) {
         this._startJump(cat, this._nearbyFloorPoint(cat.x, cat.y, cat.id), 'wander', 10);
       } else {
         this._releaseSpot(cat);
         cat.z = 0;
         cat.state = 'wander';
-        const pt = this._pickClearFloorPoint(cat.x, cat.y, 38, 24, cat.id);
+        const pt = this._pickRoamPoint(cat);
         cat.targetX = pt.x;
         cat.targetY = pt.y;
-        cat.stateTimer = isCold ? rand(2.2, 3.8) : rand(4.5, 7.5);
+        const walkNeed = dist(cat.x, cat.y, pt.x, pt.y) / 10.5 + 2.5;
+        cat.stateTimer = isCold ? Math.min(8.5, Math.max(3.5, walkNeed * 0.7)) : Math.max(rand(4.5, 7.5), walkNeed);
       }
     }
 
@@ -4180,7 +4237,8 @@
             this._pickZoomTarget(cat);
           } else if (next === 'crab_walk') {
             cat.state = 'crab_walk';
-            cat.targetX = cat.x < 72 ? rand(84, 114) : rand(18, 48);
+            const wMid = this.getWorldWidth() * 0.5;
+            cat.targetX = cat.x < wMid ? rand(wMid + 12, this.getWorldWidth() - 22) : rand(18, Math.max(48, wMid - 14));
             cat.targetY = clamp(cat.y + rand(-10, 10), C.FLOOR_BOUNDS.minY + 4, C.FLOOR_BOUNDS.maxY - 6);
             cat.stateTimer = 3.2;
           } else if (next === 'chase_mouse') {
@@ -4209,7 +4267,8 @@
           } else if (next === 'play_run') {
             cat.state = 'play_run';
             cat.stateTimer = Math.max(cat.stateTimer || 8, 5.0);
-            const pt = this._pickClearFloorPoint(cat.x < 72 ? 104 : 30, rand(124, 176), 18, 14, cat.id);
+            const wMid = this.getWorldWidth() * 0.5;
+            const pt = this._pickClearFloorPoint(cat.x < wMid ? rand(wMid + 14, this.getWorldWidth() - 24) : rand(24, Math.max(48, wMid - 14)), rand(124, 176), 18, 14, cat.id);
             cat.targetX = pt.x;
             cat.targetY = pt.y;
           } else if (next === 'play_chase') {
@@ -4257,9 +4316,10 @@
               this._goToSpot(cat, g.destSpot, g.nextState, g.arc);
             } else {
               cat.state = 'wander';
-              cat.targetX = clamp(cat.x + rand(-34, 34), C.FLOOR_BOUNDS.minX + 4, C.FLOOR_BOUNDS.maxX - 4);
-              cat.targetY = clamp(cat.y + rand(-22, 22), C.FLOOR_BOUNDS.minY + 4, C.FLOOR_BOUNDS.maxY - 4);
-              cat.stateTimer = rand(4.0, 7.0);
+              const pt = this._pickRoamPoint(cat);
+              cat.targetX = pt.x;
+              cat.targetY = pt.y;
+              cat.stateTimer = Math.max(rand(4.0, 7.0), dist(cat.x, cat.y, pt.x, pt.y) / 10.5 + 2);
             }
           } else {
             cat.state = 'sit';
@@ -4374,7 +4434,7 @@
           }
           if (cat.wandJumpCd <= 0) {
             cat.wandJumpCd = 0.7;
-            this._startJump(cat, { x: clamp(cat.x + rand(-10, 10), 16, 120), y: clamp(cat.y + rand(-6, 6), 112, 184), z: 0 }, 'chase', 13);
+            this._startJump(cat, { x: clamp(cat.x + rand(-10, 10), 16, this.getWorldWidth() - 18), y: clamp(cat.y + rand(-6, 6), 112, 184), z: 0 }, 'chase', 13);
           }
         } else {
           // 逗猫棒太高（且上方高台都已占满）：在下方仰头眼巴巴盯着逗猫棒，绝不隔空假抓！
