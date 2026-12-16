@@ -2,7 +2,7 @@
   const PixelCat = (global.PixelCat = global.PixelCat || {});
 
   const Config = {
-    VERSION: 'v0.5.1',
+    VERSION: 'v0.5.2',
     SAVE_VERSION: 2,
 
     // 逻辑像素分辨率（搭配顶部 HUD 和底部操作栏后正好组成标准 9:16 竖屏）
@@ -55,6 +55,10 @@
       heaterSpot1:  { id: 'heaterSpot1',  name: '暖炉左边',   x: 37,  y: 180, z: 0,  elevated: false, warm: true },
       heaterSpot2:  { id: 'heaterSpot2',  name: '暖炉右边',   x: 67,  y: 180, z: 0,  elevated: false, warm: true },
       heaterSpot3:  { id: 'heaterSpot3',  name: '暖炉正前方', x: 52,  y: 166, z: 0,  elevated: false, warm: true },
+      underSofa:    { id: 'underSofa',    name: '沙发底缝隙', x: 24,  y: 112, z: 0,  elevated: false, warm: true },
+      underBed:     { id: 'underBed',     name: '床底缝隙',   x: 70,  y: 114, z: 0,  elevated: false, warm: true },
+      scratchSofa:  { id: 'scratchSofa',  name: '沙发边磨爪位', x: 54, y: 109, z: 0, elevated: false, warm: false },
+      scratchTree:  { id: 'scratchTree',  name: '爬架柱磨爪位', x: 105, y: 106, z: 0, elevated: false, warm: false },
       foodBowl:     { id: 'foodBowl',     name: '猫粮碗',     x: 97,  y: 131, z: 0,  elevated: false, warm: false },
       waterBowl:    { id: 'waterBowl',    name: '饮水点',     x: 97,  y: 151, z: 0,  elevated: false, warm: false },
       litterBox:    { id: 'litterBox',    name: '猫砂盆',     x: 114, y: 176, z: 0,  elevated: false, warm: false },
@@ -651,6 +655,10 @@
       shiver:       '🥶 冻得瑟瑟发抖',
       warm_heater:  '🔥 围着暖炉烤火',
       sick:         '🤒 不舒服生病了',
+      hide_box:     '📦 钻纸箱里晃动中',
+      hide_under:   '👀 躲在家具底下',
+      scratch_furn: '🐾 站立疯狂磨爪!',
+      at_vet:       '🏥 宠物医院住院中',
       stretch:      '🤸 抬屁股伸懒腰',
       side_stretch: '📏 侧躺伸大懒腰',
       belly_up:     '☁️ 躺倒露肚皮',

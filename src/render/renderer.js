@@ -300,10 +300,10 @@
         this.px(bx + 1, by + 10, 34, 14, '#e58e8e');
         this.px(bx + 1, by + 10, 34, 3, '#f7c6c6');
         this.px(bx + 3, by + 15, 30, 1, '#d67676');
-        // 床脚与阴影
-        this.px(bx + 1, by + 24, 3, 3, '#582f0e');
-        this.px(bx + 32, by + 24, 3, 3, '#582f0e');
-        this.px(bx + 2, by + 26, 32, 2, 'rgba(40,20,10,0.22)');
+        // 床脚与高脚镂空床底暗缝（猫和电动老鼠可以钻进去！）
+        this.px(bx + 1, by + 24, 3, 5, '#582f0e');
+        this.px(bx + 32, by + 24, 3, 5, '#582f0e');
+        this.px(bx + 4, by + 24, 28, 5, 'rgba(26, 14, 8, 0.56)');
       }
 
       // === 中心编织地毯 ===
@@ -326,7 +326,23 @@
         this.px(15, 86, 7, 6, '#ffcad4');
         this.px(40, 86, 7, 6, '#bde0fe');
       }
-      this.px(10, 109, 42, 3, 'rgba(40,20,10,0.22)');
+      // 沙发木脚 + 镂空沙发底暗缝（社恐猫和老鼠会钻进去！）
+      this.px(9, 109, 3, 4, '#582f0e');
+      this.px(50, 109, 3, 4, '#582f0e');
+      this.px(12, 109, 38, 4, 'rgba(26, 14, 8, 0.54)');
+      // 耐久度偏低时显示真实猫抓痕与脱线毛丝！
+      const sofaDur = (game.durability && typeof game.durability.sofa === 'number') ? game.durability.sofa : 100;
+      if (sofaDur < 62) {
+        this.px(48, 95, 5, 1, '#fff3d6');
+        this.px(49, 98, 4, 1, '#6b2c20');
+        this.px(47, 101, 5, 1, '#fff3d6');
+        this.px(52, 103, 2, 2, isCream ? '#f5ebe0' : '#f29e86');
+      }
+      if (sofaDur < 32) {
+        this.px(14, 96, 6, 1, '#6b2c20');
+        this.px(15, 99, 5, 1, '#fff3d6');
+        this.px(35, 97, 5, 1, '#6b2c20');
+      }
 
       // === 右侧多层高猫爬架 (可升级为豪华城堡猫爬架！) ===
       const isCastle = game.furniture && game.furniture.castleTree;
@@ -335,6 +351,13 @@
       this.px(118, 40, 5, 56, isCastle ? '#e2d4f0' : '#bc8a5f');
       for (let y = 44; y < 94; y += 3) {
         this.px(118, y, 5, 1, isCastle ? '#ffd166' : '#e6ccb2');
+      }
+      // 猫爬架立柱麻绳抓损起毛效果
+      const treeDur = (game.durability && typeof game.durability.tree === 'number') ? game.durability.tree : 100;
+      if (treeDur < 65) {
+        this.px(116, 82, 2, 1, '#e6ccb2');
+        this.px(123, 86, 2, 1, '#e6ccb2');
+        this.px(116, 89, 2, 1, '#d4a373');
       }
       // 猫窝小木箱 / 城堡门洞
       this.px(112, 78, 22, 16, isCastle ? '#b8a0d2' : '#c08552');
@@ -396,12 +419,20 @@
         }
       }
 
-      // === 快递纸箱 (左下角，猫的最爱！买新家具时附带“新快递”光效) ===
-      this.px(12, 156, 26, 18, '#c68b59');
-      this.px(15, 159, 20, 13, '#6f4518');
-      this.px(9, 160, 4, 11, '#ddb892');
-      this.px(37, 160, 4, 11, '#ddb892');
-      if (game.boxMagicTimer > 0 && Math.floor(t * 4) % 2 === 0) {
+      // === 快递纸箱（有猫钻进去 hide_box 时完全看不见猫，但纸箱会一阵一阵左右晃动！） ===
+      const hasBoxHider = game.cats && game.cats.some((c) => c.state === 'hide_box');
+      const wobBurst = hasBoxHider && (Math.floor(t * 1.4) % 2 === 0);
+      const bxOff = wobBurst ? (Math.floor(t * 20) % 2 === 0 ? -1 : 1) : 0;
+      this.px(12 + bxOff, 156, 26, 18, '#c68b59');
+      this.px(15 + bxOff, 159, 20, 13, '#6f4518');
+      this.px(9 + bxOff, 160, 4, 11, '#ddb892');
+      this.px(37 + bxOff, 160, 4, 11, '#ddb892');
+      if (wobBurst) {
+        // 左右晃动小动感线（提示玩家点纸箱可以把里面的猫赶出来！）
+        this.px(7, 162, 1, 3, '#fff3d6');
+        this.px(42, 162, 1, 3, '#fff3d6');
+        this.px(21 + bxOff, 153, 8, 1, '#ffe6a7');
+      } else if (game.boxMagicTimer > 0 && Math.floor(t * 4) % 2 === 0) {
         this.px(19, 153, 12, 2, '#ffe6a7');
       }
 
@@ -678,11 +709,45 @@
     }
 
     drawCat(cat, game, t) {
-      if (cat.state === 'fight') return; // 打架时统一画成卡通烟雾团
+      // 打架烟雾团、住院不在家(at_vet)、或钻进晃动纸箱(hide_box)时不画整只猫！
+      if (cat.state === 'fight' || cat.state === 'at_vet' || cat.state === 'hide_box') return;
 
       const meta = cat.breedMeta || {};
       const indoorTemp = game.getIndoorTemp ? game.getIndoorTemp() : 22;
       let { body, stripe, belly, ear, eye } = cat.palette;
+
+      // 躲在床底 / 沙发底镂空暗缝里：只露出一半眨眼猫脑袋，或者一截左右晃动的尾巴！
+      if (cat.state === 'hide_under') {
+        const hx = Math.round(cat.x);
+        const hy = Math.round(cat.y);
+        if (cat.hidePeek === 'tail') {
+          const sw = Math.round(Math.sin(t * 6) * 2);
+          this.px(hx + 2, hy - 1, 6, 2, body);
+          this.px(hx + 4, hy - 1, 2, 2, stripe);
+          this.px(hx + 7, hy - 1 + Math.round(sw * 0.5), 4, 2, meta.specialDora ? '#e63946' : body);
+          if (!meta.specialDora) this.px(hx + 9, hy - 1 + Math.round(sw * 0.5), 2, 2, stripe);
+        } else {
+          // 从缝隙里警惕探出半个小猫脑袋并眨眼！
+          const blink = (Math.floor(t * 2) % 8) === 0;
+          if (meta.specialDora) {
+            this.px(hx + 2, hy - 3, 8, 4, '#1e96fc');
+            this.px(hx + 3, hy - 1, 6, 2, '#ffffff');
+            this.px(hx + 4, hy - 2, 1, 1, '#111');
+            this.px(hx + 7, hy - 2, 1, 1, '#111');
+            this.px(hx + 5, hy - 1, 2, 1, '#e63946');
+          } else {
+            this.px(hx + 2, hy - 2, 8, 3, body);
+            this.px(hx + 2, hy - 3, 2, 1, cat.breedId === 'siamese' ? stripe : body);
+            this.px(hx + 8, hy - 3, 2, 1, cat.breedId === 'siamese' ? stripe : body);
+            if (!blink) {
+              this.px(hx + 4, hy - 1, 1, 1, cat.oddEyes ? '#4cc9f0' : eye);
+              this.px(hx + 7, hy - 1, 1, 1, cat.oddEyes ? '#ffb703' : eye);
+            }
+            this.px(hx + 5, hy, 2, 1, '#ff9ebb');
+          }
+        }
+        return;
+      }
 
       // 梗 #9：⛏️ 暹罗猫随室温动态变“挖煤工”（越冷脸耳越焦黑，越暖越浅！）
       if (cat.breedId === 'siamese') {
@@ -832,6 +897,27 @@
           }
           this.px(gx + 11, oy + 7, 2, 1, stripe);
         }
+      } else if (cat.state === 'scratch_furn') {
+        // 🐾 站立高举前爪狂抓沙发 / 猫爬架磨爪！
+        const sc = Math.floor(t * 10) % 2;
+        const facingLeft = cat.dir < 0;
+        // 挺直身体与稳站后腿
+        this.px(gx + 3, oy, 6, 7, body);
+        this.px(gx + 4, oy + 2, 4, 5, belly);
+        this.px(gx + 3, oy + 7, 2, 2, body);
+        this.px(gx + 7, oy + 7, 2, 2, body);
+        // 高举交替狂抓家具的两只前爪！
+        const pawX = facingLeft ? gx : gx + 9;
+        this.px(pawX, oy - 1 + sc * 2, 3, 2, belly);
+        this.px(pawX, oy + 2 - sc * 2, 3, 2, belly);
+        // 认真专注的猫头
+        this.px(gx + 3, oy - 5, 6, 5, body);
+        this.px(gx + 3, oy - 6, 2, 1, cat.breedId === 'siamese' ? stripe : body);
+        this.px(gx + 7, oy - 6, 2, 1, cat.breedId === 'siamese' ? stripe : body);
+        this.px(gx + 4, oy - 5, 1, 1, ear);
+        this.px(gx + 7, oy - 5, 1, 1, ear);
+        this.px(facingLeft ? gx + 4 : gx + 7, oy - 3, 1, 2, eye);
+        this.drawMoodTail(facingLeft ? gx + 9 : gx + 1, oy + 7, cat, t, facingLeft ? 1 : -1);
       } else if (cat.state === 'crab_walk') {
         // 🦀 螃蟹步横着走：高高弓起背，四腿一蹦一蹦侧身横跳！
         const hop = Math.floor(t * 12) % 2;
@@ -1516,18 +1602,26 @@
 
       this.drawRoom(game, t);
 
-      // 绘制地板上的电动小老鼠
+      // 绘制地板上或钻进家具底露尾巴/天线的电动小老鼠
       if (game.rcMouse && game.rcMouse.active) {
         const mx = Math.round(game.rcMouse.x);
         const my = Math.round(game.rcMouse.y);
-        const right = game.rcMouse.vx >= 0;
-        this.px(mx - 2, my + 2, 6, 1, 'rgba(35,18,10,0.22)');
-        this.px(right ? mx - 4 : mx + 4, my, 2, 1, '#ff8fab'); // 粉尾巴
-        this.px(mx - 2, my - 2, 6, 3, '#9ea7b0');              // 灰鼠身
-        this.px(right ? mx + 4 : mx - 3, my - 1, 1, 1, '#e63946'); // 红鼻
-        this.px(right ? mx + 1 : mx - 1, my - 3, 2, 1, '#ff8fab'); // 圆耳
-        this.px(mx, my - 5, 1, 3, '#495057');                  // 天线
-        if (Math.floor(t * 8) % 2 === 0) this.px(mx, my - 6, 1, 1, '#ff4d6d'); // 闪灯
+        if (game.rcMouse.stuckUnder) {
+          // 钻进床底/沙发底：只露出扭动粉尾巴 + 闪红灯天线！
+          const wig = Math.floor(t * 10) % 2;
+          this.px(mx - 3, my + 1, 5, 1, '#ff8fab');
+          this.px(mx + 2, my - 2, 1, 4, '#495057');
+          if (wig) this.px(mx + 2, my - 3, 2, 2, '#ff4d6d');
+        } else {
+          const right = game.rcMouse.vx >= 0;
+          this.px(mx - 2, my + 2, 6, 1, 'rgba(35,18,10,0.22)');
+          this.px(right ? mx - 4 : mx + 4, my, 2, 1, '#ff8fab'); // 粉尾巴
+          this.px(mx - 2, my - 2, 6, 3, '#9ea7b0');              // 灰鼠身
+          this.px(right ? mx + 4 : mx - 3, my - 1, 1, 1, '#e63946'); // 红鼻
+          this.px(right ? mx + 1 : mx - 1, my - 3, 2, 1, '#ff8fab'); // 圆耳
+          this.px(mx, my - 5, 1, 3, '#495057');                  // 天线
+          if (Math.floor(t * 8) % 2 === 0) this.px(mx, my - 6, 1, 1, '#ff4d6d'); // 闪灯
+        }
       }
 
       // 按地板 Y 坐标深度排序，保证前景猫遮挡后景猫

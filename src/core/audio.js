@@ -195,6 +195,12 @@
       this.hiss();
     },
 
+    /** 站立抓挠沙发/猫爬架的沙沙磨爪声 */
+    scratch() {
+      this._tone(240, 170, 0.055, 'sawtooth', 0.032, 0);
+      this._tone(290, 190, 0.055, 'sawtooth', 0.028, 0.07);
+    },
+
     click() {
       this._tone(680, 520, 0.035, 'triangle', 0.04, 0);
     },

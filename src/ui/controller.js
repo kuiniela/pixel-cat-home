@@ -33,6 +33,7 @@
     const btnWeatherQuick = document.getElementById('btnWeatherQuick');
     const btnHeaterQuick = document.getElementById('btnHeaterQuick');
     const btnAirConQuick = document.getElementById('btnAirConQuick');
+    const vetStatusChip = document.getElementById('vetStatusChip');
     const fxLayer = document.getElementById('fxLayer');
     const catMiniCard = document.getElementById('catMiniCard');
     const toastEl = document.getElementById('toast');
@@ -131,6 +132,15 @@
         btnAirConQuick.textContent = game.airConOn ? '❄️ 空调24°' : '❄️ 空调关';
         btnAirConQuick.classList.toggle('active', Boolean(game.airConOn));
       }
+      if (vetStatusChip) {
+        const atVetCat = game.cats.find((c) => c.state === 'at_vet');
+        if (atVetCat) {
+          vetStatusChip.style.display = 'inline-flex';
+          vetStatusChip.textContent = `🏥 ${atVetCat.name}住院 ${Math.ceil(atVetCat.vetTimer || 0)}s`;
+        } else {
+          vetStatusChip.style.display = 'none';
+        }
+      }
 
       // 点击撸猫后展示 4 秒轻量 MBTI 名片（展示大名+小名）
       const inspected = game.inspectTimer > 0 && game.cats.find((c) => c.id === game.selectedCatId);
@@ -226,20 +236,25 @@
       if (e.target === modalOverlay) closeModal();
     });
 
-    // ============ 逗猫玩具箱弹窗（选择羽毛逗猫棒 / 电动小老鼠） ============
+    // ============ 逗猫玩具箱弹窗（选择羽毛逗猫棒 / 电动小老鼠，含电量与掏出按钮） ============
     function openPlayModal() {
       const wandOn = Boolean(game.wandMode);
       const hasMouse = Boolean(game.furniture.rcMouse);
       const mouseOn = Boolean(game.rcMouse && game.rcMouse.active);
+      const mouseBat = Math.ceil((game.rcMouse && game.rcMouse.battery) || 0);
+      const stuckWhere = game.rcMouse && game.rcMouse.stuckUnder;
 
       const mouseAction = hasMouse
-        ? `<button id="btnPickMouse" class="mini-btn ${mouseOn ? 'danger' : 'primary'}">${mouseOn ? '收起老鼠' : '放出乱跑'}</button>`
+        ? `<button id="btnPickMouse" class="mini-btn ${mouseOn ? 'danger' : 'primary'}">${mouseOn ? '提前收回' : '放出乱跑(30s)'}</button>`
         : `<button id="btnBuyMouseNow" class="mini-btn gold-btn">去商店买 (💰55)</button>`;
 
-      // 打开逗猫菜单时不要强制关掉正在举着的逗猫棒，保留状态让用户自己选
+      const mouseStatusTag = mouseOn
+        ? `<span class="owned-tag">${stuckWhere ? `钻进${stuckWhere === 'bed' ? '床底' : '沙发底'}!` : `🔋剩 ${mouseBat}s`}</span>`
+        : '';
+
       modalTitle.textContent = '🎣 选择逗猫玩具';
       modalBody.innerHTML = `
-        <p class="modal-tip">选一种玩具陪猫猫玩耍吧！两者甚至可以同时开，看看全屋谁最疯~</p>
+        <p class="modal-tip">选一种玩具陪猫猫玩耍吧！电动老鼠每次充满电可跑 30 秒，还会钻进床底/沙发底哦~</p>
         <div class="card-list">
           <div class="card-item">
             <div class="card-left">
@@ -250,8 +265,8 @@
           </div>
           <div class="card-item">
             <div class="card-left">
-              <div class="card-title">🐭 电动小老鼠 ${mouseOn ? '<span class="owned-tag">全屋疯跑中</span>' : ''}</div>
-              <div class="card-sub">全屋无规则急转乱窜！汤姆猫会狂追，机器猫会吓得跳上高处~</div>
+              <div class="card-title">🐭 电动小老鼠 ${mouseStatusTag}</div>
+              <div class="card-sub">全屋无规则急转乱窜！钻进床底/沙发底时，点缝隙即可掏出~</div>
             </div>
             ${mouseAction}
           </div>
@@ -436,10 +451,31 @@
           ? `<p class="modal-tip">🌟 <strong>隐藏限定彩蛋猫</strong>：拥有独一无二的像素外形与专属彩蛋交互（放电动小老鼠试试看！）</p>`
           : '';
 
+      const durBar =
+        tab === 'furniture'
+          ? (() => {
+              const sDur = Math.round((game.durability && game.durability.sofa) ?? 100);
+              const tDur = Math.round((game.durability && game.durability.tree) ?? 100);
+              return `
+                <div class="card-item" style="margin-bottom:8px">
+                  <div class="card-left">
+                    <div class="card-title">🧵 家具磨爪耐久：🛋️沙发 ${sDur}% · 🏰爬架 ${tDur}%</div>
+                    <div class="card-sub">猫站立磨爪会损耗耐久并出现抓痕，可随时花 💰15 翻新修补</div>
+                  </div>
+                  <div class="pool-actions">
+                    ${sDur < 96 ? `<button class="mini-btn primary" data-repair="sofa">修沙发💰15</button>` : ''}
+                    ${tDur < 96 ? `<button class="mini-btn primary" data-repair="tree">修爬架💰15</button>` : ''}
+                    ${sDur >= 96 && tDur >= 96 ? `<span class="owned-tag">完好</span>` : ''}
+                  </div>
+                </div>
+              `;
+            })()
+          : '';
+
       const bodyHtml =
         tab === 'goldfish'
           ? goldfishTabHtml
-          : `<p class="modal-tip">余额：💰 ${Math.floor(game.coins)} 猫币 · 🐟 ${Math.floor(game.goldFish)} 金鱼干</p>${specialHint}${useCardBar}${renderGrid(tab)}`;
+          : `<p class="modal-tip">余额：💰 ${Math.floor(game.coins)} 猫币 · 🐟 ${Math.floor(game.goldFish)} 金鱼干</p>${specialHint}${durBar}${useCardBar}${renderGrid(tab)}`;
 
       openModal('🛍️ 像素猫窝商店', tabs + bodyHtml);
 
@@ -459,6 +495,11 @@
           } else if (res) {
             openShopModal(tab);
           }
+        };
+      });
+      modalBody.querySelectorAll('[data-repair]').forEach((b) => {
+        b.onclick = () => {
+          if (game.repairFurniture(b.dataset.repair)) openShopModal('furniture');
         };
       });
       const btnUseCard = document.getElementById('btnUseRenameCard');
@@ -595,7 +636,15 @@
         const shownName = game.getDisplayName(c);
         const alphaBadge = alphaId === c.id ? `<span class="alpha-tag">👑 猫窝老大</span>` : '';
         const oddBadge = c.oddEyes ? `<span class="odd-eye-tag">👁️ 异瞳</span>` : '';
-        const sickBadge = c.sick ? `<span class="sick-tag">${c.sick === 'hairball' ? '🤢 毛球症' : '🤧 感冒'}</span>` : '';
+        const vetBadge = c.state === 'at_vet'
+          ? `<span class="sick-tag" style="background:#0077b6;color:#caf0f8">🏥 住院中(${Math.ceil(c.vetTimer || 0)}s)</span>`
+          : '';
+        const sickBadge = (c.sick && c.state !== 'at_vet')
+          ? `<span class="sick-tag">${c.sick === 'hairball' ? '🤢 毛球症' : '🤧 感冒'}</span>`
+          : '';
+        const vetActionBtn = (c.sick && c.state !== 'at_vet')
+          ? `<div style="margin-top:6px;display:flex;justify-content:flex-end"><button class="mini-btn primary" data-vet="${c.id}">🏥 送去宠物医院住院 (💰30)</button></div>`
+          : '';
         const isMale = c.gender !== 'female';
         const genderBadge = `<span class="gender-tag ${isMale ? 'male' : 'female'}">${isMale ? '♂' : '♀'}</span>`;
         const temperament = game.isStubborn(c) ? '倔脾气(爱争老大)' : (c.submittedToId ? '已服从老大' : '温顺好说话');
@@ -607,6 +656,7 @@
               ${genderBadge}
               ${alphaBadge}
               ${oddBadge}
+              ${vetBadge}
               ${sickBadge}
               <span class="mbti-badge" style="background:${mi.color}">${c.mbti}</span>
               <span class="cat-state-tag">${st}</span>
@@ -620,6 +670,7 @@
               <div class="stat-row"><span>心情</span><div class="bar"><i style="width:${Math.round(c.mood)}%;background:#ff8fab"></i></div></div>
               <div class="stat-row"><span>便意</span><div class="bar"><i style="width:${Math.round(c.bladder)}%;background:#c68b59"></i></div></div>
             </div>
+            ${vetActionBtn}
           </div>
         `;
       }).join('');
@@ -671,7 +722,16 @@
         </div>
         <div class="card-list">
           <div class="card-item">
-            <div class="card-left"><div class="card-title">🐭 电动鼠 / ❄️ 下雪 / ☕ 推杯 / 😾 老吴</div><div class="card-sub">快速体验 V0.5 全部趣味交互事件</div></div>
+            <div class="card-left"><div class="card-title">📦 躲纸箱 / 👀 钻底 / 🐾 磨爪 / 🐭 鼠钻底</div><div class="card-sub">一键测试 V0.5.2 躲藏摇晃、站立磨爪掉耐久与掏老鼠</div></div>
+            <div class="pool-actions">
+              <button id="btnTestBoxHide" class="mini-btn primary">晃箱</button>
+              <button id="btnTestUnderHide" class="mini-btn primary">钻底</button>
+              <button id="btnTestScratchFurn" class="mini-btn">磨爪</button>
+              <button id="btnTestMouseUnder" class="mini-btn">鼠钻底</button>
+            </div>
+          </div>
+          <div class="card-item">
+            <div class="card-left"><div class="card-title">🐭 电动鼠 / ❄️ 下雪 / ☕ 推杯 / 😾 老吴</div><div class="card-sub">快速体验天气、电动老鼠与经典互动事件</div></div>
             <div class="pool-actions">
               <button id="btnTestMouse" class="mini-btn primary">老鼠</button>
               <button id="btnTestSnow" class="mini-btn">下雪</button>
@@ -728,6 +788,11 @@
       modalBody.querySelectorAll('[data-pose]').forEach((b) => {
         b.onclick = () => { closeModal(); game.triggerPoseDemo(b.dataset.pose); };
       });
+      modalBody.querySelectorAll('[data-vet]').forEach((b) => {
+        b.onclick = () => {
+          if (game.sendCatToVet(b.dataset.vet)) openCatsModal('owned');
+        };
+      });
 
       const btnOpenNormal = document.getElementById('btnOpenBoxNormal');
       if (btnOpenNormal) {
@@ -758,6 +823,14 @@
 
       const btnTestBird = document.getElementById('btnTestBird');
       if (btnTestBird) btnTestBird.onclick = () => { closeModal(); game.spawnWindowBird(); };
+      const btnTestBoxHide = document.getElementById('btnTestBoxHide');
+      if (btnTestBoxHide) btnTestBoxHide.onclick = () => { closeModal(); game.triggerHideCorner('box'); };
+      const btnTestUnderHide = document.getElementById('btnTestUnderHide');
+      if (btnTestUnderHide) btnTestUnderHide.onclick = () => { closeModal(); game.triggerHideCorner('under'); };
+      const btnTestScratchFurn = document.getElementById('btnTestScratchFurn');
+      if (btnTestScratchFurn) btnTestScratchFurn.onclick = () => { closeModal(); game.triggerScratchFurniture(); };
+      const btnTestMouseUnder = document.getElementById('btnTestMouseUnder');
+      if (btnTestMouseUnder) btnTestMouseUnder.onclick = () => { closeModal(); game.triggerMouseHideUnder(); };
       const btnTestMouse = document.getElementById('btnTestMouse');
       if (btnTestMouse) btnTestMouse.onclick = () => { closeModal(); game.toggleRcMouse(!game.rcMouse.active); };
       const btnTestSnow = document.getElementById('btnTestSnow');
