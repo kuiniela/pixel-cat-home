@@ -1062,21 +1062,47 @@
         this.px(facingLeft ? gx + 4 : gx + 7, oy - 3, 1, 2, eye);
         this.drawMoodTail(facingLeft ? gx + 9 : gx + 1, oy + 7, cat, t, facingLeft ? 1 : -1);
       } else if (cat.state === 'crab_walk') {
-        // 🦀 螃蟹步横着走：高高弓起背，四腿一蹦一蹦侧身横跳！
+        // 🦀 真实猫咪螃蟹步：高高弓起炸毛拱背 + 清晰探出的侧前方飞机耳大眼猫脑袋 + 炸毛倒钩耷拉下垂大尾巴，四腿绷直一蹦一蹦横跳！
         const hop = Math.floor(t * 12) % 2;
         const hy = oy - hop * 2;
-        this.px(gx + 1, hy + 1, 10, 5, body);
-        this.px(gx + 3, hy - 1, 6, 2, body);
-        this.px(gx + 4, hy - 1, 2, 2, stripe);
-        this.px(gx + 7, hy, 2, 2, stripe);
-        this.px(gx + 2, hy + 6, 2, 3, body);
-        this.px(gx + 8, hy + 6, 2, 3, body);
-        this.px(gx + 3, hy + 2, 6, 4, body);
-        this.px(gx + 2, hy + 1, 2, 1, stripe); // 飞机耳
-        this.px(gx + 8, hy + 1, 2, 1, stripe);
-        this.px(gx + 4, hy + 3, 1, 2, '#ffe66d');
-        this.px(gx + 7, hy + 3, 1, 2, '#ffe66d');
-        this.px(gx + 11, hy - 2, 2, 5, stripe); // 炸毛竖尾
+        const flip = cat.dir < 0;
+        const bx = gx + (flip ? 2 : 0);
+
+        // 1. 高高弓起的拱桥炸毛背 + 绷直弹簧四肢
+        this.px(bx + 2, hy - 2, 6, 3, body);              // 高弓驼峰背
+        this.px(bx + 3, hy - 3, 4, 1, stripe);            // 背脊炸毛刺
+        this.px(bx + 1, hy + 1, 8, 4, body);              // 侧身躯干
+        this.px(bx + 3, hy + 4, 4, 1, belly);             // 肚皮轮廓
+        this.px(bx + 3, hy - 1, 2, 2, stripe);
+        this.px(bx + 6, hy, 2, 2, stripe);
+        // 四条绷直小腿（蹦跳时微微收拢）
+        this.px(bx + 2, hy + 5, 2, 4 - hop, body);
+        this.px(bx + 7, hy + 5, 2, 4 - hop, body);
+
+        // 2. 清晰独立探出在侧前方的猫脑袋（带肩颈分界、压平飞机耳、大亮眼、小粉鼻！）
+        const hx = flip ? gx - 3 : gx + 7;
+        const headY = hy + 1;
+        this.px(hx, headY, 7, 5, body);
+        this.px(flip ? hx + 6 : hx, headY + 1, 1, 3, stripe); // 肩颈清晰轮廓分界！
+        // 两侧明显压平的飞机耳 + 粉内耳
+        this.px(hx - 2, headY + 1, 2, 1, cat.breedId === 'siamese' ? stripe : body);
+        this.px(hx + 7, headY + 1, 2, 1, cat.breedId === 'siamese' ? stripe : body);
+        this.px(hx, headY, 2, 1, ear);
+        this.px(hx + 5, headY, 2, 1, ear);
+        if (cat.breedId === 'siamese') this.px(hx + 1, headY + 1, 5, 3, stripe);
+        // 警惕睁圆的大亮眼 + 小粉鼻
+        this.px(hx + 1, headY + 1, 2, 2, '#ffe66d'); this.px(hx + 2, headY + 1, 1, 2, '#111111');
+        this.px(hx + 4, headY + 1, 2, 2, '#ffe66d'); this.px(hx + 5, headY + 1, 1, 2, '#111111');
+        this.px(hx + 3, headY + 3, 1, 1, '#ff9ebb');
+
+        // 3. 炸毛变粗的「倒钩耷拉下垂尾」（从高翘屁股后方向下垂落并随跳跃微晃！）
+        const tailDir = flip ? 1 : -1;
+        const tailRootX = flip ? bx + 9 : bx - 1;
+        const tailTipX = tailRootX + tailDir;
+        this.px(tailRootX, hy + 1, 2, 2, body);             // 尾根微拱
+        this.px(tailTipX, hy + 2, 3, 5, body);              // 炸毛粗尾向下耷拉！
+        this.px(tailTipX + (flip ? 1 : 0), hy + 3, 2, 2, stripe);
+        this.px(tailTipX + (flip ? 1 : 0), hy + 6, 2, 2, stripe); // 尾尖下垂贴近地面！
       } else if (cat.state === 'catnip_high') {
         // 🌿 吸猫薄荷上头：打滚扭动 + 超大圆瞳 + 飘粉星！
         const roll = Math.floor(t * 6) % 2;
