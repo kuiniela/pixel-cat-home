@@ -1958,22 +1958,48 @@
       Audio.jump();
     }
 
-    /** 计算当前高台正下方附近的自然落地地板点（禁止跨屏斜飞，且尽量避开地板上已有猫猫防止重叠！） */
-    _nearbyFloorPoint(x, y, excludeCatId = null) {
-      let best = null;
-      for (let attempt = 0; attempt < 6; attempt++) {
-        const cand = {
-          x: clamp(x + rand(-14, 14), C.FLOOR_BOUNDS.minX + 2, C.FLOOR_BOUNDS.maxX - 2),
-          y: clamp(Math.max(y + rand(8, 18), C.FLOOR_BOUNDS.minY + 2), C.FLOOR_BOUNDS.minY, C.FLOOR_BOUNDS.maxY - 4),
-          z: 0,
-        };
-        best = cand;
-        const crowded = this.cats.some(
-          (c) => c.id !== excludeCatId && c.z < 1 && c.state !== 'at_vet' && dist(c.x, c.y, cand.x, cand.y) < 15
-        );
-        if (!crowded) return cand;
+    /** 判断地板坐标是否撞进实心立式家具占地（鱼缸、暖炉、纸箱），防止猫站在家具玻璃/机身里穿模！ */
+    _isBlockedByFurniture(x, y, cat = null) {
+      // 1. 发光像素鱼缸占地 (x: 4..25, y: 122..143)
+      if (this.furniture.fishTank && x >= 2 && x <= 25 && y >= 118 && y <= 143) return true;
+      // 2. 复古小太阳暖炉占地 (x: 47..65, y: 174..190)
+      if (this.furniture.heater && x >= 44 && x <= 65 && y >= 172 && y <= 190) return true;
+      // 3. 快递纸箱占地 (x: 11..39, y: 155..174)，除非猫正是要去钻纸箱
+      const goingToBox = cat && (cat.spotId === 'cardboardBox' || cat.state === 'hide_box' || cat.state === 'stress');
+      if (!goingToBox && x >= 8 && x <= 38 && y >= 153 && y <= 174) return true;
+      return false;
+    }
+
+    /** 找到一个既不撞家具、又和其他地板猫保持充足间距的安全地板点 */
+    _pickClearFloorPoint(baseX, baseY, spreadX = 36, spreadY = 24, excludeCatId = null) {
+      let best = {
+        x: clamp(baseX, C.FLOOR_BOUNDS.minX + 4, C.FLOOR_BOUNDS.maxX - 4),
+        y: clamp(baseY, C.FLOOR_BOUNDS.minY + 4, C.FLOOR_BOUNDS.maxY - 6),
+        z: 0,
+      };
+      let bestScore = -999;
+      for (let attempt = 0; attempt < 10; attempt++) {
+        const cx = clamp(baseX + rand(-spreadX, spreadX), C.FLOOR_BOUNDS.minX + 4, C.FLOOR_BOUNDS.maxX - 4);
+        const cy = clamp(baseY + rand(-spreadY, spreadY), C.FLOOR_BOUNDS.minY + 4, C.FLOOR_BOUNDS.maxY - 6);
+        if (this._isBlockedByFurniture(cx, cy)) continue;
+        let minD = 999;
+        for (const other of this.cats) {
+          if (other.id === excludeCatId || other.z >= 1 || other.state === 'at_vet' || other.state === 'hide_box' || other.state === 'hide_under') continue;
+          const d = dist(cx, cy, other.x, other.y);
+          if (d < minD) minD = d;
+        }
+        if (minD >= 22) return { x: cx, y: cy, z: 0 };
+        if (minD > bestScore) {
+          bestScore = minD;
+          best = { x: cx, y: cy, z: 0 };
+        }
       }
       return best;
+    }
+
+    /** 计算当前高台正下方附近的自然落地地板点（禁止跨屏斜飞，且避开家具和地板上已有猫猫！） */
+    _nearbyFloorPoint(x, y, excludeCatId = null) {
+      return this._pickClearFloorPoint(x, Math.max(y + 12, C.FLOOR_BOUNDS.minY + 4), 18, 10, excludeCatId);
     }
 
     /**
@@ -2567,15 +2593,16 @@
         }
       }
 
-      // 8. 在地板悠闲闲逛（天冷时缩短地板停留时间！）
+      // 8. 在地板悠闲闲逛（天冷时缩短地板停留时间，且主动避开家具和其他猫猫！）
       if (cat.z > 0.5) {
-        this._startJump(cat, this._nearbyFloorPoint(cat.x, cat.y), 'wander', 10);
+        this._startJump(cat, this._nearbyFloorPoint(cat.x, cat.y, cat.id), 'wander', 10);
       } else {
         this._releaseSpot(cat);
         cat.z = 0;
         cat.state = 'wander';
-        cat.targetX = clamp(cat.x + rand(-36, 36), C.FLOOR_BOUNDS.minX + 4, C.FLOOR_BOUNDS.maxX - 4);
-        cat.targetY = clamp(cat.y + rand(-24, 24), C.FLOOR_BOUNDS.minY + 4, C.FLOOR_BOUNDS.maxY - 4);
+        const pt = this._pickClearFloorPoint(cat.x, cat.y, 38, 24, cat.id);
+        cat.targetX = pt.x;
+        cat.targetY = pt.y;
         cat.stateTimer = isCold ? rand(2.2, 3.8) : rand(4.5, 7.5);
       }
     }
@@ -3796,29 +3823,52 @@
         this._updateCat(cat, dt);
       }
 
-      // 地板猫猫防重叠软推离：防止两只自由活动的地板猫叠在同一个像素坐标出现“半截身子穿模/高度错乱”！
-      const freeStates = new Set([
-        'wander', 'sit', 'loaf', 'belly_up', 'side_stretch', 'stretch',
-        'groom', 'scratch_ear', 'sleep', 'stand', 'shiver', 'warm_heater', 'sick', 'hiss',
+      // 1) 地板猫猫避开实心家具占地（鱼缸、暖炉、纸箱），避免半截身子穿进鱼缸玻璃里！
+      for (const c of this.cats) {
+        if (c.z >= 1 || c.state === 'jump' || c.state === 'at_vet' || c.state === 'hide_box' || c.state === 'hide_under' || c.state === 'stress') continue;
+        if (this.furniture.fishTank && c.x >= 2 && c.x <= 25 && c.y >= 118 && c.y <= 143) {
+          c.x = Math.min(C.FLOOR_BOUNDS.maxX, c.x + 42 * dt);
+        }
+        if (this.furniture.heater && c.x >= 44 && c.x <= 65 && c.y >= 172 && c.y <= 190) {
+          c.y = Math.max(C.FLOOR_BOUNDS.minY, c.y - 36 * dt);
+        }
+      }
+
+      // 2) 全动作地板猫猫椭圆防重叠错开机制（除主动双猫贴贴/互舔/打架外，无论坐/睡/伸懒腰/揣手/舔毛/走路都尽量错开，绝不叠在一起！）
+      const pairedStates = new Set([
+        'cuddle', 'mutual_groom', 'fight', 'standoff', 'chew_pause',
+        'at_vet', 'hide_box', 'hide_under', 'stress', 'jump', 'jump_slip', 'jump_fall',
       ]);
       for (let i = 0; i < this.cats.length; i++) {
         const a = this.cats[i];
-        if (a.z >= 1 || !freeStates.has(a.state)) continue;
+        if (a.z >= 1 || pairedStates.has(a.state)) continue;
         for (let j = i + 1; j < this.cats.length; j++) {
           const b = this.cats[j];
-          if (b.z >= 1 || !freeStates.has(b.state)) continue;
+          if (b.z >= 1 || pairedStates.has(b.state)) continue;
           const dx = b.x - a.x;
           const dy = b.y - a.y;
-          const d = Math.sqrt(dx * dx + dy * dy);
-          const minSep = (a.state === 'side_stretch' || b.state === 'side_stretch' || a.state === 'belly_up' || b.state === 'belly_up') ? 16 : 13;
-          if (d < minSep) {
-            const nx = d > 0.1 ? dx / d : (i % 2 === 0 ? 1 : -1);
-            const ny = d > 0.1 ? dy / d : 0.4;
-            const push = Math.min(28 * dt, (minSep - d) * 0.5 + 0.5);
-            a.x = clamp(a.x - nx * push, C.FLOOR_BOUNDS.minX, C.FLOOR_BOUNDS.maxX);
-            a.y = clamp(a.y - ny * push, C.FLOOR_BOUNDS.minY, C.FLOOR_BOUNDS.maxY);
-            b.x = clamp(b.x + nx * push, C.FLOOR_BOUNDS.minX, C.FLOOR_BOUNDS.maxX);
-            b.y = clamp(b.y + ny * push, C.FLOOR_BOUNDS.minY, C.FLOOR_BOUNDS.maxY);
+          const wideA = a.state === 'side_stretch' || a.state === 'belly_up' || a.state === 'crab_walk';
+          const wideB = b.state === 'side_stretch' || b.state === 'belly_up' || b.state === 'crab_walk';
+          const minX = (wideA || wideB) ? 20 : 17;
+          const minY = 15;
+          const ex = dx / minX;
+          const ey = dy / minY;
+          const ellDist = Math.sqrt(ex * ex + ey * ey);
+          if (ellDist < 1) {
+            const nx = ellDist > 0.05 ? ex / ellDist : (i % 2 === 0 ? 1 : -1);
+            const ny = ellDist > 0.05 ? ey / ellDist : 0.6;
+            const strength = (1 - ellDist) * 1.1 + 0.15;
+            const pushX = Math.min(34 * dt, strength * minX * 0.55);
+            const pushY = Math.min(30 * dt, strength * minY * 0.55);
+            // 正在吃饭/喝水/拉屎/站立磨爪的猫原地稳住，优先推开旁边路过/闲置的猫！
+            const lockA = a.state === 'eat' || a.state === 'drink' || a.state === 'poop' || a.state === 'bury' || a.state === 'scratch_furn';
+            const lockB = b.state === 'eat' || b.state === 'drink' || b.state === 'poop' || b.state === 'bury' || b.state === 'scratch_furn';
+            const wA = lockA && !lockB ? 0 : (!lockA && lockB ? 1 : 0.5);
+            const wB = 1 - wA;
+            a.x = clamp(a.x - nx * pushX * wA * 2, C.FLOOR_BOUNDS.minX, C.FLOOR_BOUNDS.maxX);
+            a.y = clamp(a.y - ny * pushY * wA * 2, C.FLOOR_BOUNDS.minY, C.FLOOR_BOUNDS.maxY);
+            b.x = clamp(b.x + nx * pushX * wB * 2, C.FLOOR_BOUNDS.minX, C.FLOOR_BOUNDS.maxX);
+            b.y = clamp(b.y + ny * pushY * wB * 2, C.FLOOR_BOUNDS.minY, C.FLOOR_BOUNDS.maxY);
           }
         }
       }

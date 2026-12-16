@@ -51,7 +51,7 @@
       cardboardBox: { id: 'cardboardBox', name: '快递纸箱',   x: 19,  y: 163, z: 0,  elevated: false, warm: true },
       rugCenter:    { id: 'rugCenter',    name: '温暖地毯',   x: 64,  y: 145, z: 0,  elevated: false, warm: true },
       sunbeam:      { id: 'sunbeam',      name: '阳光光斑',   x: 74,  y: 122, z: 0,  elevated: false, warm: true },
-      fishTankView: { id: 'fishTankView', name: '鱼缸观鱼位', x: 26,  y: 132, z: 0,  elevated: false, warm: false },
+      fishTankView: { id: 'fishTankView', name: '鱼缸观鱼位', x: 28,  y: 136, z: 0,  elevated: false, warm: false },
       heaterSpot1:  { id: 'heaterSpot1',  name: '暖炉左边',   x: 37,  y: 180, z: 0,  elevated: false, warm: true },
       heaterSpot2:  { id: 'heaterSpot2',  name: '暖炉右边',   x: 67,  y: 180, z: 0,  elevated: false, warm: true },
       heaterSpot3:  { id: 'heaterSpot3',  name: '暖炉正前方', x: 52,  y: 166, z: 0,  elevated: false, warm: true },

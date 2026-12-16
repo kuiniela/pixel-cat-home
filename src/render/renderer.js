@@ -384,63 +384,6 @@
         this.px(101 + ballSw, 81, 3, 3, '#ff8fab');
       }
 
-      // === 商店限定高颜值家具：发光像素鱼缸（摆在左侧地板，猫会跑来半身站立看鱼！） ===
-      if (game.furniture && game.furniture.fishTank) {
-        // 鱼缸底座柜
-        this.px(5, 134, 19, 8, '#7f5539');
-        this.px(6, 136, 17, 5, '#5c3a21');
-        this.px(6, 142, 17, 2, 'rgba(35,18,10,0.22)');
-        // 玻璃水缸框架
-        this.px(5, 118, 19, 16, '#3d5a80');
-        this.px(7, 120, 15, 12, '#48cae4');
-        this.px(7, 129, 15, 3, '#e9c46a'); // 底部细沙
-        // 摇摆水草
-        const sw = Math.floor(t * 2) % 2;
-        this.px(8, 124, 2, 5, '#2a9d8f');
-        this.px(8 + sw, 122, 2, 2, '#52b788');
-        this.px(19, 125, 2, 4, '#2a9d8f');
-        // 两条游动的小金鱼！
-        const fx1 = 11 + Math.sin(t * 1.6) * 4;
-        const fy1 = 123 + Math.cos(t * 2.2) * 1.5;
-        this.px(fx1, fy1, 3, 2, '#ff6b35');
-        this.px(fx1 + (Math.cos(t * 1.6) > 0 ? -1 : 3), fy1, 1, 2, '#ffd166');
-        const fx2 = 14 + Math.cos(t * 1.2) * 3.5;
-        const fy2 = 126 + Math.sin(t * 1.9) * 1;
-        this.px(fx2, fy2, 2, 2, '#ffd166');
-        // 上升水泡
-        const by = 128 - ((t * 5) % 7);
-        this.px(17, by, 1, 1, '#ffffff');
-        // 夜晚水蓝柔光
-        if (tod === 'night' || tod === 'sunset') {
-          this.ctx.fillStyle = 'rgba(72, 202, 228, 0.16)';
-          this.ctx.beginPath();
-          this.ctx.arc(14, 126, 18, 0, Math.PI * 2);
-          this.ctx.fill();
-        }
-      }
-
-      // === 快递纸箱（有猫钻进去 hide_box 或新领养应激 stress 躲箱内时：看不见猫，但纸箱会左右晃动！） ===
-      const stressInBox = game.cats && game.cats.find((c) => c.state === 'stress' && c.spotId === 'cardboardBox');
-      const hasBoxHider = Boolean(stressInBox) || (game.cats && game.cats.some((c) => c.state === 'hide_box'));
-      const wobBurst = hasBoxHider && (stressInBox ? true : (Math.floor(t * 1.4) % 2 === 0));
-      const bxOff = wobBurst ? (Math.floor(t * (stressInBox ? 16 : 20)) % 2 === 0 ? -1 : 1) : 0;
-      this.px(12 + bxOff, 156, 26, 18, '#c68b59');
-      this.px(15 + bxOff, 159, 20, 13, '#6f4518');
-      this.px(9 + bxOff, 160, 4, 11, '#ddb892');
-      this.px(37 + bxOff, 160, 4, 11, '#ddb892');
-      if (wobBurst) {
-        // 左右晃动小动感线（提示玩家点纸箱安抚新猫或赶出躲藏猫！）
-        this.px(7, 162, 1, 3, '#fff3d6');
-        this.px(42, 162, 1, 3, '#fff3d6');
-        this.px(21 + bxOff, 153, 8, 1, stressInBox ? '#72efdd' : '#ffe6a7');
-      } else if (game.boxMagicTimer > 0 && Math.floor(t * 4) % 2 === 0) {
-        this.px(19, 153, 12, 2, '#ffe6a7');
-      }
-      if (stressInBox) {
-        // 新猫在箱内应激：箱顶冒出蓝色冷汗气泡，提示轻抚纸箱安抚！
-        this.drawBubble(19 + bxOff, 144, 'stress', t);
-      }
-
       // === 打翻在地上的水杯（点它捡回 +4💰） ===
       if (game.shelfCup && game.shelfCup.fallen) {
         const cx = Math.round(game.shelfCup.x);
@@ -448,27 +391,6 @@
         this.px(cx - 5, cy + 2, 11, 3, 'rgba(76, 201, 240, 0.55)');
         this.px(cx - 2, cy - 1, 5, 3, '#fffdf7');
         this.px(cx + 2, cy, 1, 2, '#4cc9f0');
-      }
-
-      // === 商店家具：复古小太阳电暖炉（可点击开关，开启后发暖光招猫烤火！） ===
-      if (game.furniture && game.furniture.heater) {
-        const hx = 48, hy = 176;
-        if (game.heaterOn) {
-          const glowA = 0.22 + Math.sin(t * 5) * 0.05;
-          this.ctx.fillStyle = `rgba(255, 125, 45, ${glowA})`;
-          this.ctx.beginPath();
-          this.ctx.ellipse(hx + 8, hy + 8, 22, 12, 0, 0, Math.PI * 2);
-          this.ctx.fill();
-        }
-        this.px(hx, hy, 16, 12, '#49403c');
-        this.px(hx + 2, hy + 2, 12, 8, '#2b2422');
-        const tubeC = game.heaterOn ? (Math.floor(t * 6) % 2 === 0 ? '#ff6b35' : '#ff9f1c') : '#5e5552';
-        this.px(hx + 3, hy + 4, 10, 1, tubeC);
-        this.px(hx + 3, hy + 7, 10, 1, tubeC);
-        for (let gx = hx + 4; gx <= hx + 12; gx += 3) {
-          this.px(gx, hy + 2, 1, 8, '#7a706c');
-        }
-        this.px(hx + 3, hy + 12, 10, 2, '#38302d');
       }
 
       // === 地板毛线球 ===
@@ -1778,6 +1700,100 @@
       this.ctx.globalAlpha = 1;
     }
 
+    /** 独立立式家具 1：发光像素鱼缸（参与 2.5D 前后遮挡排序，基线 y=142） */
+    drawFishTank(game, t) {
+      const tod = game.timeOfDay;
+      this.px(5, 134, 19, 8, '#7f5539');
+      this.px(6, 136, 17, 5, '#5c3a21');
+      this.px(6, 142, 17, 2, 'rgba(35,18,10,0.22)');
+      this.px(5, 118, 19, 16, '#3d5a80');
+      this.px(7, 120, 15, 12, '#48cae4');
+      this.px(7, 129, 15, 3, '#e9c46a');
+      const sw = Math.floor(t * 2) % 2;
+      this.px(8, 124, 2, 5, '#2a9d8f');
+      this.px(8 + sw, 122, 2, 2, '#52b788');
+      this.px(19, 125, 2, 4, '#2a9d8f');
+      const fx1 = 11 + Math.sin(t * 1.6) * 4;
+      const fy1 = 123 + Math.cos(t * 2.2) * 1.5;
+      this.px(fx1, fy1, 3, 2, '#ff6b35');
+      this.px(fx1 + (Math.cos(t * 1.6) > 0 ? -1 : 3), fy1, 1, 2, '#ffd166');
+      const fx2 = 14 + Math.cos(t * 1.2) * 3.5;
+      const fy2 = 126 + Math.sin(t * 1.9) * 1;
+      this.px(fx2, fy2, 2, 2, '#ffd166');
+      const by = 128 - ((t * 5) % 7);
+      this.px(17, by, 1, 1, '#ffffff');
+      if (tod === 'night' || tod === 'sunset') {
+        this.ctx.fillStyle = 'rgba(72, 202, 228, 0.16)';
+        this.ctx.beginPath();
+        this.ctx.arc(14, 126, 18, 0, Math.PI * 2);
+        this.ctx.fill();
+      }
+    }
+
+    /** 独立立式家具 2：快递纸箱（参与 2.5D 前后遮挡排序，基线 y=174） */
+    drawCardboardBox(game, t) {
+      const stressInBox = game.cats && game.cats.find((c) => c.state === 'stress' && c.spotId === 'cardboardBox');
+      const hasBoxHider = Boolean(stressInBox) || (game.cats && game.cats.some((c) => c.state === 'hide_box'));
+      const wobBurst = hasBoxHider && (stressInBox ? true : (Math.floor(t * 1.4) % 2 === 0));
+      const bxOff = wobBurst ? (Math.floor(t * (stressInBox ? 16 : 20)) % 2 === 0 ? -1 : 1) : 0;
+      this.px(12 + bxOff, 156, 26, 18, '#c68b59');
+      this.px(15 + bxOff, 159, 20, 13, '#6f4518');
+      this.px(9 + bxOff, 160, 4, 11, '#ddb892');
+      this.px(37 + bxOff, 160, 4, 11, '#ddb892');
+      if (wobBurst) {
+        this.px(7, 162, 1, 3, '#fff3d6');
+        this.px(42, 162, 1, 3, '#fff3d6');
+        this.px(21 + bxOff, 153, 8, 1, stressInBox ? '#72efdd' : '#ffe6a7');
+      } else if (game.boxMagicTimer > 0 && Math.floor(t * 4) % 2 === 0) {
+        this.px(19, 153, 12, 2, '#ffe6a7');
+      }
+      if (stressInBox) {
+        this.drawBubble(19 + bxOff, 144, 'stress', t);
+      }
+    }
+
+    /** 独立立式家具 3：复古小太阳电暖炉（参与 2.5D 前后遮挡排序，基线 y=188） */
+    drawHeater(game, t) {
+      const hx = 48, hy = 176;
+      if (game.heaterOn) {
+        const glowA = 0.22 + Math.sin(t * 5) * 0.05;
+        this.ctx.fillStyle = `rgba(255, 125, 45, ${glowA})`;
+        this.ctx.beginPath();
+        this.ctx.ellipse(hx + 8, hy + 8, 22, 12, 0, 0, Math.PI * 2);
+        this.ctx.fill();
+      }
+      this.px(hx, hy, 16, 12, '#49403c');
+      this.px(hx + 2, hy + 2, 12, 8, '#2b2422');
+      const tubeC = game.heaterOn ? (Math.floor(t * 6) % 2 === 0 ? '#ff6b35' : '#ff9f1c') : '#5e5552';
+      this.px(hx + 3, hy + 4, 10, 1, tubeC);
+      this.px(hx + 3, hy + 7, 10, 1, tubeC);
+      for (let gx = hx + 4; gx <= hx + 12; gx += 3) {
+        this.px(gx, hy + 2, 1, 8, '#7a706c');
+      }
+      this.px(hx + 3, hy + 12, 10, 2, '#38302d');
+    }
+
+    /** 电动小老鼠（参与 2.5D 前后遮挡排序） */
+    drawRcMouse(game, t) {
+      const mx = Math.round(game.rcMouse.x);
+      const my = Math.round(game.rcMouse.y);
+      if (game.rcMouse.stuckUnder) {
+        const wig = Math.floor(t * 10) % 2;
+        this.px(mx - 3, my + 1, 5, 1, '#ff8fab');
+        this.px(mx + 2, my - 2, 1, 4, '#495057');
+        if (wig) this.px(mx + 2, my - 3, 2, 2, '#ff4d6d');
+      } else {
+        const right = game.rcMouse.vx >= 0;
+        this.px(mx - 2, my + 2, 6, 1, 'rgba(35,18,10,0.22)');
+        this.px(right ? mx - 4 : mx + 4, my, 2, 1, '#ff8fab');
+        this.px(mx - 2, my - 2, 6, 3, '#9ea7b0');
+        this.px(right ? mx + 4 : mx - 3, my - 1, 1, 1, '#e63946');
+        this.px(right ? mx + 1 : mx - 1, my - 3, 2, 1, '#ff8fab');
+        this.px(mx, my - 5, 1, 3, '#495057');
+        if (Math.floor(t * 8) % 2 === 0) this.px(mx, my - 6, 1, 1, '#ff4d6d');
+      }
+    }
+
     render(game, t) {
       this.ctx.save();
       // 轻微屏震（Screen Shake Juice）
@@ -1789,38 +1805,30 @@
 
       this.drawRoom(game, t);
 
-      // 绘制地板上或钻进家具底露尾巴/天线的电动小老鼠
+      // 统一 2.5D Y 轴前后遮挡渲染队列：立式家具（鱼缸/纸箱/暖炉）+ 电动老鼠 + 所有猫猫按真实脚底接地 Y 排序！
+      const queue = [];
+      if (game.furniture && game.furniture.fishTank) {
+        queue.push({ sortY: 142, z: 0, draw: () => this.drawFishTank(game, t) });
+      }
+      queue.push({ sortY: 174, z: 0, draw: () => this.drawCardboardBox(game, t) });
+      if (game.furniture && game.furniture.heater) {
+        queue.push({ sortY: 188, z: 0, draw: () => this.drawHeater(game, t) });
+      }
       if (game.rcMouse && game.rcMouse.active) {
-        const mx = Math.round(game.rcMouse.x);
-        const my = Math.round(game.rcMouse.y);
-        if (game.rcMouse.stuckUnder) {
-          // 钻进床底/沙发底：只露出扭动粉尾巴 + 闪红灯天线！
-          const wig = Math.floor(t * 10) % 2;
-          this.px(mx - 3, my + 1, 5, 1, '#ff8fab');
-          this.px(mx + 2, my - 2, 1, 4, '#495057');
-          if (wig) this.px(mx + 2, my - 3, 2, 2, '#ff4d6d');
-        } else {
-          const right = game.rcMouse.vx >= 0;
-          this.px(mx - 2, my + 2, 6, 1, 'rgba(35,18,10,0.22)');
-          this.px(right ? mx - 4 : mx + 4, my, 2, 1, '#ff8fab'); // 粉尾巴
-          this.px(mx - 2, my - 2, 6, 3, '#9ea7b0');              // 灰鼠身
-          this.px(right ? mx + 4 : mx - 3, my - 1, 1, 1, '#e63946'); // 红鼻
-          this.px(right ? mx + 1 : mx - 1, my - 3, 2, 1, '#ff8fab'); // 圆耳
-          this.px(mx, my - 5, 1, 3, '#495057');                  // 天线
-          if (Math.floor(t * 8) % 2 === 0) this.px(mx, my - 6, 1, 1, '#ff4d6d'); // 闪灯
-        }
+        const mSortY = game.rcMouse.stuckUnder ? 113 : (game.rcMouse.y + 2);
+        queue.push({ sortY: mSortY, z: 0, draw: () => this.drawRcMouse(game, t) });
+      }
+      for (const cat of game.cats) {
+        const cSortY = cat.state === 'hide_under' ? 113 : (cat.y + 8);
+        queue.push({ sortY: cSortY, z: cat.z || 0, draw: () => this.drawCat(cat, game, t) });
       }
 
-      // 按深度与高度排序：家具底缝猫先画，其次按地板 Y 坐标（前景遮后景），同 Y 按 Z 高度（高处在前）
-      const sorted = [...game.cats].sort((a, b) => {
-        const ha = a.state === 'hide_under' ? 0 : 1;
-        const hb = b.state === 'hide_under' ? 0 : 1;
-        if (ha !== hb) return ha - hb;
-        if (Math.abs(a.y - b.y) > 0.5) return a.y - b.y;
-        return (a.z || 0) - (b.z || 0);
+      queue.sort((a, b) => {
+        if (Math.abs(a.sortY - b.sortY) > 0.5) return a.sortY - b.sortY;
+        return a.z - b.z;
       });
-      for (const cat of sorted) {
-        this.drawCat(cat, game, t);
+      for (const item of queue) {
+        item.draw();
       }
 
       if (game.activeFight && game.activeFight.phase === 'brawl') {
