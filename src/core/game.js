@@ -1954,7 +1954,7 @@
       const candidates = ['treeTop', 'treeMid', 'windowSill', 'wallShelf', 'sofaLeft', 'sofaRight', 'cardboardBox'];
       if (this.furniture.cozyBed) candidates.push('bedLeft', 'bedRight');
       let best = null;
-      let bestDist = 34;
+      let bestDist = 36;
       for (const id of candidates) {
         const sp = C.SPOTS[id];
         if (!sp) continue;
@@ -1966,19 +1966,28 @@
           best = sp;
         }
       }
-      // 逗猫棒举在半空高处 (wy < 88) 但未紧贴某块跳板时，自动诱导猫通过最近的高台阶梯往上爬！
-      if (!best && wy < 88) {
-        const highIds = wy < 62 ? ['wallShelf', 'windowSill', 'treeTop', 'treeMid'] : ['sofaLeft', 'sofaRight', 'treeMid'];
-        if (wy >= 62 && this.furniture.cozyBed) highIds.push('bedLeft', 'bedRight');
-        let bestXDist = 48;
-        for (const id of highIds) {
-          const sp = C.SPOTS[id];
-          if (!sp || this._isSpotOccupied(id, cat.id)) continue;
-          const dx = Math.abs(wx - (sp.x + 6));
-          if (dx < bestXDist) {
-            bestXDist = dx;
-            best = sp;
+      // 逗猫棒举在高处 (wy < 92) 且最高点未命中或已被占时，依次优先找附近最高空位，其次找下方沙发/大床/爬架中层抢占制高点！
+      if (!best && wy < 92) {
+        const tiers = wy < 62
+          ? [
+              ['wallShelf', 'windowSill', 'treeTop'],
+              ['sofaLeft', 'sofaRight', 'treeMid', ...(this.furniture.cozyBed ? ['bedLeft', 'bedRight'] : [])],
+            ]
+          : [
+              ['sofaLeft', 'sofaRight', 'treeMid', ...(this.furniture.cozyBed ? ['bedLeft', 'bedRight'] : [])],
+            ];
+        for (const group of tiers) {
+          let bestXDist = 54;
+          for (const id of group) {
+            const sp = C.SPOTS[id];
+            if (!sp || this._isSpotOccupied(id, cat.id)) continue;
+            const dx = Math.abs(wx - (sp.x + 6));
+            if (dx < bestXDist) {
+              bestXDist = dx;
+              best = sp;
+            }
           }
+          if (best) break;
         }
       }
       return best;
@@ -2012,7 +2021,7 @@
     _startLadderClimb(cat, finalSpot, nextState = 'chase') {
       const path = this._buildClimbPath(cat, finalSpot);
       if (path.length >= 2) {
-        cat.climbQueue = { remaining: path.slice(1), nextState };
+        cat.climbQueue = { remaining: path.slice(1), nextState, finalId: finalSpot.id };
         this._goToSpot(cat, path[0], 'climb_step', 15);
       } else {
         cat.climbQueue = null;
@@ -3282,24 +3291,40 @@
       if (cat.state === 'fight' || cat.state === 'standoff' || cat.state === 'chew_pause') return;
 
       // 逗猫棒激活时，全屋任意高度都能吸引猫猫过来追，高处自动通过沙发/大床/猫爬架中层「阶梯接力」爬上去！
-      if (this.wandMode && this.wandPos.active && cat.state !== 'jump' && cat.state !== 'poop' && cat.state !== 'eat' && cat.state !== 'hide_box' && cat.state !== 'hide_under' && cat.state !== 'peek_behind' && cat.state !== 'sick') {
+      if (
+        this.wandMode &&
+        this.wandPos.active &&
+        cat.state !== 'jump' &&
+        cat.state !== 'jump_prep' &&
+        cat.state !== 'jump_slip' &&
+        cat.state !== 'jump_fall' &&
+        cat.state !== 'poop' &&
+        cat.state !== 'eat' &&
+        cat.state !== 'hide_box' &&
+        cat.state !== 'hide_under' &&
+        cat.state !== 'peek_behind' &&
+        cat.state !== 'sick'
+      ) {
         const catVisualY = cat.y - cat.z + 4;
         const dWand = dist(cat.x + 6, catVisualY, this.wandPos.x, this.wandPos.y);
-        if (dWand < 145 && cat.energy > 12) {
+        if (dWand < 165 && cat.energy > 12) {
+          // 正在执行阶梯爬高（走向跳板脚下或蓄力起跳中）时，绝不覆盖为地板 chase！
+          const isClimbing = Boolean(cat.climbQueue || cat.pendingJump || cat.pendingWalkGoal);
           const lureSpot = this._findWandTargetSpot(this.wandPos.x, this.wandPos.y, cat);
-          if (lureSpot && cat.spotId !== lureSpot.id && cat.wandJumpCd <= 0 && !cat.climbQueue) {
+
+          if (!isClimbing && lureSpot && cat.spotId !== lureSpot.id && cat.wandJumpCd <= 0) {
             const path = this._buildClimbPath(cat, lureSpot);
             if (path.length >= 2) {
               // 高处目标（壁挂架/窗台/爬架顶）：通过沙发、大床或爬架中层作为跳板接力攀爬！
-              cat.wandJumpCd = 0.9;
+              cat.wandJumpCd = 0.85;
               this._startLadderClimb(cat, lureSpot, 'chase');
               return;
             }
             const dPerch = dist(cat.x, cat.y, lureSpot.x, lureSpot.y);
             if (dPerch <= 46) {
-              cat.wandJumpCd = 0.85;
+              cat.wandJumpCd = 0.8;
               const arc = Math.min(18, Math.max(12, Math.abs(lureSpot.z - cat.z) * 0.35 + 10));
-              this._startJump(cat, lureSpot, 'chase', arc, lureSpot.id);
+              this._startJump(cat, lureSpot, 'chase', arc, lureSpot.id, { skipPrep: true });
               return;
             } else {
               cat.wandJumpCd = 0.6;
@@ -3307,13 +3332,13 @@
               return;
             }
           }
-          if (!lureSpot && this.wandPos.y > 104 && cat.z > 0.5 && cat.wandJumpCd <= 0) {
+          if (!isClimbing && !lureSpot && this.wandPos.y > 106 && cat.z > 0.5 && cat.wandJumpCd <= 0) {
             // 逗猫棒落回地板，高台上的猫先就近跳落到正下方地板再跑过去追！
             cat.wandJumpCd = 0.7;
             this._startJump(cat, this._nearbyFloorPoint(cat.x, cat.y), 'chase', 10);
             return;
           }
-          if (cat.state !== 'chase') {
+          if (!isClimbing && cat.state !== 'chase') {
             cat.state = 'chase';
             cat.stateTimer = 1.5;
           }
@@ -3473,12 +3498,18 @@
             cat.state = 'panda_roll';
             cat.stateTimer = rand(3.5, 5.2);
           } else if (next === 'climb_step') {
-            // 🪜 落地中间跳板（沙发/大床/爬架中层），立刻二段发力跃上最高处！
+            // 🪜 落地中间跳板（沙发/大床/爬架中层），立刻二段发力跃上最高处（若最高处刚被抢占则留在当前跳板继续追！）
             if (cat.climbQueue && cat.climbQueue.remaining && cat.climbQueue.remaining.length > 0) {
               const nextHop = cat.climbQueue.remaining.shift();
               const finalNext = cat.climbQueue.remaining.length === 0 ? cat.climbQueue.nextState : 'climb_step';
               if (cat.climbQueue.remaining.length === 0) cat.climbQueue = null;
-              this._startJump(cat, nextHop, finalNext, 16, nextHop.id, { skipPrep: true, forceSuccess: true });
+              if (!this._isSpotOccupied(nextHop.id, cat.id)) {
+                this._startJump(cat, nextHop, finalNext, 16, nextHop.id, { skipPrep: true, forceSuccess: true });
+              } else {
+                cat.climbQueue = null;
+                cat.state = 'chase';
+                cat.stateTimer = 1.5;
+              }
             } else {
               cat.climbQueue = null;
               cat.state = 'chase';
@@ -3527,9 +3558,9 @@
         const dVisual = dist(catVisualX, catVisualY, this.wandPos.x, this.wandPos.y);
         cat.dir = this.wandPos.x >= catVisualX ? 1 : -1;
 
-        // 场景 A：猫已经在高台（窗台/猫爬架/沙发）上追逗猫棒
+        // 场景 A：猫已经在高台（窗台/猫爬架/沙发/大床/壁挂架）上追逗猫棒
         if (cat.spotId) {
-          if (dVisual <= 18) {
+          if (dVisual <= 22) {
             // 在高台上伸爪拍到羽毛！
             cat.squash = 0.24;
             cat.mood = clamp(cat.mood + 6, 0, 100);
@@ -3543,6 +3574,23 @@
               this.spawnFloatingText(cat.x + 6, cat.y - cat.z - 12, `高空扑中 +${bonus}`, '#ff8fab');
               this._notifyUI();
             }
+          } else if (this.wandPos.y < catVisualY - 8 && Math.abs(this.wandPos.x - catVisualX) <= 24 && dVisual <= 42 && cat.wandJumpCd <= 0) {
+            // 逗猫棒悬在当前高台上方一点点：原地高空纵身跃起扑抓再稳稳落回高台！
+            const perch = C.SPOTS[cat.spotId];
+            if (perch) {
+              cat.wandJumpCd = 0.95;
+              const arc = clamp(catVisualY - this.wandPos.y + 6, 14, 28);
+              this._startJump(cat, perch, 'chase', arc, perch.id, { skipPrep: true, forceSuccess: true });
+              if (this.wandRewardCd <= 0) {
+                this.wandRewardCd = 1.5;
+                const bonus = Math.floor(rand(4, 7)) + (cat.mbtiMod ? cat.mbtiMod.wandBonus : 0);
+                this.coins += bonus;
+                Audio.meow(cat.pitch * 1.1);
+                this._spawnHearts(this.wandPos.x, this.wandPos.y - 4, 3);
+                this.spawnFloatingText(this.wandPos.x, this.wandPos.y - 10, `高空飞扑 +${bonus}`, '#ff8fab');
+                this._notifyUI();
+              }
+            }
           }
           return;
         }
@@ -3553,16 +3601,19 @@
         const dx = tx - cat.x;
         const dy = ty - cat.y;
         const dFloor = Math.sqrt(dx * dx + dy * dy);
+        const wandHeightAboveCat = catVisualY - this.wandPos.y;
 
-        // 如果逗猫棒举在半空、猫已经跑到正下方附近，直接原地起跳凌空飞扑！
-        if (this.wandPos.y < cat.y - 16 && Math.abs(this.wandPos.x - catVisualX) < 22 && cat.wandJumpCd <= 0) {
+        // 只有逗猫棒悬在猫正上方「够得着的半空 (16..38px)」时才允许地板原地飞扑抓到；太高 (>38px) 必须先借家具爬上去，绝不隔空假抓！
+        if (wandHeightAboveCat >= 16 && wandHeightAboveCat <= 38 && Math.abs(this.wandPos.x - catVisualX) < 22 && cat.wandJumpCd <= 0) {
           cat.wandJumpCd = 0.85;
-          const jumpArc = clamp(cat.y - this.wandPos.y + 4, 16, 34);
+          const jumpArc = clamp(wandHeightAboveCat + 6, 16, 34);
           this._startJump(
             cat,
             { x: clamp(this.wandPos.x - 6, C.FLOOR_BOUNDS.minX, C.FLOOR_BOUNDS.maxX), y: cat.y, z: 0 },
             'chase',
-            jumpArc
+            jumpArc,
+            null,
+            { skipPrep: true }
           );
           if (this.wandRewardCd <= 0) {
             this.wandRewardCd = 1.6;
@@ -3584,8 +3635,8 @@
           cat.y = clamp(cat.y + nav.vy * dt, C.FLOOR_BOUNDS.minY, C.FLOOR_BOUNDS.maxY);
           cat.dir = dx >= 0 ? 1 : -1;
           if (Math.random() < 0.14) this._spawnDust(cat.x + 4, cat.y + 7, 1);
-        } else {
-          // 地板扑中逗猫棒
+        } else if (dVisual <= 20) {
+          // 真正够到地板上的逗猫棒（必须满足真实 2D 视觉距离 dVisual <= 20px，杜绝 80px 隔空假抓！）
           cat.squash = 0.22;
           cat.mood = clamp(cat.mood + 6, 0, 100);
           cat.affection = clamp(cat.affection + 2, 0, 100);
@@ -3602,6 +3653,10 @@
             cat.wandJumpCd = 0.7;
             this._startJump(cat, { x: clamp(cat.x + rand(-10, 10), 16, 120), y: clamp(cat.y + rand(-6, 6), 112, 184), z: 0 }, 'chase', 13);
           }
+        } else {
+          // 逗猫棒太高（且上方高台都已占满）：在下方仰头眼巴巴盯着逗猫棒，绝不隔空假抓！
+          cat.state = 'stand';
+          cat.stateTimer = 1.2;
         }
         return;
       }
