@@ -9,11 +9,74 @@
       this.ctx.imageSmoothingEnabled = false;
       this.W = C.WIDTH;
       this.H = C.HEIGHT;
+
+      // 离屏精灵缓冲：为所有猫猫姿势自动生成清晰锐利的 1px 经典像素黑边（绝不误描阴影与气泡！）
+      this._bufW = 48;
+      this._bufH = 48;
+      this._bufPadX = 16;
+      this._bufPadY = 18;
+      this._catBuf = document.createElement('canvas');
+      this._catBuf.width = this._bufW;
+      this._catBuf.height = this._bufH;
+      this._catCtx = this._catBuf.getContext('2d');
+      this._catCtx.imageSmoothingEnabled = false;
+
+      this._maskBuf = document.createElement('canvas');
+      this._maskBuf.width = this._bufW;
+      this._maskBuf.height = this._bufH;
+      this._maskCtx = this._maskBuf.getContext('2d');
+      this._maskCtx.imageSmoothingEnabled = false;
+
+      this._targetCtx = null;
+      this._bufOx = 0;
+      this._bufOy = 0;
+      this._deferredEffects = [];
     }
 
     px(x, y, w, h, color) {
+      if (this._targetCtx) {
+        this._targetCtx.fillStyle = color;
+        this._targetCtx.fillRect(Math.round(x) - this._bufOx, Math.round(y) - this._bufOy, Math.round(w), Math.round(h));
+        return;
+      }
       this.ctx.fillStyle = color;
       this.ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+    }
+
+    _beginCatBuffer(gx, oy) {
+      this._catCtx.clearRect(0, 0, this._bufW, this._bufH);
+      this._bufOx = Math.round(gx) - this._bufPadX;
+      this._bufOy = Math.round(oy) - this._bufPadY;
+      this._targetCtx = this._catCtx;
+      this._deferredEffects = [];
+    }
+
+    _endCatBuffer(drawOutline = true) {
+      this._targetCtx = null;
+      const dx = this._bufOx;
+      const dy = this._bufOy;
+      if (drawOutline) {
+        // 经典 1px 像素深炭黑 4 邻域十字描边（清晰分离同色猫与浅色家具，保持纯正像素锐利感！）
+        const m = this._maskCtx;
+        m.globalCompositeOperation = 'source-over';
+        m.clearRect(0, 0, this._bufW, this._bufH);
+        m.drawImage(this._catBuf, 0, 0);
+        m.globalCompositeOperation = 'source-in';
+        m.fillStyle = '#1a1412';
+        m.fillRect(0, 0, this._bufW, this._bufH);
+        m.globalCompositeOperation = 'source-over';
+
+        this.ctx.drawImage(this._maskBuf, dx - 1, dy);
+        this.ctx.drawImage(this._maskBuf, dx + 1, dy);
+        this.ctx.drawImage(this._maskBuf, dx, dy - 1);
+        this.ctx.drawImage(this._maskBuf, dx, dy + 1);
+      }
+      this.ctx.drawImage(this._catBuf, dx, dy);
+      if (this._deferredEffects.length > 0) {
+        const list = this._deferredEffects;
+        this._deferredEffects = [];
+        for (const fn of list) fn();
+      }
     }
 
     drawHeart(x, y, color = '#ff5e7e') {
@@ -25,6 +88,10 @@
     }
 
     drawZ(x, y, color = '#fff3d6') {
+      if (this._targetCtx) {
+        this._deferredEffects.push(() => this.drawZ(x, y, color));
+        return;
+      }
       this.px(x, y, 3, 1, color);
       this.px(x + 1, y + 1, 1, 1, color);
       this.px(x, y + 2, 3, 1, color);
@@ -683,10 +750,11 @@
       const indoorTemp = game.getIndoorTemp ? game.getIndoorTemp() : 22;
       let { body, stripe, belly, ear, eye } = cat.palette;
 
-      // 躲在床底 / 沙发底镂空暗缝里：只露出一半眨眼猫脑袋，或者一截左右晃动的尾巴！
+      // 躲在床底 / 沙发底镂空暗缝里：只露出一半眨眼猫脑袋，或者一截左右晃动的尾巴（同样带 1px 清晰黑边！）
       if (cat.state === 'hide_under') {
         const hx = Math.round(cat.x);
         const hy = Math.round(cat.y);
+        this._beginCatBuffer(hx, hy);
         if (cat.hidePeek === 'tail') {
           const sw = Math.round(Math.sin(t * 6) * 2);
           this.px(hx + 2, hy - 1, 6, 2, body);
@@ -713,6 +781,7 @@
             this.px(hx + 5, hy, 2, 1, '#ff9ebb');
           }
         }
+        this._endCatBuffer(true);
         return;
       }
 
@@ -762,8 +831,9 @@
         this.px(gx + 1, oy + 9, 10, 1, 'rgba(255, 230, 167, 0.8)');
       }
 
-      // 🌟 隐藏款「未来蓝胖子(机器猫)」全状态走专属像素绘师，绝不变形！
+      // 🌟 隐藏款「未来蓝胖子(机器猫)」全状态走专属像素绘师 + 统一 1px 像素黑边！
       if (meta.specialDora) {
+        this._beginCatBuffer(gx, oy);
         this.drawDoraemon(cat, gx, oy, squishY, t);
         if (game.getAlphaCatId && game.getAlphaCatId() === cat.id && cat.state !== 'sleep') {
           this.px(gx + 4, oy - 9, 5, 2, '#ffd166');
@@ -771,11 +841,15 @@
           this.px(gx + 6, oy - 10, 1, 1, '#fff3b0');
           this.px(gx + 8, oy - 10, 1, 1, '#ffd166');
         }
+        this._endCatBuffer(true);
         if (cat.bubble) {
           this.drawBubble(gx + 1, oy - 16, cat.bubble, t);
         }
         return;
       }
+
+      // 开启猫猫本体离屏绘制（黑猫入夜隐身时自动跳过黑边，保留只剩两只亮黄大眼彩蛋！）
+      this._beginCatBuffer(gx, oy);
 
       if (cat.state === 'jump_prep') {
         // 🦘 经典跳高前蓄力：前身压低贴地 + 后臀微翘扭动校准 + 尾巴左右摇动 + 抬头盯高台！
@@ -1394,10 +1468,12 @@
         this.px(facingRight ? gx + 7 : gx + 6, oy + 1, 2, 1, eye);
         // 一鼓一鼓嚼口香糖的腮帮和嘴！
         this.px(gx + 4, oy + 3, 4, 1 + chew, chew ? belly : '#ff9ebb');
-        // 漂浮回血绿色小十字 +
+        // 漂浮回血绿色小十字 +（延迟在黑边之外绘制，不误描黑边！）
         const py = oy - 6 - (Math.floor(t * 4) % 4);
-        this.px(gx + 5, py, 1, 3, '#52b788');
-        this.px(gx + 4, py + 1, 3, 1, '#52b788');
+        this._deferredEffects.push(() => {
+          this.px(gx + 5, py, 1, 3, '#52b788');
+          this.px(gx + 4, py + 1, 3, 1, '#52b788');
+        });
         this.drawMoodTail(facingRight ? gx + 1 : gx + 10, oy + 7, cat, t, facingRight ? -1 : 1);
       } else if (cat.state === 'belly_up') {
         // ☁️ 躺倒露肚皮（极度安心 or 打架认怂）：四脚朝天露出大块软白肚皮！
@@ -1636,6 +1712,9 @@
         this.px(gx + 6, crownY, 1, 1, '#fff3b0');
         this.px(gx + 8, crownY, 1, 1, '#ffd166');
       }
+
+      // 刷出 1px 经典像素黑边 + 猫咪本体（以及延迟的 Zzz / 绿十字特效）
+      this._endCatBuffer(!nightStealthActive);
 
       // 头顶心情/状态气泡
       if (cat.bubble) {
