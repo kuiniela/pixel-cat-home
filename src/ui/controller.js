@@ -30,6 +30,9 @@
     const badgeScoop = document.getElementById('badgeScoop');
     const btnBrushQuick = document.getElementById('btnBrushQuick');
     const furCountBadge = document.getElementById('furCountBadge');
+    const btnWeatherQuick = document.getElementById('btnWeatherQuick');
+    const btnHeaterQuick = document.getElementById('btnHeaterQuick');
+    const btnMouseQuick = document.getElementById('btnMouseQuick');
     const fxLayer = document.getElementById('fxLayer');
     const catMiniCard = document.getElementById('catMiniCard');
     const toastEl = document.getElementById('toast');
@@ -110,6 +113,25 @@
       btnWand.classList.toggle('active', game.wandMode);
       btnZGuide.classList.toggle('active', game.showZGuide);
 
+      // 左上角天气与室温 / 暖炉 / 电动老鼠快捷芯片
+      if (btnWeatherQuick) {
+        const wInfo = PixelCat.Weather ? PixelCat.Weather.getConditionInfo(game.weatherCondition) : { icon: '☀️', label: '晴' };
+        const indoor = game.getIndoorTemp();
+        btnWeatherQuick.textContent = `${wInfo.icon} 室内${indoor}°C`;
+        btnWeatherQuick.classList.toggle('cold', indoor < 16);
+        btnWeatherQuick.classList.toggle('hot', Boolean(game.furniture.heater && game.heaterOn));
+      }
+      if (btnHeaterQuick) {
+        btnHeaterQuick.style.display = game.furniture.heater ? 'inline-flex' : 'none';
+        btnHeaterQuick.textContent = game.heaterOn ? '🔥 暖炉开' : '❄️ 暖炉关';
+        btnHeaterQuick.classList.toggle('hot', Boolean(game.heaterOn));
+      }
+      if (btnMouseQuick) {
+        btnMouseQuick.style.display = game.furniture.rcMouse ? 'inline-flex' : 'none';
+        btnMouseQuick.textContent = game.rcMouse.active ? '🐭 追鼠中' : '🐭 放老鼠';
+        btnMouseQuick.classList.toggle('active', Boolean(game.rcMouse.active));
+      }
+
       // 点击撸猫后展示 4 秒轻量 MBTI 名片（展示大名+小名）
       const inspected = game.inspectTimer > 0 && game.cats.find((c) => c.id === game.selectedCatId);
       if (inspected) {
@@ -183,6 +205,9 @@
     btnShop.onclick = () => openShopModal('furniture');
     btnCats.onclick = () => openCatsModal();
     btnBrushQuick.onclick = () => game.brushAndSweepFur();
+    if (btnWeatherQuick) btnWeatherQuick.onclick = () => game.cycleWeatherMode();
+    if (btnHeaterQuick) btnHeaterQuick.onclick = () => game.toggleHeater();
+    if (btnMouseQuick) btnMouseQuick.onclick = () => game.toggleRcMouse();
 
     // 弹窗控制
     function openModal(title, html) {
@@ -286,12 +311,14 @@
       }
     }
 
-    // ============ 图文卡片式双货币商店（像素商品图 + 商品名 + 描述 + 价格） ============
+    // ============ 图文卡片式双货币商店（像素商品图 + 商品名 + 描述 + 价格 + 隐藏彩蛋猫专区） ============
     function openShopModal(tab = 'furniture') {
       const renderGrid = (cat) =>
         `<div class="shop-grid">` +
         C.SHOP_ITEMS.filter((i) => i.category === cat).map((item) => {
-          const owned = item.furnitureKey && game.furniture[item.furnitureKey];
+          const owned =
+            (item.furnitureKey && game.furniture[item.furnitureKey]) ||
+            (item.specialBreedId && game.cats.some((c) => c.breedId === item.specialBreedId));
           const isGold = item.currency === 'goldfish';
           const priceLabel = isGold ? `🐟 ${item.price} 金鱼干` : `💰 ${item.price} 猫币`;
           const btnClass = isGold ? 'shop-buy-btn mini-btn gold-btn' : 'shop-buy-btn mini-btn primary';
@@ -325,7 +352,7 @@
           : '';
 
       const goldfishTabHtml = `
-        <p class="modal-tip">🐟 <strong>金鱼干</strong>是猫窝的稀有货币，可买高颜值家具（鱼缸、城堡猫爬架）、珍稀盲盒与改名卡，看广告即可免费攒！</p>
+        <p class="modal-tip">🐟 <strong>金鱼干</strong>是猫窝的稀有货币，可买高颜值家具、珍稀盲盒、隐藏彩蛋猫与改名卡，看广告即可免费攒！</p>
         <div class="card-list">
           <div class="card-item">
             <div class="card-left">
@@ -346,16 +373,22 @@
 
       const tabs = `
         <div class="tab-bar">
-          <button class="tab-btn ${tab === 'furniture' ? 'active' : ''}" data-stab="furniture">🏠 高颜值家具</button>
-          <button class="tab-btn ${tab === 'item' ? 'active' : ''}" data-stab="item">🛍️ 道具与粮</button>
-          <button class="tab-btn ${tab === 'goldfish' ? 'active' : ''}" data-stab="goldfish">🐟 领金鱼干</button>
+          <button class="tab-btn ${tab === 'furniture' ? 'active' : ''}" data-stab="furniture">🏠 家具</button>
+          <button class="tab-btn ${tab === 'item' ? 'active' : ''}" data-stab="item">🛍️ 药/玩具</button>
+          <button class="tab-btn ${tab === 'special' ? 'active' : ''}" data-stab="special">🌟 隐藏猫</button>
+          <button class="tab-btn ${tab === 'goldfish' ? 'active' : ''}" data-stab="goldfish">🐟 领金鱼</button>
         </div>
       `;
+
+      const specialHint =
+        tab === 'special'
+          ? `<p class="modal-tip">🌟 <strong>隐藏限定彩蛋猫</strong>：拥有独一无二的像素外形与专属彩蛋交互（放电动小老鼠试试看！）</p>`
+          : '';
 
       const bodyHtml =
         tab === 'goldfish'
           ? goldfishTabHtml
-          : `<p class="modal-tip">余额：💰 ${Math.floor(game.coins)} 猫币 · 🐟 ${Math.floor(game.goldFish)} 金鱼干</p>${useCardBar}${renderGrid(tab)}`;
+          : `<p class="modal-tip">余额：💰 ${Math.floor(game.coins)} 猫币 · 🐟 ${Math.floor(game.goldFish)} 金鱼干</p>${specialHint}${useCardBar}${renderGrid(tab)}`;
 
       openModal('🛍️ 像素猫窝商店', tabs + bodyHtml);
 
@@ -369,7 +402,10 @@
       });
       modalBody.querySelectorAll('[data-buy]').forEach((b) => {
         b.onclick = () => {
-          if (game.buyShopItem(b.dataset.buy)) {
+          const res = game.buyShopItem(b.dataset.buy);
+          if (res && res.specialAdopt && res.pending) {
+            openMysteryRevealModal(res.pending);
+          } else if (res) {
             openShopModal(tab);
           }
         };
@@ -450,7 +486,7 @@
 
     // ============ 惊喜盲盒揭晓 & 领养当场唯一命名弹窗 ============
     function openMysteryRevealModal(pending) {
-      const rarityColors = { common: '#6c757d', uncommon: '#457b9d', rare: '#e9963e', epic: '#9b5de5' };
+      const rarityColors = { common: '#6c757d', uncommon: '#457b9d', rare: '#e9963e', epic: '#9b5de5', legend: '#e63946' };
       const rarityBg = rarityColors[pending.rarity] || '#6c757d';
       const isMale = pending.gender === 'male';
       const genderBadge = `<span class="gender-tag ${isMale ? 'male' : 'female'}">${isMale ? '♂ 男孩' : '♀ 女孩'}</span>`;
@@ -508,6 +544,7 @@
         const shownName = game.getDisplayName(c);
         const alphaBadge = alphaId === c.id ? `<span class="alpha-tag">👑 猫窝老大</span>` : '';
         const oddBadge = c.oddEyes ? `<span class="odd-eye-tag">👁️ 异瞳</span>` : '';
+        const sickBadge = c.sick ? `<span class="sick-tag">${c.sick === 'hairball' ? '🤢 毛球症' : '🤧 感冒'}</span>` : '';
         const isMale = c.gender !== 'female';
         const genderBadge = `<span class="gender-tag ${isMale ? 'male' : 'female'}">${isMale ? '♂' : '♀'}</span>`;
         const temperament = game.isStubborn(c) ? '倔脾气(爱争老大)' : (c.submittedToId ? '已服从老大' : '温顺好说话');
@@ -519,6 +556,7 @@
               ${genderBadge}
               ${alphaBadge}
               ${oddBadge}
+              ${sickBadge}
               <span class="mbti-badge" style="background:${mi.color}">${c.mbti}</span>
               <span class="cat-state-tag">${st}</span>
             </div>
@@ -546,14 +584,14 @@
           <div class="card-item">
             <div class="card-left">
               <div class="card-title">📦 街角纸箱邂逅</div>
-              <div class="card-sub">常见橘猫/奶牛为主，极低概率邂逅三花、小白与蓝金异瞳</div>
+              <div class="card-sub">囊括 15 种世界名猫：大橘/奶牛/狸花/黑猫为主，低概率邂逅三花/缅因/无毛/布偶/小白</div>
             </div>
             <button id="btnOpenBoxNormal" class="mini-btn primary">开箱 💰${C.MYSTERY_BOX_COINS}</button>
           </div>
           <div class="card-item">
             <div class="card-left">
               <div class="card-title">🎁 珍稀救援猫笼</div>
-              <div class="card-sub">提升稀有品种与蓝金异瞳概率（三花/小白依然稀缺珍贵！）</div>
+              <div class="card-sub">大幅提升缅因/无毛猫/布偶/银渐层/金渐层/加菲/豹猫与异瞳概率！（隐藏款在商店🌟专区）</div>
             </div>
             <button id="btnOpenBoxRare" class="mini-btn gold-btn">开箱 🐟${C.MYSTERY_BOX_GOLDFISH}</button>
           </div>
@@ -568,33 +606,51 @@
       `;
 
       const toolsHtml = `
-        <p class="modal-tip">一键测试真实猫咪微动作与 V0.4 全部新生态事件：</p>
+        <p class="modal-tip">当前版本：<strong>${C.VERSION}</strong> · 一键测试全部 V0.5 新动作、天气与猫梗：</p>
         <div class="pose-grid">
+          <button class="mini-btn primary" data-pose="hiss">😾 炸毛哈气</button>
+          <button class="mini-btn primary" data-pose="scratch_ear">🦵 后脚蹬脸</button>
+          <button class="mini-btn primary" data-pose="crab_walk">🦀 螃蟹步</button>
           <button class="mini-btn" data-pose="loaf">🍞 揣手</button>
           <button class="mini-btn" data-pose="belly_up">☁️ 翻肚皮</button>
           <button class="mini-btn" data-pose="side_stretch">📏 侧躺伸腰</button>
           <button class="mini-btn" data-pose="stretch">🤸 抬屁股伸腰</button>
           <button class="mini-btn" data-pose="stand">👀 半身站立</button>
-          <button class="mini-btn" data-pose="knead">🐾 踩奶</button>
-          <button class="mini-btn" data-pose="groom">🧼 舔毛洗脸</button>
-          <button class="mini-btn primary" id="btnTestBird">🐦 窗外飞鸟</button>
-          <button class="mini-btn primary" id="btnTestFight">😾 叫老吴打架</button>
+          <button class="mini-btn" data-pose="sick_hairball">🤢 毛球症</button>
         </div>
         <div class="card-list">
           <div class="card-item">
-            <div class="card-left"><div class="card-title">👅 互相舔毛 / 💕 贴贴 / 🧶 毛团 / ⚡ 跑酷</div><div class="card-sub">快速体验多猫亲密互动、浮毛与跑酷</div></div>
+            <div class="card-left"><div class="card-title">🐭 电动鼠 / ❄️ 下雪 / ☕ 推杯 / 😾 老吴</div><div class="card-sub">快速体验 V0.5 全部趣味交互事件</div></div>
             <div class="pool-actions">
-              <button id="btnTestMutual" class="mini-btn primary">互舔</button>
-              <button id="btnTestCuddle" class="mini-btn">贴贴</button>
+              <button id="btnTestMouse" class="mini-btn primary">老鼠</button>
+              <button id="btnTestSnow" class="mini-btn">下雪</button>
+              <button id="btnTestCup" class="mini-btn">推杯</button>
+              <button id="btnTestFight" class="mini-btn">打架</button>
+            </div>
+          </div>
+          <div class="card-item">
+            <div class="card-left"><div class="card-title">🐦 飞鸟 / 👅 互舔 / 🧶 毛团 / ⚡ 跑酷</div><div class="card-sub">体验多猫互动、浮毛与跑酷</div></div>
+            <div class="pool-actions">
+              <button id="btnTestBird" class="mini-btn">飞鸟</button>
+              <button id="btnTestMutual" class="mini-btn">互舔</button>
               <button id="btnTestFur" class="mini-btn">毛团</button>
               <button id="btnTestZoom" class="mini-btn">跑酷</button>
             </div>
           </div>
           <div class="card-item">
-            <div class="card-left"><div class="card-title">🐟 测试补给（+100💰 / +20🐟）</div><div class="card-sub">方便测试商店家具、盲盒领养和改名卡</div></div>
+            <div class="card-left"><div class="card-title">🐟 测试补给（+200💰 / +40🐟）</div><div class="card-sub">方便测试大床、暖炉、隐藏款汤姆与机器猫</div></div>
             <div class="pool-actions">
-              <button id="btnTestCoins" class="mini-btn primary">+100💰</button>
-              <button id="btnTestFish" class="mini-btn gold-btn">+20🐟</button>
+              <button id="btnTestCoins" class="mini-btn primary">+200💰</button>
+              <button id="btnTestFish" class="mini-btn gold-btn">+40🐟</button>
+            </div>
+          </div>
+          <div class="card-item" style="flex-direction:column;align-items:stretch;gap:6px">
+            <div class="card-title">🛡️ 存档护盾（跨手机 / 防清缓存一键搬家）</div>
+            <div class="card-sub">点「导出复制」把存档码存微信收藏；换设备时粘贴点「导入恢复」即可！</div>
+            <textarea id="inpSaveCode" class="save-textarea" placeholder="点下方导出生成存档码，或粘贴 PCH1_... 存档码到这里"></textarea>
+            <div class="pool-actions">
+              <button id="btnExportSave" class="mini-btn primary">📋 导出并复制存档码</button>
+              <button id="btnImportSave" class="mini-btn gold-btn">📥 导入恢复存档</button>
             </div>
           </div>
           <div class="card-item">
@@ -608,7 +664,7 @@
         <div class="tab-bar">
           <button class="tab-btn ${tab === 'owned' ? 'active' : ''}" data-tab="owned">我家猫猫 (${game.cats.length})</button>
           <button class="tab-btn ${tab === 'adopt' ? 'active' : ''}" data-tab="adopt">📦 盲盒领养</button>
-          <button class="tab-btn ${tab === 'tools' ? 'active' : ''}" data-tab="tools">总监测试</button>
+          <button class="tab-btn ${tab === 'tools' ? 'active' : ''}" data-tab="tools">存档与测试</button>
         </div>
       `;
 
@@ -651,20 +707,52 @@
 
       const btnTestBird = document.getElementById('btnTestBird');
       if (btnTestBird) btnTestBird.onclick = () => { closeModal(); game.spawnWindowBird(); };
+      const btnTestMouse = document.getElementById('btnTestMouse');
+      if (btnTestMouse) btnTestMouse.onclick = () => { closeModal(); game.toggleRcMouse(!game.rcMouse.active); };
+      const btnTestSnow = document.getElementById('btnTestSnow');
+      if (btnTestSnow) btnTestSnow.onclick = () => {
+        closeModal();
+        game.weatherMode = 'snow';
+        game._applyManualWeather('snow');
+        game._reactCatsToCold();
+        game.save();
+        game._notifyUI();
+      };
+      const btnTestCup = document.getElementById('btnTestCup');
+      if (btnTestCup) btnTestCup.onclick = () => { closeModal(); if (game.cats[0]) game.knockShelfCup(game.cats[0]); };
       const btnTestMutual = document.getElementById('btnTestMutual');
       if (btnTestMutual) btnTestMutual.onclick = () => { closeModal(); game.triggerMutualGroom(); };
-      const btnTestCuddle = document.getElementById('btnTestCuddle');
-      if (btnTestCuddle) btnTestCuddle.onclick = () => { closeModal(); game.triggerCatCuddle(); };
       const btnTestFur = document.getElementById('btnTestFur');
-      if (btnTestFur) btnTestFur.onclick = () => { closeModal(); game.spawnFurball(); game.spawnFurball(); showToast('🧶 地板上多了 2 团浮毛，点右上角梳毛或直接点毛团清理！'); };
+      if (btnTestFur) btnTestFur.onclick = () => { closeModal(); game.spawnFurball(); game.spawnFurball(); showToast('🧶 地板上多了 2 团浮毛，不清理猫猫可能会偷吃生病哦！'); };
       const btnTestZoom = document.getElementById('btnTestZoom');
       if (btnTestZoom) btnTestZoom.onclick = () => { closeModal(); game.triggerRandomZoomies(); };
       const btnTestFight = document.getElementById('btnTestFight');
       if (btnTestFight) btnTestFight.onclick = () => { closeModal(); game.triggerCatFight(); };
       const btnTestCoins = document.getElementById('btnTestCoins');
-      if (btnTestCoins) btnTestCoins.onclick = () => { closeModal(); game.addCoins(100, 72, 95, '测试赞助 +100'); };
+      if (btnTestCoins) btnTestCoins.onclick = () => { closeModal(); game.addCoins(200, 72, 95, '测试赞助 +200'); };
       const btnTestFish = document.getElementById('btnTestFish');
-      if (btnTestFish) btnTestFish.onclick = () => { closeModal(); game.addGoldFish(20, 72, 95, '测试赞助 🐟+20'); };
+      if (btnTestFish) btnTestFish.onclick = () => { closeModal(); game.addGoldFish(40, 72, 95, '测试赞助 🐟+40'); };
+      const btnExportSave = document.getElementById('btnExportSave');
+      if (btnExportSave) btnExportSave.onclick = () => {
+        const code = game.exportSaveCode();
+        const box = document.getElementById('inpSaveCode');
+        if (box) { box.value = code; box.select(); }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(code).then(
+            () => showToast('📋 存档码已复制！快发到微信收藏防丢吧~'),
+            () => showToast('📋 存档码已生成在输入框里，长按全选复制即可！')
+          );
+        } else {
+          showToast('📋 存档码已生成在输入框里，复制保存即可！');
+        }
+      };
+      const btnImportSave = document.getElementById('btnImportSave');
+      if (btnImportSave) btnImportSave.onclick = () => {
+        const box = document.getElementById('inpSaveCode');
+        const ok = game.importSaveCode(box ? box.value : '');
+        if (ok) closeModal();
+        else showToast('❌ 存档码格式不对，请确认完整粘贴以 PCH1_ 开头的文本！');
+      };
       const btnReset = document.getElementById('btnReset');
       if (btnReset) btnReset.onclick = () => { closeModal(); game.resetSave(); };
     }

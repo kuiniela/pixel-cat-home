@@ -55,6 +55,38 @@
       }
     },
 
+    /** 导出存档码（Base64 包装 UTF-8 JSON，跨手机/换浏览器/防清缓存一键恢复！） */
+    exportSaveCode(data) {
+      try {
+        const json = JSON.stringify(data);
+        const bytes = new TextEncoder().encode(json);
+        let bin = '';
+        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+        return 'PCH1_' + global.btoa(bin);
+      } catch (e) {
+        console.warn('[Platform] exportSaveCode failed:', e);
+        return '';
+      }
+    },
+
+    /** 解析并校验导入的存档码 */
+    importSaveCode(code) {
+      try {
+        const clean = String(code || '').trim();
+        if (!clean.startsWith('PCH1_')) return null;
+        const bin = global.atob(clean.slice(5));
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const json = new TextDecoder().decode(bytes);
+        const parsed = JSON.parse(json);
+        if (!parsed || !Array.isArray(parsed.cats) || parsed.cats.length === 0) return null;
+        return parsed;
+      } catch (e) {
+        console.warn('[Platform] importSaveCode failed:', e);
+        return null;
+      }
+    },
+
     vibrateShort() {
       try {
         const env = this.getEnv();

@@ -157,7 +157,7 @@
     hiss() {
       const ctx = this._ensure();
       if (!ctx) return;
-      const dur = 0.18;
+      const dur = 0.24;
       const bufSize = Math.floor(ctx.sampleRate * dur);
       const buffer = ctx.createBuffer(1, bufSize, ctx.sampleRate);
       const data = buffer.getChannelData(0);
@@ -168,13 +168,31 @@
       src.buffer = buffer;
       const filter = ctx.createBiquadFilter();
       filter.type = 'bandpass';
-      filter.frequency.value = 2600;
+      filter.frequency.value = 2800;
       const gain = ctx.createGain();
-      gain.gain.value = 0.08;
+      gain.gain.value = 0.09;
       src.connect(filter);
       filter.connect(gain);
       gain.connect(ctx.destination);
       src.start();
+    },
+
+    /** 电动小老鼠吱吱声 */
+    squeak() {
+      this._tone(1250, 1780, 0.055, 'sine', 0.04, 0);
+      this._tone(1650, 1180, 0.055, 'sine', 0.035, 0.06);
+    },
+
+    /** 水杯被猫推下桌子的“啪哒”声 */
+    cupDrop() {
+      this._tone(540, 210, 0.09, 'triangle', 0.07, 0);
+      this._tone(310, 140, 0.12, 'square', 0.04, 0.07);
+    },
+
+    /** 猫咪感冒打喷嚏 / 吐毛球干呕声 */
+    sneeze() {
+      this._tone(780, 320, 0.09, 'sawtooth', 0.04, 0);
+      this.hiss();
     },
 
     click() {

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>像素猫窝 PixelCatHome · M1 可玩原型</title>
+  <title>像素猫窝 PixelCatHome · V0.5</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     body {
@@ -739,6 +739,55 @@
       transition: width 0.1s linear;
     }
     .ad-sub { font-size: 12px; color: #adb5bd; }
+    .stage-left-dock {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      z-index: 6;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+      max-width: 62%;
+    }
+    .stage-chip {
+      height: 24px;
+      padding: 0 7px;
+      border-radius: 99px;
+      border: 1px solid rgba(255, 230, 167, 0.5);
+      background: rgba(59, 40, 32, 0.86);
+      color: #fff3d6;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+    }
+    .stage-chip.hot { background: #d95d39; border-color: #ffd166; color: #fffdf7; }
+    .stage-chip.cold { background: #1d4e89; border-color: #90e0ef; color: #e0f7fa; }
+    .stage-chip.active { background: #2a9d8f; border-color: #72efdd; color: #fffdf7; }
+    .sick-tag {
+      font-size: 10px;
+      font-weight: 800;
+      padding: 1px 6px;
+      border-radius: 99px;
+      background: #2d6a4f;
+      color: #d8f3dc;
+    }
+    .save-textarea {
+      width: 100%;
+      min-height: 54px;
+      border-radius: 8px;
+      border: 1px solid #6b4c3e;
+      background: #2b1d17;
+      color: #ffe6a7;
+      font-size: 11px;
+      padding: 6px 8px;
+      resize: vertical;
+      font-family: monospace;
+    }
   </style>
 </head>
 <body>
@@ -762,6 +811,11 @@
     <main class="stage">
       <canvas id="gameCanvas" width="144" height="204"></canvas>
       <div id="fxLayer" class="fx-layer"></div>
+      <div class="stage-left-dock">
+        <button id="btnWeatherQuick" class="stage-chip" title="IP实时天气与室温（点击切换预览晴/雨/雪）">☀️ 22°C</button>
+        <button id="btnHeaterQuick" class="stage-chip" style="display:none" title="开关电暖炉">🔥 暖炉</button>
+        <button id="btnMouseQuick" class="stage-chip" style="display:none" title="放出或收起电动小老鼠">🐭 电动鼠</button>
+      </div>
       <button id="btnBrushQuick" class="quick-brush-btn" title="给猫猫梳毛并清理地板浮毛团">
         <span>✨ 梳毛</span>
         <span id="furCountBadge" class="fur-dot">0</span>
@@ -823,6 +877,7 @@
   <!-- 模块化脚本（无需打包工具，双击 index.html 即可离线运行） -->
   <script src="src/platform/sdk.js"></script>
   <script src="src/core/config.js"></script>
+  <script src="src/core/weather.js"></script>
   <script src="src/core/mbti.js"></script>
   <script src="src/core/audio.js"></script>
   <script src="src/core/game.js"></script>
