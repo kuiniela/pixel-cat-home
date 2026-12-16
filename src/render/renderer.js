@@ -1832,7 +1832,7 @@
           this.px(hx + 3, hy + 2, 2, 1, '#2b211e');
           this.px(hx + 5, hy + 3, 1, 1, '#ff9ebb');
         }
-      } else if (cat.state === 'sit' || cat.state === 'wait_queue' || cat.state === 'beg' || cat.state === 'poop' || cat.state === 'cuddle' || cat.state === 'sniff_greet') {
+      } else if (cat.state === 'sit' || cat.state === 'wait_queue' || cat.state === 'beg' || cat.state === 'poop' || cat.state === 'cuddle' || cat.state === 'sniff_greet' || cat.state === 'play_perch') {
         const strain = cat.state === 'poop' ? (Math.floor(t * 10) % 2) : 0;
         const isMale = cat.gender === 'male';
         const chubbyPad = meta.chubby ? 1 : 0;

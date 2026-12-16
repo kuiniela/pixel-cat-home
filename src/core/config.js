@@ -2,7 +2,7 @@
   const PixelCat = (global.PixelCat = global.PixelCat || {});
 
   const Config = {
-    VERSION: 'v0.6.1',
+    VERSION: 'v0.6.2',
     SAVE_VERSION: 2,
 
     // 逻辑像素分辨率（搭配顶部 HUD 和底部操作栏后正好组成标准 9:16 竖屏）
@@ -760,6 +760,7 @@
       mutual_groom: '👅 互相舔毛',
       play_chase:   '🐾 追逐小伙伴!',
       play_run:     '💨 逗猫撒丫子跑!',
+      play_perch:   '🏃‍♂️ 高台躲避观望!',
       sniff_greet:  '👃 闻闻打招呼',
       stress:       '😰 新家应激中',
       watch_bird:   '🐦 咔咔盯飞鸟!',

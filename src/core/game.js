@@ -246,6 +246,7 @@
         playPartnerId: null,
         playSwapCd: 0,
         escapePerchCd: 0,
+        playRounds: 0,
         jump: null,
         prepJump: null,
         fallVz: 0,
@@ -2843,16 +2844,21 @@
         runner.x = p2.x; runner.y = p2.y; runner.z = 0;
       }
       chaser.jump = null; runner.jump = null;
-      const dur = rand(7.5, 11.5);
+      const dur = rand(14.0, 20.0);
+      const rounds = Math.floor(rand(2, 4)); // 连续追逐 2~3 个精彩回合（含高台跑酷追击！）
       chaser.state = 'play_chase';
       chaser.stateTimer = dur;
       chaser.playPartnerId = runner.id;
       chaser.playSwapCd = 1.6;
+      chaser.playRounds = rounds;
+      chaser.escapePerchCd = 0.8;
 
       runner.state = 'play_run';
       runner.stateTimer = dur;
       runner.playPartnerId = chaser.id;
       runner.playSwapCd = 1.6;
+      runner.playRounds = rounds;
+      runner.escapePerchCd = 0.8;
       const fleePt = this._pickClearFloorPoint(runner.x < 72 ? 104 : 32, rand(122, 174), 18, 16, runner.id);
       runner.targetX = fleePt.x;
       runner.targetY = fleePt.y;
@@ -3391,7 +3397,7 @@
         cat.state === 'hide_under' ||
         cat.state === 'peek_behind' ||
         cat.state === 'panda_roll' ||
-        cat.state === 'play_chase' ||
+        (cat.state === 'play_chase' && !cat.spotId) ||
         cat.state === 'play_run' ||
         cat.state === 'sniff_greet' ||
         cat.state === 'scratch_furn' ||
@@ -3639,6 +3645,49 @@
             cat.stateTimer = rand(9, 16);
           } else if (next === 'panda_roll') {
             this._startPandaRoll(cat);
+          } else if (next === 'play_perch') {
+            cat.state = 'play_perch';
+            cat.stateTimer = Math.max(cat.stateTimer || 6, 4.0);
+          } else if (next === 'play_run') {
+            cat.state = 'play_run';
+            cat.stateTimer = Math.max(cat.stateTimer || 8, 5.0);
+            const pt = this._pickClearFloorPoint(cat.x < 72 ? 104 : 30, rand(124, 176), 18, 14, cat.id);
+            cat.targetX = pt.x;
+            cat.targetY = pt.y;
+          } else if (next === 'play_chase') {
+            cat.state = 'play_chase';
+            cat.stateTimer = Math.max(cat.stateTimer || 8, 5.0);
+            // 若追逐者刚跳上高台，立刻检查是否追上躲在旁边高台的逃跑者！
+            const prey = this.cats.find((o) => o.id === cat.playPartnerId && o.state === 'play_perch');
+            if (prey && dist(cat.x, cat.y, prey.x, prey.y) < 38) {
+              // 逼近高台！50% 高台拍到互换角色双双跳下，50% 逃跑者急忙跳下高台继续下一回合逃跑！
+              if (Math.random() < 0.5 && (cat.playSwapCd || 0) <= 0) {
+                cat.playRounds = Math.max(0, (cat.playRounds || 1) - 1);
+                prey.playRounds = cat.playRounds;
+                cat.playSwapCd = 2.0;
+                prey.playSwapCd = 2.0;
+                cat.mood = clamp(cat.mood + 8, 0, 100);
+                prey.mood = clamp(prey.mood + 8, 0, 100);
+                Audio.meow(cat.pitch * 1.06, 'happy');
+                this._spawnHearts((cat.x + prey.x) / 2 + 6, cat.y - cat.z - 6, 3);
+                if (cat.playRounds > 0) {
+                  this.spawnFloatingText(cat.x + 6, cat.y - cat.z - 12, `🐾 高台抓到! 换${prey.name}追我!`, '#ff8fab');
+                  this._startJump(cat, this._nearbyFloorPoint(cat.x, cat.y, cat.id), 'play_run', 11, null, { skipPrep: true, forceSuccess: true });
+                  this._startJump(prey, this._nearbyFloorPoint(prey.x, prey.y, prey.id), 'play_chase', 11, null, { skipPrep: true, forceSuccess: true });
+                } else {
+                  cat.playPartnerId = null;
+                  prey.playPartnerId = null;
+                  cat.state = 'loaf'; cat.stateTimer = 8;
+                  prey.state = 'groom'; prey.stateTimer = 6;
+                  this.spawnFloatingText(cat.x + 6, cat.y - cat.z - 12, `🎉 玩累了! 追逐战平局收工~`, '#72efdd');
+                }
+              } else {
+                // 逃跑猫眼看被追上高台，立刻飞身跳回地板继续溜，追逐猫紧跟着跳下去追！
+                this.spawnFloatingText(prey.x + 6, prey.y - prey.z - 12, `💨 被追上高台啦! 快跳下溜!`, '#72efdd');
+                this._startJump(prey, this._nearbyFloorPoint(prey.x, prey.y, prey.id), 'play_run', 12, null, { skipPrep: true, forceSuccess: true });
+                this._startJump(cat, this._nearbyFloorPoint(cat.x, cat.y, cat.id), 'play_chase', 12, null, { skipPrep: true, forceSuccess: true });
+              }
+            }
           } else if (next === 'climb_step') {
             // 🪜 落地中间跳板（沙发/大床/爬架中层），立刻二段发力跃上最高处（若最高处刚被抢占则留在当前跳板继续追！）
             if (cat.climbQueue && cat.climbQueue.remaining && cat.climbQueue.remaining.length > 0) {
@@ -4070,11 +4119,11 @@
         return;
       }
 
-      // 🏃‍♂️ 双猫互相追逐（逃跑方 play_run：肾上腺素加速比平时更快 + 危急时跳上沙发/大床/窗台/猫爬架高处躲避追击！）
+      // 🏃‍♂️ 双猫多回合追逐战（逃跑方 play_run：肾上腺素加速 + 跳上高处躲避后并不结束，等追逐猫跟着跳上来再继续多回合追逐！）
       if (cat.state === 'play_run') {
         cat.stateTimer -= dt;
-        const partner = this.cats.find((o) => o.id === cat.playPartnerId && (o.state === 'play_chase' || o.state === 'jump'));
-        if (cat.stateTimer <= 0 || !partner) {
+        const partner = this.cats.find((o) => o.id === cat.playPartnerId && (o.state === 'play_chase' || o.state === 'jump' || o.state === 'wander' || o.state === 'jump_prep' || o.state === 'jump_slip' || o.state === 'jump_fall'));
+        if (cat.stateTimer <= 0 || !partner || (cat.playRounds || 1) <= 0) {
           cat.playPartnerId = null;
           cat.state = 'sit';
           cat.stateTimer = rand(5, 9);
@@ -4082,8 +4131,8 @@
         }
         const distPartner = dist(cat.x, cat.y, partner.x, partner.y);
 
-        // 🪜 躲避追击：当追逐者逼近 (<34px) 或跑经高台家具附近时，机灵跳上高处安全区躲避追击！
-        if ((cat.escapePerchCd || 0) <= 0 && (distPartner < 34 || Math.random() < 0.018)) {
+        // 🪜 危急躲避：被逼近时跳上高处安全台（保持 playPartnerId 与 playRounds，引诱追逐猫也跟着跳上来继续打！）
+        if ((cat.escapePerchCd || 0) <= 0 && (distPartner < 34 || Math.random() < 0.016)) {
           const perchIds = ['sofaLeft', 'sofaRight', 'treeMid', 'treeTop', 'windowSill', 'wallShelf'];
           if (this.furniture.cozyBed) perchIds.push('bedLeft', 'bedRight');
           let bestPerch = null;
@@ -4098,29 +4147,25 @@
             }
           }
           if (bestPerch) {
-            cat.escapePerchCd = 8.0;
-            cat.playPartnerId = null;
-            this._startJump(cat, bestPerch, 'loaf', Math.min(18, Math.max(12, bestPerch.z * 0.32 + 10)), bestPerch.id, { skipPrep: true });
-            this.spawnFloatingText(cat.x + 6, cat.y - 12, `🏃‍♂️ 跳上${bestPerch.name}躲避追击!`, '#72efdd');
-            // 追逐者的反应：敏捷猫有概率试着跳上去接着追（胖猫可能爪滑！），否则在下方半身站立仰望喊话！
+            cat.escapePerchCd = 5.5;
+            this._startJump(cat, bestPerch, 'play_perch', Math.min(18, Math.max(12, bestPerch.z * 0.32 + 10)), bestPerch.id, { skipPrep: true, forceSuccess: true });
+            this.spawnFloatingText(cat.x + 6, cat.y - 12, `🏃‍♂️ 跳上${bestPerch.name}躲避!`, '#72efdd');
+            // 追逐者绝不轻易放弃：立刻寻找相邻高台/同一家具另一侧跟着跳上去追击！
             if (partner.state === 'play_chase') {
-              partner.playPartnerId = null;
-              const partnerAg = this.getCatAgility(partner);
-              if (partnerAg >= 1.02 && Math.random() < 0.45) {
-                const followIds = ['sofaLeft', 'sofaRight', 'treeMid', 'windowSill', ...(this.furniture.cozyBed ? ['bedLeft', 'bedRight'] : [])];
-                const freeFollow = followIds.map((id) => C.SPOTS[id]).find((sp) => sp && sp.id !== bestPerch.id && !this._isSpotOccupied(sp.id, partner.id) && dist(sp.x, sp.y, bestPerch.x, bestPerch.y) < 42);
-                if (freeFollow) {
-                  this._goToSpot(partner, freeFollow, 'sit', 16);
-                  this.spawnFloatingText(partner.x + 6, partner.y - 12, `🐾 别想跑! 我也跳上去!`, '#ffd166');
+              const followCandidates = ['sofaLeft', 'sofaRight', 'treeMid', 'treeTop', 'windowSill', 'wallShelf', ...(this.furniture.cozyBed ? ['bedLeft', 'bedRight'] : [])]
+                .map((id) => C.SPOTS[id])
+                .filter((sp) => sp && sp.id !== bestPerch.id && !this._isSpotOccupied(sp.id, partner.id))
+                .sort((a, b) => dist(a.x, a.y, bestPerch.x, bestPerch.y) - dist(b.x, b.y, bestPerch.x, bestPerch.y));
+              const followSpot = followCandidates[0];
+              if (followSpot) {
+                this.spawnFloatingText(partner.x + 6, partner.y - 12, `🐾 别跑! 我也跳上高台追你!`, '#ffd166');
+                const path = this._buildClimbPath(partner, followSpot);
+                if (path.length >= 2) {
+                  partner.climbQueue = { remaining: path.slice(1), nextState: 'play_chase', finalId: followSpot.id };
+                  this._goToSpot(partner, path[0], 'climb_step', 15);
                 } else {
-                  partner.state = 'stand';
-                  partner.stateTimer = 3.2;
-                  this.spawnFloatingText(partner.x + 6, partner.y - 12, `😤 下来啊! 别躲高处!`, '#ffb703');
+                  this._goToSpot(partner, followSpot, 'play_chase', 16);
                 }
-              } else {
-                partner.state = 'stand';
-                partner.stateTimer = 3.2;
-                this.spawnFloatingText(partner.x + 6, partner.y - 12, `😤 下来啊! 别躲高处!`, '#ffb703');
               }
             }
             return;
@@ -4139,7 +4184,6 @@
           cat.y = clamp(cat.y + nav.vy * dt, C.FLOOR_BOUNDS.minY, C.FLOOR_BOUNDS.maxY);
           cat.dir = nav.vx >= 0 ? 1 : -1;
         } else {
-          // 到达目标点后继续选远离追逐者的对角空地撒欢跑！
           const fleeX = partner.x < 72 ? rand(84, 118) : rand(20, 56);
           const fleeY = partner.y < 148 ? rand(154, 180) : rand(118, 144);
           const pt = this._pickClearFloorPoint(fleeX, fleeY, 16, 12, cat.id);
@@ -4149,37 +4193,93 @@
         return;
       }
 
-      // 🐾 双猫互相追逐（追逐方 play_chase：按体重/年龄/运动能力差异速度追赶，拍到对方立刻互换角色！）
+      // 🏃‍♂️ 逃跑猫在高台上短暂挑衅观望（play_perch）：看到追逐猫快爬上来或等了 2.6 秒，就跳回地板继续下一回合追逐！
+      if (cat.state === 'play_perch') {
+        cat.stateTimer -= dt;
+        const partner = this.cats.find((o) => o.id === cat.playPartnerId);
+        if (!partner || cat.stateTimer <= 0 || (cat.playRounds || 1) <= 0) {
+          cat.playPartnerId = null;
+          cat.state = 'loaf';
+          cat.stateTimer = rand(6, 10);
+          return;
+        }
+        cat.dir = partner.x >= cat.x ? 1 : -1;
+        // 如果追逐者刚好爬到相邻高台，或追逐者在下方停留太久（比如爪滑摔了），逃跑猫跳下来继续挑衅开溜！
+        const chaserClosedIn = partner.z > 4 && dist(cat.x, cat.y, partner.x, partner.y) < 34;
+        const chaserStalled = partner.state !== 'play_chase' && partner.state !== 'jump' && partner.state !== 'wander' && partner.state !== 'jump_prep';
+        if (chaserClosedIn || chaserStalled) {
+          const outPt = this._nearbyFloorPoint(cat.x, cat.y, cat.id);
+          this._startJump(cat, outPt, 'play_run', 12, null, { skipPrep: true, forceSuccess: true });
+          this.spawnFloatingText(cat.x + 6, cat.y - cat.z - 12, chaserClosedIn ? '💨 跳下来继续跑!' : '😜 哈哈抓不到! 接着来追我!', '#72efdd');
+          if (partner.z > 4) {
+            this._startJump(partner, this._nearbyFloorPoint(partner.x, partner.y, partner.id), 'play_chase', 12, null, { skipPrep: true, forceSuccess: true });
+          } else {
+            partner.state = 'play_chase';
+            partner.stateTimer = Math.max(partner.stateTimer || 6, 5.5);
+          }
+        }
+        return;
+      }
+
+      // 🐾 双猫多回合追逐战（追逐方 play_chase：按速度差追赶，若逃跑猫上了高台就跟着跳上去，拍到互换角色继续追满回合！）
       if (cat.state === 'play_chase') {
         cat.stateTimer -= dt;
-        const partner = this.cats.find((o) => o.id === cat.playPartnerId && (o.state === 'play_run' || o.state === 'jump'));
-        if (cat.stateTimer <= 0 || !partner) {
+        const partner = this.cats.find((o) => o.id === cat.playPartnerId && (o.state === 'play_run' || o.state === 'play_perch' || o.state === 'jump'));
+        if (cat.stateTimer <= 0 || !partner || (cat.playRounds || 1) <= 0) {
           cat.playPartnerId = null;
           cat.state = 'sit';
           cat.stateTimer = rand(5, 9);
           return;
         }
+        // 如果逃跑者在地板上而追逐者还在高台，立刻跳回地板接着追！
+        if (cat.z > 0.5 && partner.z < 1) {
+          this._startJump(cat, this._nearbyFloorPoint(cat.x, cat.y, cat.id), 'play_chase', 11, null, { skipPrep: true, forceSuccess: true });
+          return;
+        }
+        // 如果逃跑者在高台上而追逐者在地板上且还没去爬台，立刻找相邻高台跟着跳上去！
+        if (partner.state === 'play_perch' && cat.z < 1 && !cat.pendingJump && !cat.climbQueue) {
+          const followCandidates = ['sofaLeft', 'sofaRight', 'treeMid', 'treeTop', 'windowSill', 'wallShelf', ...(this.furniture.cozyBed ? ['bedLeft', 'bedRight'] : [])]
+            .map((id) => C.SPOTS[id])
+            .filter((sp) => sp && sp.id !== partner.spotId && !this._isSpotOccupied(sp.id, cat.id))
+            .sort((a, b) => dist(a.x, a.y, partner.x, partner.y) - dist(b.x, b.y, partner.x, partner.y));
+          if (followCandidates[0]) {
+            this._goToSpot(cat, followCandidates[0], 'play_chase', 16);
+            return;
+          }
+        }
+
         const dx = partner.x - cat.x;
         const dy = partner.y - cat.y;
         const d = Math.sqrt(dx * dx + dy * dy);
         if (Math.random() < 0.28) this._spawnDust(cat.x + 5, cat.y + 7, 1);
         if (d <= 14 && (cat.playSwapCd || 0) <= 0 && partner.state === 'play_run') {
-          // 拍到小伙伴啦！开心互换追逃角色！
+          // 拍到小伙伴啦！扣减 1 回合；若还有剩余回合则互换追逃角色继续追！
+          cat.playRounds = Math.max(0, (cat.playRounds || 1) - 1);
+          partner.playRounds = cat.playRounds;
           cat.squash = 0.24;
           partner.squash = 0.24;
           cat.mood = clamp(cat.mood + 8, 0, 100);
           partner.mood = clamp(partner.mood + 8, 0, 100);
           cat.affection = clamp(cat.affection + 2, 0, 100);
           partner.affection = clamp(partner.affection + 2, 0, 100);
+          Audio.meow(cat.pitch * 1.06, 'happy');
+          this._spawnHearts((cat.x + partner.x) / 2 + 6, cat.y - 6, 3);
+          if (cat.playRounds <= 0) {
+            cat.playPartnerId = null;
+            partner.playPartnerId = null;
+            cat.state = 'groom'; cat.stateTimer = 5;
+            partner.state = 'belly_up'; partner.stateTimer = 7;
+            this.spawnFloatingText(cat.x + 6, cat.y - 12, `🎉 追逐战圆满收工! 累瘫啦~`, '#72efdd');
+            return;
+          }
           cat.state = 'play_run';
           partner.state = 'play_chase';
           cat.playSwapCd = 2.0;
           partner.playSwapCd = 2.0;
+          cat.escapePerchCd = 1.6;
           const fleePt = this._pickClearFloorPoint(cat.x < 72 ? 104 : 30, rand(122, 174), 16, 14, cat.id);
           cat.targetX = fleePt.x;
           cat.targetY = fleePt.y;
-          Audio.meow(cat.pitch * 1.06, 'happy');
-          this._spawnHearts((cat.x + partner.x) / 2 + 6, cat.y - 6, 3);
           this.spawnFloatingText(cat.x + 6, cat.y - 12, `🐾 拍到啦! 换${partner.name}追我!`, '#ff8fab');
           return;
         }
