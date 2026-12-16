@@ -2,7 +2,7 @@
   const PixelCat = (global.PixelCat = global.PixelCat || {});
 
   const Config = {
-    VERSION: 'v0.5.7',
+    VERSION: 'v0.5.8',
     SAVE_VERSION: 2,
 
     // 逻辑像素分辨率（搭配顶部 HUD 和底部操作栏后正好组成标准 9:16 竖屏）
@@ -89,6 +89,24 @@
       water:  { x: 82, y: 153 },
       litter: { x: 88, y: 177 },
     },
+
+    // 👀 家具后暗中探头观察点位（身体藏在家具后方 sortY < 家具，仅侧探出半个小猫脑袋！）
+    PEEK_SPOTS: [
+      { id: 'peek_tank',    name: '鱼缸右侧后', x: 23, y: 126, side: 1,  sortY: 140, reqFurniture: 'fishTank', approachX: 30, approachY: 136 },
+      { id: 'peek_box_r',   name: '纸箱右侧后', x: 37, y: 160, side: 1,  sortY: 172, reqFurniture: null,       approachX: 43, approachY: 164 },
+      { id: 'peek_box_l',   name: '纸箱左侧后', x: 8,  y: 160, side: -1, sortY: 172, reqFurniture: null,       approachX: 16, approachY: 150 },
+      { id: 'peek_sofa',    name: '沙发右扶手后', x: 53, y: 97,  side: 1,  sortY: 108, reqFurniture: null,       approachX: 55, approachY: 114 },
+      { id: 'peek_bed',     name: '大床右侧后', x: 93, y: 99,  side: 1,  sortY: 110, reqFurniture: 'cozyBed',  approachX: 95, approachY: 116 },
+    ],
+
+    // 🍋🌶️🍤🥩🥛 趣味味觉试吃零食表（大部分猫极讨厌酸/辣触发虚空刨屎，每只猫对虾/牛肉/羊奶有独立口味偏好！）
+    TASTE_TREATS: [
+      { id: 'lemon',  key: 'sour',   icon: '🍋', name: '酸柠檬片',   price: 2, desc: '约 88% 的猫极度讨厌酸味，闻到立刻疯狂虚空刨屎！' },
+      { id: 'chili',  key: 'spicy',  icon: '🌶️', name: '红辣椒',     price: 2, desc: '约 90% 的猫极度讨厌辣味，触发嫌弃虚空刨屎！' },
+      { id: 'shrimp', key: 'shrimp', icon: '🍤', name: '鲜甜大虾仁', price: 8, desc: '高蛋白美味！有的猫超爱狂冒爱心，有的猫却不吃~' },
+      { id: 'beef',   key: 'beef',   icon: '🥩', name: '鲜嫩牛肉粒', price: 8, desc: '肉食控最爱！测试每只猫的专属牛肉好感度~' },
+      { id: 'milk',   key: 'milk',   icon: '🥛', name: '温热宠物羊奶', price: 6, desc: '香浓无乳糖羊奶，不同猫猫口味偏好大不同！' },
+    ],
 
     // 双货币商店商品表（配专属 32x32 像素商品图 iconKey）
     SHOP_ITEMS: [
@@ -306,6 +324,18 @@
         currency: 'goldfish',
         price: 28,
         specialBreedId: 'dora',
+        repeatable: false,
+      },
+      {
+        id: 'hidden_panda',
+        category: 'special',
+        iconKey: 'panda',
+        name: '国宝大熊猫 · 滚滚',
+        icon: '🐼',
+        desc: '隐藏彩蛋款！圆滚滚黑白国宝，吃饭抱嫩竹子咔嚓啃，爱打滚卖萌送猫币！',
+        currency: 'goldfish',
+        price: 26,
+        specialBreedId: 'panda',
         repeatable: false,
       },
     ],
@@ -652,6 +682,28 @@
         statsMod: { hungerDrain: 1.15, energyDrain: 0.9, zoomieChance: 0.7, fightChance: 0.15 },
         palette: { body: '#1e96fc', stripe: '#0b6bcb', belly: '#ffffff', ear: '#e63946', eye: '#111111' },
       },
+      {
+        id: 'panda',
+        name: '滚滚',
+        altNames: ['团团', '花花', '竹宝', '糯米团'],
+        breed: '国宝大熊猫(隐藏款)',
+        rarity: 'legend',
+        rarityLabel: '隐藏款',
+        hidden: true,
+        maleChance: 0.5,
+        weightNormal: 0,
+        weightRare: 0,
+        oddEyeChance: 0,
+        chubby: true,
+        specialPanda: true,
+        trait: '隐藏款 · 盘腿啃嫩竹子、滚滚打滚卖萌送猫币',
+        price: 0,
+        starter: false,
+        pitch: 0.84,
+        mbtiBias: { E: 0.45, N: 0.35, F: 0.95, J: 0.55 },
+        statsMod: { hungerDrain: 1.18, energyDrain: 1.15, zoomieChance: 0.65, fightChance: 0.05 },
+        palette: { body: '#fcfcfc', stripe: '#1e1e24', belly: '#ffffff', ear: '#1e1e24', eye: '#1e1e24' },
+      },
     ],
     MAX_CATS: 10,
     POOL_REFRESH_COST: 12,
@@ -686,6 +738,8 @@
       sick:         '🤒 不舒服生病了',
       hide_box:     '📦 钻纸箱里晃动中',
       hide_under:   '👀 躲在家具底下',
+      peek_behind:  '👀 家具后探头偷看',
+      panda_roll:   '⚽ 滚滚翻滚卖萌!',
       scratch_furn: '🐾 站立疯狂磨爪!',
       at_vet:       '🏥 宠物医院住院中',
       stretch:      '🤸 抬屁股伸懒腰',

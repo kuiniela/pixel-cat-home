@@ -149,15 +149,16 @@
         }
       }
 
-      // 点击撸猫后展示 4 秒轻量 MBTI 名片（展示大名+小名）
+      // 点击撸猫后展示 4 秒轻量 MBTI 名片（展示大名+小名 + 具体岁数！）
       const inspected = game.inspectTimer > 0 && game.cats.find((c) => c.id === game.selectedCatId);
       if (inspected) {
         const st = C.STATE_LABELS[inspected.state] || inspected.state;
         const shownName = game.getDisplayName(inspected);
+        const ageStr = game.formatCatAge ? game.formatCatAge(inspected) : '2岁 (成年)';
         catMiniCard.innerHTML = `
           <div class="cat-mini-top">
             <span class="mbti-badge" style="background:${inspected.mbtiInfo.color}">${inspected.mbti}</span>
-            <span>${shownName} · ${inspected.mbtiInfo.title}</span>
+            <span>${shownName} · ${ageStr}</span>
             <span class="cat-state-tag">${st}</span>
           </div>
           <div class="cat-mini-quote">“${inspected.mbtiInfo.quote}” · 好感 ♥${Math.round(inspected.affection)}</div>
@@ -215,7 +216,7 @@
     };
 
     // 底部 6 大主操作 + 快捷梳毛
-    btnFeed.onclick = () => game.refillFood();
+    btnFeed.onclick = () => openFeedModal('all');
     btnScoop.onclick = () => game.scoopPoop();
     btnWand.onclick = () => openPlayModal();
     btnWork.onclick = () => openWorkModal();
@@ -242,6 +243,69 @@
     modalOverlay.addEventListener('click', (e) => {
       if (e.target === modalOverlay) closeModal();
     });
+
+    // ============ 喂食与趣味味觉试吃弹窗（添粮 / 换水 / 🍋酸辣虚空刨屎 & 🍤虾/🥩牛肉/🥛羊奶试吃！） ============
+    function openFeedModal(targetCatId = 'all') {
+      const targetBtns = `
+        <button class="cat-pick-btn ${targetCatId === 'all' ? 'selected' : ''}" data-feedtarget="all">🌟 全屋一起试吃</button>
+        ${game.cats.map((c) => `
+          <button class="cat-pick-btn ${targetCatId === c.id ? 'selected' : ''}" data-feedtarget="${c.id}">
+            <span class="cat-dot" style="background:${c.palette.body}; border-color:${c.palette.stripe}"></span>
+            <span>${c.name}</span>
+          </button>
+        `).join('')}
+      `;
+
+      const treatsHtml = (C.TASTE_TREATS || []).map((t) => `
+        <div class="card-item">
+          <div class="card-left">
+            <div class="card-title">${t.icon} ${t.name}</div>
+            <div class="card-sub">${t.desc}</div>
+          </div>
+          <button class="mini-btn primary" data-treat="${t.id}">喂食 💰${t.price}</button>
+        </div>
+      `).join('');
+
+      openModal('🥣 喂食与口味试吃', `
+        <div class="card-list" style="margin-bottom:10px">
+          <div class="card-item">
+            <div class="card-left">
+              <div class="card-title">🥣 添满日常猫粮（当前余粮 ${Math.round(game.food)}%）</div>
+              <div class="card-sub">填满猫粮碗，猫猫们会 360° 围碗干饭或乖乖排队</div>
+            </div>
+            <button id="btnModalRefillFood" class="mini-btn primary">倒满 💰${C.FOOD_REFILL_COST}</button>
+          </div>
+          <div class="card-item">
+            <div class="card-left">
+              <div class="card-title">💧 换满日常清水（${game.furniture.waterFountain ? '自动饮水机已满' : `当前 ${Math.round(game.water)}%`}）</div>
+              <div class="card-sub">${game.furniture.waterFountain ? '已装备自动流动饮水机，永不断水~' : '换上清凉鲜水，猫猫喝前还会拍两下水面'}</div>
+            </div>
+            ${game.furniture.waterFountain ? '<span class="owned-tag">活水满</span>' : `<button id="btnModalRefillWater" class="mini-btn">换水 💰${C.WATER_REFILL_COST}</button>`}
+          </div>
+        </div>
+        <p class="modal-tip">👅 <strong>趣味试吃 & 口味探索</strong>：大部分猫讨厌酸辣会触发「虚空刨屎」（极少数铁胃猫不敏感！）；每只猫对虾、牛肉、羊奶都有独立好恶，喂完自动写入猫猫详情档案！</p>
+        <div class="cat-pick-grid" style="margin-bottom:8px">${targetBtns}</div>
+        <div class="card-list">${treatsHtml}</div>
+      `);
+
+      document.getElementById('btnModalRefillFood').onclick = () => {
+        if (game.refillFood()) closeModal();
+      };
+      const btnW = document.getElementById('btnModalRefillWater');
+      if (btnW) {
+        btnW.onclick = () => {
+          if (game.refillWater()) closeModal();
+        };
+      }
+      modalBody.querySelectorAll('[data-feedtarget]').forEach((b) => {
+        b.onclick = () => openFeedModal(b.dataset.feedtarget);
+      });
+      modalBody.querySelectorAll('[data-treat]').forEach((b) => {
+        b.onclick = () => {
+          if (game.feedTreat(b.dataset.treat, targetCatId)) closeModal();
+        };
+      });
+    }
 
     // ============ 逗猫玩具箱弹窗（选择羽毛逗猫棒 / 电动小老鼠，含电量与掏出按钮） ============
     function openPlayModal() {
@@ -654,11 +718,21 @@
           : '';
         const isMale = c.gender !== 'female';
         const genderBadge = `<span class="gender-tag ${isMale ? 'male' : 'female'}">${isMale ? '♂' : '♀'}</span>`;
-        const ageLabels = { kitten: '幼猫', adult: '成年', senior: '老年' };
-        const ageText = ageLabels[c.ageStage] || '成年';
+        const ageText = game.formatCatAge ? game.formatCatAge(c) : '2岁 (成年)';
         const weightVal = Number.isFinite(c.weight) ? c.weight.toFixed(1) : '4.2';
         const weightNote = (c.weight || 4) >= 6.2 ? `${weightVal}kg(微胖)` : `${weightVal}kg`;
         const temperament = game.isStubborn(c) ? '倔脾气(爱争老大)' : (c.submittedToId ? '已服从老大' : '温顺好说话');
+        const tasteChips = [];
+        const rev = c.revealedTastes || {};
+        const ts = c.tastes || {};
+        if (rev.sour) tasteChips.push(ts.sour === 'hate' ? '🍋怕酸(刨屎)' : '🍋不怕酸');
+        if (rev.spicy) tasteChips.push(ts.spicy === 'hate' ? '🌶️怕辣(刨屎)' : '🌶️不怕辣');
+        if (rev.shrimp) tasteChips.push(ts.shrimp === 'love' ? '🍤❤️爱虾' : ts.shrimp === 'dislike' ? '🍤💢不吃虾' : '🍤一般');
+        if (rev.beef) tasteChips.push(ts.beef === 'love' ? '🥩❤️爱牛肉' : ts.beef === 'dislike' ? '🥩💢不吃牛' : '🥩一般');
+        if (rev.milk) tasteChips.push(ts.milk === 'love' ? '🥛❤️爱羊奶' : ts.milk === 'dislike' ? '🥛💢不爱奶' : '🥛一般');
+        const tasteLine = tasteChips.length > 0
+          ? `👅 口味：${tasteChips.join(' · ')}`
+          : '👅 口味：未知（点底部「喂食 → 趣味试吃」解锁偏好）';
         return `
           <div class="cat-card">
             <div class="cat-card-head">
@@ -674,7 +748,8 @@
             </div>
             <div class="cat-quote">“${mi.quote}”</div>
             <div class="cat-perk">✨ ${mi.title} · ${mi.perk}</div>
-            <div class="cat-trait">${c.breed} · ${ageText} · ⚖️${weightNote} · ${temperament} · 好感 ♥${Math.round(c.affection)}</div>
+            <div class="cat-trait">${c.breed} · 🎂 ${ageText} · ⚖️${weightNote} · ${temperament} · 好感 ♥${Math.round(c.affection)}</div>
+            <div class="cat-trait" style="color:#ffd166">${tasteLine}</div>
             <div class="stat-grid">
               <div class="stat-row"><span>饱食</span><div class="bar"><i style="width:${Math.round(c.hunger)}%;background:#f4a261"></i></div></div>
               <div class="stat-row"><span>精力</span><div class="bar"><i style="width:${Math.round(c.energy)}%;background:#72efdd"></i></div></div>
@@ -742,10 +817,10 @@
             </div>
           </div>
           <div class="card-item">
-            <div class="card-left"><div class="card-title">📦 躲纸箱 / 👀 钻底 / 🐾 磨爪 / 🐭 鼠钻底</div><div class="card-sub">一键测试躲藏摇晃、站立磨爪掉耐久与掏老鼠</div></div>
+            <div class="card-left"><div class="card-title">👀 偷看 / 📦 躲箱 / 🐾 磨爪 / 🐭 鼠钻底</div><div class="card-sub">一键测试家具后探头偷看、摇晃纸箱自动跳出与磨爪</div></div>
             <div class="pool-actions">
+              <button id="btnTestPeek" class="mini-btn primary">偷看</button>
               <button id="btnTestBoxHide" class="mini-btn">晃箱</button>
-              <button id="btnTestUnderHide" class="mini-btn">钻底</button>
               <button id="btnTestScratchFurn" class="mini-btn">磨爪</button>
               <button id="btnTestMouseUnder" class="mini-btn">鼠钻底</button>
             </div>
@@ -851,6 +926,8 @@
       if (btnTestJumpFail) btnTestJumpFail.onclick = () => { closeModal(); game.triggerCrouchJump(true); };
       const btnTestHot = document.getElementById('btnTestHot');
       if (btnTestHot) btnTestHot.onclick = () => { closeModal(); game.triggerHeatwave(); };
+      const btnTestPeek = document.getElementById('btnTestPeek');
+      if (btnTestPeek) btnTestPeek.onclick = () => { closeModal(); game.triggerPeekBehind(); };
       const btnTestBoxHide = document.getElementById('btnTestBoxHide');
       if (btnTestBoxHide) btnTestBoxHide.onclick = () => { closeModal(); game.triggerHideCorner('box'); };
       const btnTestUnderHide = document.getElementById('btnTestUnderHide');

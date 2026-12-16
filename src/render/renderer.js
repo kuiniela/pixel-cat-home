@@ -737,6 +737,147 @@
       }
     }
 
+    /**
+     * 🐼 隐藏款「国宝大熊猫（滚滚）」全姿势专属像素绘制：
+     * - 吃饭：盘腿端坐双手捧着翠绿嫩竹子咔嚓啃！
+     * - 睡觉/躺倒：摊平翻大白肚皮安详打呼噜！
+     * - 翻滚/跑酷/吸嗨：团成黑白糯米团咕噜咕噜滚动！
+     * - 其他姿势：经典圆白头 + 黑圆熊耳 + 招牌大黑眼圈 + 黑色肩带四肢 + 粉腮红！
+     */
+    drawPanda(cat, gx, oy, squishY, t) {
+      const st = cat.state;
+      const w = '#fcfcfc';
+      const bk = '#1e1e24';
+      const pk = '#ff9ebb';
+      const g1 = '#52b788';
+      const g2 = '#2d6a4f';
+      const bx = gx;
+      const by = oy + squishY;
+
+      // 1) 翻滚卖萌 / 跑酷 / 侧躺打滚
+      if (st === 'panda_roll' || st === 'zoomies' || st === 'catnip_high') {
+        const phase = Math.floor(t * 7) % 4;
+        const bob = (phase % 2) ? -1 : 0;
+        this.px(bx + 1, by + bob, 10, 9, w);
+        this.px(bx + 2, by - 1 + bob, 8, 1, w);
+        this.px(bx + 2, by + 9 + bob, 8, 1, w);
+        if (phase === 0 || phase === 2) {
+          this.px(bx + 1, by + 3 + bob, 10, 3, bk);
+          this.px(bx + 2, by - 1 + bob, 2, 2, bk);
+          this.px(bx + 8, by - 1 + bob, 2, 2, bk);
+          this.px(bx + 3, by + 1 + bob, 2, 2, bk);
+          this.px(bx + 7, by + 1 + bob, 2, 2, bk);
+          this.px(bx + 4, by + 1 + bob, 1, 1, w);
+          this.px(bx + 7, by + 1 + bob, 1, 1, w);
+        } else {
+          this.px(bx + 4, by + bob, 4, 9, bk);
+          this.px(bx, by + 2 + bob, 2, 2, bk);
+          this.px(bx + 10, by + 6 + bob, 2, 2, bk);
+        }
+        return;
+      }
+
+      // 2) 翻白肚皮摊平睡懒觉
+      if (st === 'sleep' || st === 'belly_up' || st === 'side_stretch') {
+        const br = Math.floor(t * 1.5) % 2;
+        this.px(bx - 2, by + 1, 7, 7, w);
+        this.px(bx - 2, by - 1, 2, 2, bk);
+        this.px(bx + 3, by - 1, 2, 2, bk);
+        this.px(bx - 1, by + 2, 2, 2, bk);
+        this.px(bx + 2, by + 2, 2, 2, bk);
+        this.px(bx, by + 3, 1, 1, w);
+        this.px(bx + 3, by + 3, 1, 1, w);
+        this.px(bx + 1, by + 5, 2, 1, bk);
+        this.px(bx + 5, by + 1, 2, 7, bk);
+        this.px(bx + 7, by + 1, 6, 7, w);
+        this.px(bx + 8, by + 3 + br, 2, 2, bk);
+        this.px(bx + 12, by + 1, 3, 3, bk);
+        this.px(bx + 12, by + 5, 3, 3, bk);
+        if (st === 'sleep') {
+          const zy = Math.floor((t * 1.6) % 7);
+          this.drawZ(bx + 5, by - 5 - zy);
+        }
+        return;
+      }
+
+      // 3) 吃饭/喝水：盘腿端坐双手抱脆绿嫩竹子咔嚓啃！
+      if (st === 'eat' || st === 'drink') {
+        const chomp = Math.floor(t * 6) % 2;
+        this.px(bx + 2, by + 2, 9, 7, w);
+        this.px(bx + 1, by + 2, 11, 2, bk);
+        this.px(bx, by + 7, 3, 2, bk);
+        this.px(bx + 10, by + 7, 3, 2, bk);
+        this.px(bx + 2, by - 6, 9, 1, w);
+        this.px(bx + 1, by - 5, 11, 7, w);
+        this.px(bx + 1, by - 7, 3, 2, bk);
+        this.px(bx + 9, by - 7, 3, 2, bk);
+        this.px(bx + 2, by - 4, 3, 3, bk);
+        this.px(bx + 8, by - 4, 3, 3, bk);
+        this.px(bx + 3, by - 3, 1, 1, w);
+        this.px(bx + 9, by - 3, 1, 1, w);
+        this.px(bx + 5, by - 1, 3, 1, bk);
+        this.px(bx + 5, by, 3, chomp ? 2 : 1, chomp ? pk : '#444');
+        this.px(bx + 2, by + 3 - chomp, 2, 2, bk);
+        this.px(bx + 9, by + 3 - chomp, 2, 2, bk);
+        if (st === 'eat') {
+          this.px(bx + 4, by + 2 - chomp, 6, 2, g1);
+          this.px(bx + 6, by + 2 - chomp, 1, 2, g2);
+          this.px(bx + 10, by + 1 - chomp, 3, 1, g1);
+          this.px(bx + 11, by - chomp, 2, 1, g2);
+        } else {
+          this.px(bx + 4, by + 2 - chomp, 4, 3, '#90e0ef');
+          this.px(bx + 5, by + 2 - chomp, 2, 1, '#48cae4');
+        }
+        return;
+      }
+
+      // 4) 嫌弃虚空刨屎（吃到酸/辣或不爱吃的零食！）
+      if (st === 'bury_food') {
+        const paw = Math.floor(t * 10) % 2;
+        this.px(bx + 2, by + 2, 9, 7, w);
+        this.px(bx + 1, by + 2, 11, 2, bk);
+        this.px(bx + 2, by - 6, 9, 1, w);
+        this.px(bx + 1, by - 5, 11, 7, w);
+        this.px(bx + 1, by - 7, 3, 2, bk);
+        this.px(bx + 9, by - 7, 3, 2, bk);
+        this.px(bx + 2, by - 4, 3, 3, bk);
+        this.px(bx + 8, by - 4, 3, 3, bk);
+        this.px(bx + 3, by - 3, 2, 1, w);
+        this.px(bx + 8, by - 3, 2, 1, w);
+        this.px(bx + 5, by - 1, 3, 1, bk);
+        this.px(bx + 9 + paw, by + 6, 3, 2, bk);
+        this.px(bx + 2, by + 7, 3, 2, bk);
+        return;
+      }
+
+      // 5) 通用立体圆滚滚国宝大熊猫（走路摇晃迈短腿 / 端坐卖萌 / 烤火 / 蓄力！）
+      const isMoving = st === 'wander' || st === 'chase' || st === 'chase_mouse' || st === 'flee';
+      const step = Math.floor(t * 5) % 2;
+      const blink = (Math.floor(t * 2) % 9) === 0 || st === 'loaf' || st === 'warm_heater';
+      this.px(bx + 2, by + 2, 9, 7 - squishY, w);
+      this.px(bx + 1, by + 2, 11, 2, bk);
+      this.px(bx + 1, by + 4, 2, 3, bk);
+      this.px(bx + 10, by + 4, 2, 3, bk);
+      this.px(bx + 2, by + 7 - (isMoving && step ? 1 : 0), 3, 2, bk);
+      this.px(bx + 8, by + 7 - (isMoving && !step ? 1 : 0), 3, 2, bk);
+
+      this.px(bx + 2, by - 6, 9, 1, w);
+      this.px(bx + 1, by - 5, 11, 7, w);
+      this.px(bx + 1, by - 7, 3, 2, bk);
+      this.px(bx + 9, by - 7, 3, 2, bk);
+      this.px(bx + 2, by - 4, 3, 3, bk);
+      this.px(bx + 8, by - 4, 3, 3, bk);
+      if (!blink) {
+        const look = cat.dir < 0 ? 0 : 1;
+        this.px(bx + 2 + look, by - 3, 1, 1, w);
+        this.px(bx + 8 + look, by - 3, 1, 1, w);
+      }
+      this.px(bx + 5, by - 1, 3, 1, bk);
+      this.px(bx + 5, by, 3, 1, '#555555');
+      this.px(bx + 2, by, 1, 1, pk);
+      this.px(bx + 10, by, 1, 1, pk);
+    }
+
     drawCat(cat, game, t) {
       // 打架烟雾团、住院不在家(at_vet)、钻进晃动纸箱(hide_box)、或新领养应激躲箱内(stress@cardboardBox)时不画整只猫！
       if (
@@ -749,6 +890,50 @@
       const meta = cat.breedMeta || {};
       const indoorTemp = game.getIndoorTemp ? game.getIndoorTemp() : 22;
       let { body, stripe, belly, ear, eye } = cat.palette;
+
+      // 👀 躲在家具（鱼缸/纸箱/沙发/大床）后面侧身探出半个小猫脑袋暗中观察（干净无多余白点！）
+      if (cat.state === 'peek_behind') {
+        const px0 = Math.round(cat.x);
+        const py0 = Math.round(cat.y);
+        const side = cat.peekSide || 1; // 1 = 向右探出半个头, -1 = 向左探出半个头
+        const blink = (Math.floor(t * 2) % 7) === 0;
+        const lean = Math.sin(t * 1.9 + (cat.pitch || 1) * 3) > -0.45 ? 1 : 0;
+        const sx = px0 + (side > 0 ? lean : -lean);
+        const isSiamese = cat.breedId === 'siamese';
+
+        this._beginCatBuffer(px0, py0);
+        if (meta.specialPanda) {
+          // 滚滚探出半个大熊猫圆脸 + 黑圆耳 + 黑眼圈
+          this.px(sx, py0, 4, 5, '#fcfcfc');
+          this.px(side > 0 ? sx + 1 : sx + 1, py0 - 2, 2, 2, '#1e1e24');
+          this.px(side > 0 ? sx + 1 : sx + 1, py0 + 1, 2, 2, '#1e1e24');
+          if (!blink) this.px(side > 0 ? sx + 2 : sx + 1, py0 + 2, 1, 1, '#fcfcfc');
+          this.px(side > 0 ? sx + 3 : sx, py0 + 3, 1, 1, '#1e1e24');
+        } else if (meta.specialDora) {
+          this.px(sx, py0, 4, 5, '#1e96fc');
+          this.px(side > 0 ? sx + 1 : sx, py0 + 1, 3, 4, '#ffffff');
+          if (!blink) this.px(side > 0 ? sx + 2 : sx + 1, py0 + 2, 1, 1, '#111111');
+          this.px(side > 0 ? sx + 3 : sx, py0 + 3, 1, 1, '#e63946');
+        } else if (side > 0) {
+          this.px(sx, py0, 4, 5, body);
+          this.px(sx + 1, py0 - 2, 2, 2, isSiamese ? stripe : body);
+          this.px(sx + 2, py0 - 1, 1, 1, ear);
+          this.px(sx, py0 + 1, 1, 2, stripe);
+          if (isSiamese) this.px(sx + 1, py0 + 1, 3, 3, stripe);
+          if (!blink) this.px(sx + 2, py0 + 2, 1, 2, cat.oddEyes ? '#ffb703' : eye);
+          this.px(sx + 3, py0 + 3, 1, 1, '#ff9ebb');
+        } else {
+          this.px(sx, py0, 4, 5, body);
+          this.px(sx + 1, py0 - 2, 2, 2, isSiamese ? stripe : body);
+          this.px(sx + 1, py0 - 1, 1, 1, ear);
+          this.px(sx + 3, py0 + 1, 1, 2, stripe);
+          if (isSiamese) this.px(sx, py0 + 1, 3, 3, stripe);
+          if (!blink) this.px(sx + 1, py0 + 2, 1, 2, cat.oddEyes ? '#4cc9f0' : eye);
+          this.px(sx, py0 + 3, 1, 1, '#ff9ebb');
+        }
+        this._endCatBuffer(true);
+        return;
+      }
 
       // 躲在床底 / 沙发底镂空暗缝里：只露出一半眨眼猫脑袋，或者一截左右晃动的尾巴（同样带 1px 清晰黑边！）
       if (cat.state === 'hide_under') {
@@ -835,6 +1020,23 @@
       if (meta.specialDora) {
         this._beginCatBuffer(gx, oy);
         this.drawDoraemon(cat, gx, oy, squishY, t);
+        if (game.getAlphaCatId && game.getAlphaCatId() === cat.id && cat.state !== 'sleep') {
+          this.px(gx + 4, oy - 9, 5, 2, '#ffd166');
+          this.px(gx + 4, oy - 10, 1, 1, '#ffd166');
+          this.px(gx + 6, oy - 10, 1, 1, '#fff3b0');
+          this.px(gx + 8, oy - 10, 1, 1, '#ffd166');
+        }
+        this._endCatBuffer(true);
+        if (cat.bubble) {
+          this.drawBubble(gx + 1, oy - 16, cat.bubble, t);
+        }
+        return;
+      }
+
+      // 🐼 隐藏款「国宝大熊猫(滚滚)」全状态走专属像素绘师 + 统一 1px 像素黑边！
+      if (meta.specialPanda) {
+        this._beginCatBuffer(gx, oy);
+        this.drawPanda(cat, gx, oy, squishY, t);
         if (game.getAlphaCatId && game.getAlphaCatId() === cat.id && cat.state !== 'sleep') {
           this.px(gx + 4, oy - 9, 5, 2, '#ffd166');
           this.px(gx + 4, oy - 10, 1, 1, '#ffd166');
@@ -1996,9 +2198,12 @@
         queue.push({ sortY: mSortY, z: 0, draw: () => this.drawRcMouse(game, t) });
       }
       for (const cat of game.cats) {
-        const cSortY = cat.state === 'hide_under'
-          ? (cat.spotId === 'underBed' ? 115 : 113)
-          : (cat.y + 9);
+        let cSortY = cat.y + 9;
+        if (cat.state === 'hide_under') {
+          cSortY = cat.spotId === 'underBed' ? 115 : 113;
+        } else if (cat.state === 'peek_behind') {
+          cSortY = Number.isFinite(cat.peekSortY) ? cat.peekSortY : (cat.y + 4);
+        }
         queue.push({ sortY: cSortY, z: cat.z || 0, draw: () => this.drawCat(cat, game, t) });
       }
 
@@ -2109,18 +2314,30 @@
       p(13, 9, 2, 3, '#111111'); p(17, 9, 2, 3, '#111111');
       p(14, 12, 4, 3, '#e63946'); p(15, 12, 1, 1, '#ff8fa3');
       p(12, 16, 8, 1, '#333333'); p(9, 14, 2, 1, '#495057'); p(21, 14, 2, 1, '#495057');
+    } else if (iconKey === 'panda') {
+      // 🐼 超萌圆滚滚国宝大熊猫 32x32 图标（带脆绿嫩竹子！）
+      p(8, 18, 16, 10, '#fcfcfc'); p(6, 18, 20, 4, '#1e1e24');
+      p(6, 22, 4, 5, '#1e1e24'); p(22, 22, 4, 5, '#1e1e24');
+      p(9, 26, 5, 3, '#1e1e24'); p(18, 26, 5, 3, '#1e1e24');
+      p(8, 6, 16, 2, '#fcfcfc'); p(6, 8, 20, 11, '#fcfcfc');
+      p(6, 4, 5, 4, '#1e1e24'); p(21, 4, 5, 4, '#1e1e24');
+      p(8, 10, 5, 5, '#1e1e24'); p(19, 10, 5, 5, '#1e1e24');
+      p(10, 12, 2, 2, '#ffffff'); p(20, 12, 2, 2, '#ffffff');
+      p(14, 14, 4, 2, '#1e1e24'); p(14, 16, 4, 1, '#555555');
+      p(8, 16, 2, 1, '#ff9ebb'); p(22, 16, 2, 1, '#ff9ebb');
+      p(12, 22, 12, 3, '#52b788'); p(17, 22, 1, 3, '#2d6a4f'); p(24, 20, 4, 2, '#52b788');
     }
   };
 
   /**
-   * 静态工具：为盲盒领养揭晓卡绘制 32x32 猫咪大头照（支持世界名猫/无毛猫/汤姆/机器猫/蓝金异瞳！）
+   * 静态工具：为盲盒领养揭晓卡绘制 32x32 猫咪大头照（支持世界名猫/无毛猫/汤姆/机器猫/大熊猫/蓝金异瞳！）
    */
   PixelRenderer.drawCatPortrait = function (canvas, palette, breedId, oddEyes = false) {
     const g = canvas.getContext('2d');
     g.imageSmoothingEnabled = false;
     g.clearRect(0, 0, 32, 32);
     const p = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
-    if (breedId === 'tom' || breedId === 'dora') {
+    if (breedId === 'tom' || breedId === 'dora' || breedId === 'panda') {
       PixelRenderer.drawShopIcon(canvas, breedId);
       return;
     }
