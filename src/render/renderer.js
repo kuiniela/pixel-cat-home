@@ -1079,21 +1079,39 @@
         this.px(bx + 2, hy + 5, 2, 4 - hop, body);
         this.px(bx + 7, hy + 5, 2, 4 - hop, body);
 
-        // 2. 清晰独立探出在侧前方的猫脑袋（带肩颈分界、压平飞机耳、大亮眼、小粉鼻！）
+        // 2. 清晰独立探出在侧前方的「歪头斜瞪」猫脑袋（左右耳和眼睛斜错落，还原经典螃蟹步歪头杀！）
         const hx = flip ? gx - 3 : gx + 7;
         const headY = hy + 1;
-        this.px(hx, headY, 7, 5, body);
-        this.px(flip ? hx + 6 : hx, headY + 1, 1, 3, stripe); // 肩颈清晰轮廓分界！
-        // 两侧明显压平的飞机耳 + 粉内耳
-        this.px(hx - 2, headY + 1, 2, 1, cat.breedId === 'siamese' ? stripe : body);
-        this.px(hx + 7, headY + 1, 2, 1, cat.breedId === 'siamese' ? stripe : body);
-        this.px(hx, headY, 2, 1, ear);
-        this.px(hx + 5, headY, 2, 1, ear);
-        if (cat.breedId === 'siamese') this.px(hx + 1, headY + 1, 5, 3, stripe);
-        // 警惕睁圆的大亮眼 + 小粉鼻
-        this.px(hx + 1, headY + 1, 2, 2, '#ffe66d'); this.px(hx + 2, headY + 1, 1, 2, '#111111');
-        this.px(hx + 4, headY + 1, 2, 2, '#ffe66d'); this.px(hx + 5, headY + 1, 1, 2, '#111111');
-        this.px(hx + 3, headY + 3, 1, 1, '#ff9ebb');
+        // 阶梯状斜歪猫头轮廓（外侧微低、内侧微高，形成 30° 歪头角度！）
+        if (!flip) {
+          this.px(hx, headY - 1, 4, 4, body);
+          this.px(hx + 2, headY, 5, 5, body);
+          this.px(hx, headY, 1, 3, stripe); // 肩颈清晰轮廓分界
+          // 歪斜错落的飞机耳（左耳高、右耳低！）
+          this.px(hx - 2, headY - 1, 2, 1, cat.breedId === 'siamese' ? stripe : body);
+          this.px(hx + 7, headY + 1, 2, 1, cat.breedId === 'siamese' ? stripe : body);
+          this.px(hx, headY - 1, 2, 1, ear);
+          this.px(hx + 5, headY, 2, 1, ear);
+          if (cat.breedId === 'siamese') this.px(hx + 1, headY, 5, 3, stripe);
+          // 歪头错落的警惕大黄眼 + 小粉鼻
+          this.px(hx + 1, headY, 2, 2, '#ffe66d'); this.px(hx + 2, headY, 1, 2, '#111111');
+          this.px(hx + 4, headY + 1, 2, 2, '#ffe66d'); this.px(hx + 5, headY + 1, 1, 2, '#111111');
+          this.px(hx + 3, headY + 3, 1, 1, '#ff9ebb');
+        } else {
+          this.px(hx + 3, headY - 1, 4, 4, body);
+          this.px(hx, headY, 5, 5, body);
+          this.px(hx + 6, headY, 1, 3, stripe);
+          // 镜像歪斜错落的飞机耳（左耳低、右耳高！）
+          this.px(hx - 2, headY + 1, 2, 1, cat.breedId === 'siamese' ? stripe : body);
+          this.px(hx + 7, headY - 1, 2, 1, cat.breedId === 'siamese' ? stripe : body);
+          this.px(hx, headY, 2, 1, ear);
+          this.px(hx + 5, headY - 1, 2, 1, ear);
+          if (cat.breedId === 'siamese') this.px(hx + 1, headY, 5, 3, stripe);
+          // 镜像歪头错落大黄眼 + 小粉鼻
+          this.px(hx + 1, headY + 1, 2, 2, '#ffe66d'); this.px(hx + 2, headY + 1, 1, 2, '#111111');
+          this.px(hx + 4, headY, 2, 2, '#ffe66d'); this.px(hx + 5, headY, 1, 2, '#111111');
+          this.px(hx + 3, headY + 3, 1, 1, '#ff9ebb');
+        }
 
         // 3. 炸毛变粗的「倒钩耷拉下垂尾」（从高翘屁股后方向下垂落并随跳跃微晃！）
         const tailDir = flip ? 1 : -1;
@@ -1793,8 +1811,14 @@
         }
       }
 
-      // 按地板 Y 坐标深度排序，保证前景猫遮挡后景猫
-      const sorted = [...game.cats].sort((a, b) => a.y - b.y);
+      // 按深度与高度排序：家具底缝猫先画，其次按地板 Y 坐标（前景遮后景），同 Y 按 Z 高度（高处在前）
+      const sorted = [...game.cats].sort((a, b) => {
+        const ha = a.state === 'hide_under' ? 0 : 1;
+        const hb = b.state === 'hide_under' ? 0 : 1;
+        if (ha !== hb) return ha - hb;
+        if (Math.abs(a.y - b.y) > 0.5) return a.y - b.y;
+        return (a.z || 0) - (b.z || 0);
+      });
       for (const cat of sorted) {
         this.drawCat(cat, game, t);
       }

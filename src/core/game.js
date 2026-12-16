@@ -1958,13 +1958,22 @@
       Audio.jump();
     }
 
-    /** 计算当前高台正下方附近的自然落地地板点（禁止跨屏斜飞！） */
-    _nearbyFloorPoint(x, y) {
-      return {
-        x: clamp(x + rand(-12, 12), C.FLOOR_BOUNDS.minX + 2, C.FLOOR_BOUNDS.maxX - 2),
-        y: clamp(Math.max(y + rand(8, 16), C.FLOOR_BOUNDS.minY + 2), C.FLOOR_BOUNDS.minY, C.FLOOR_BOUNDS.maxY - 4),
-        z: 0,
-      };
+    /** 计算当前高台正下方附近的自然落地地板点（禁止跨屏斜飞，且尽量避开地板上已有猫猫防止重叠！） */
+    _nearbyFloorPoint(x, y, excludeCatId = null) {
+      let best = null;
+      for (let attempt = 0; attempt < 6; attempt++) {
+        const cand = {
+          x: clamp(x + rand(-14, 14), C.FLOOR_BOUNDS.minX + 2, C.FLOOR_BOUNDS.maxX - 2),
+          y: clamp(Math.max(y + rand(8, 18), C.FLOOR_BOUNDS.minY + 2), C.FLOOR_BOUNDS.minY, C.FLOOR_BOUNDS.maxY - 4),
+          z: 0,
+        };
+        best = cand;
+        const crowded = this.cats.some(
+          (c) => c.id !== excludeCatId && c.z < 1 && c.state !== 'at_vet' && dist(c.x, c.y, cand.x, cand.y) < 15
+        );
+        if (!crowded) return cand;
+      }
+      return best;
     }
 
     /**
@@ -3785,6 +3794,33 @@
       // 更新每只猫
       for (const cat of this.cats) {
         this._updateCat(cat, dt);
+      }
+
+      // 地板猫猫防重叠软推离：防止两只自由活动的地板猫叠在同一个像素坐标出现“半截身子穿模/高度错乱”！
+      const freeStates = new Set([
+        'wander', 'sit', 'loaf', 'belly_up', 'side_stretch', 'stretch',
+        'groom', 'scratch_ear', 'sleep', 'stand', 'shiver', 'warm_heater', 'sick', 'hiss',
+      ]);
+      for (let i = 0; i < this.cats.length; i++) {
+        const a = this.cats[i];
+        if (a.z >= 1 || !freeStates.has(a.state)) continue;
+        for (let j = i + 1; j < this.cats.length; j++) {
+          const b = this.cats[j];
+          if (b.z >= 1 || !freeStates.has(b.state)) continue;
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const d = Math.sqrt(dx * dx + dy * dy);
+          const minSep = (a.state === 'side_stretch' || b.state === 'side_stretch' || a.state === 'belly_up' || b.state === 'belly_up') ? 16 : 13;
+          if (d < minSep) {
+            const nx = d > 0.1 ? dx / d : (i % 2 === 0 ? 1 : -1);
+            const ny = d > 0.1 ? dy / d : 0.4;
+            const push = Math.min(28 * dt, (minSep - d) * 0.5 + 0.5);
+            a.x = clamp(a.x - nx * push, C.FLOOR_BOUNDS.minX, C.FLOOR_BOUNDS.maxX);
+            a.y = clamp(a.y - ny * push, C.FLOOR_BOUNDS.minY, C.FLOOR_BOUNDS.maxY);
+            b.x = clamp(b.x + nx * push, C.FLOOR_BOUNDS.minX, C.FLOOR_BOUNDS.maxX);
+            b.y = clamp(b.y + ny * push, C.FLOOR_BOUNDS.minY, C.FLOOR_BOUNDS.maxY);
+          }
+        }
       }
 
       // 更新多阶段真实打架争老大状态机（弓背叫老吴 → 认怂/烟雾团真打 → 嚼口香糖回血 → 循环决老大）
