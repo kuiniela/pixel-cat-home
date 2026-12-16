@@ -81,6 +81,7 @@
     getConditionInfo(cond) {
       const map = {
         sunny:  { icon: '☀️', label: '晴朗' },
+        hot:    { icon: '🥵', label: '酷暑' },
         cloudy: { icon: '⛅', label: '多云' },
         rain:   { icon: '🌧️', label: '下雨' },
         snow:   { icon: '❄️', label: '下雪' },

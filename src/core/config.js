@@ -2,7 +2,7 @@
   const PixelCat = (global.PixelCat = global.PixelCat || {});
 
   const Config = {
-    VERSION: 'v0.5.0',
+    VERSION: 'v0.5.1',
     SAVE_VERSION: 2,
 
     // 逻辑像素分辨率（搭配顶部 HUD 和底部操作栏后正好组成标准 9:16 竖屏）
@@ -178,6 +178,18 @@
         currency: 'coins',
         price: 78,
         furnitureKey: 'heater',
+        repeatable: false,
+      },
+      {
+        id: 'air_con',
+        category: 'furniture',
+        iconKey: 'aircon',
+        name: '壁挂变频空调',
+        icon: '❄️',
+        desc: '冬暖夏凉恒温 24°C！酷暑降温、寒冬制热一步到位',
+        currency: 'goldfish',
+        price: 14,
+        furnitureKey: 'airCon',
         repeatable: false,
       },
       {

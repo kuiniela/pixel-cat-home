@@ -106,11 +106,17 @@
       const weather = game.weatherCondition || 'sunny';
       this.px(50, 14, 46, 38, '#8d6e63');
       let skyColor = tod === 'night' ? '#1d2d44' : tod === 'sunset' ? '#f48c72' : '#9ad1f5';
-      if (weather === 'cloudy') skyColor = tod === 'night' ? '#253245' : '#9db4c4';
+      if (weather === 'hot') skyColor = tod === 'night' ? '#242c44' : '#ffcf70';
+      else if (weather === 'cloudy') skyColor = tod === 'night' ? '#253245' : '#9db4c4';
       else if (weather === 'rain') skyColor = tod === 'night' ? '#1c2838' : '#7a94a8';
       else if (weather === 'snow') skyColor = tod === 'night' ? '#2b3d54' : '#b8d0e4';
       else if (weather === 'storm') skyColor = '#2b3445';
       this.px(52, 16, 42, 34, skyColor);
+      if (weather === 'hot' && tod !== 'night') {
+        // 酷暑烈日大太阳！
+        this.px(79, 19, 8, 8, '#ff7b00');
+        this.px(80, 20, 6, 6, '#ffe600');
+      }
 
       if (weather === 'storm' && Math.floor(t * 7) % 23 === 0) {
         // 雷雨偶发像素闪电
@@ -178,6 +184,35 @@
       this.px(15, 21, 6, 5, '#f4a261');
       this.px(15, 20, 2, 1, '#f4a261');
       this.px(19, 20, 2, 1, '#f4a261');
+
+      // === 商店家具：右上墙面壁挂变频空调（冬暖夏凉恒温 24°C，点击可直接开关！） ===
+      if (game.furniture && game.furniture.airCon) {
+        const ax = 100, ay = 10;
+        // 机身主体
+        this.px(ax, ay, 36, 11, '#f8f9fa');
+        this.px(ax + 1, ay - 1, 34, 1, '#ffffff');
+        this.px(ax, ay + 10, 36, 2, '#ced4da');
+        this.px(ax + 1, ay + 12, 34, 1, 'rgba(40,20,10,0.18)');
+        // 出风口导风板
+        this.px(ax + 3, ay + 8, 30, 2, '#495057');
+        this.px(ax + 4, ay + 9, 28, 1, game.airConOn ? '#adb5bd' : '#6c757d');
+        // 温控 LED 指示灯
+        const isWarmMode = (game.outdoorTemp || 22) < 18;
+        const ledColor = !game.airConOn ? '#adb5bd' : (isWarmMode ? '#ff9f1c' : '#00f5d4');
+        this.px(ax + 29, ay + 3, 4, 2, '#2b2d42');
+        this.px(ax + 30, ay + 3, 2, 2, ledColor);
+        // 开启时的动态冷风/暖风波纹！
+        if (game.airConOn) {
+          const wave = Math.floor(t * 7) % 4;
+          const windC = isWarmMode ? 'rgba(255, 183, 3, 0.72)' : 'rgba(114, 239, 221, 0.78)';
+          for (let i = 0; i < 3; i++) {
+            const wx = ax + 7 + i * 9;
+            const wy = ay + 13 + ((wave + i) % 4) * 2;
+            this.px(wx, wy, 3, 1, windC);
+            this.px(wx + 1, wy + 1, 2, 1, windC);
+          }
+        }
+      }
 
       // === 壁挂猫跳台 (z=34) ===
       this.px(12, 54, 30, 4, '#a47148');
@@ -520,6 +555,128 @@
       }
     }
 
+    /**
+     * 🌟 隐藏款「未来蓝胖子（机器猫）」全姿势专属像素绘制：
+     * 无论坐、走、跳、发抖怕老鼠、睡觉、露肚皮、烤火、伸懒腰，都严格保持
+     * 「圆圆蓝头无猫耳 + 大白脸 + 并排白眼 + 红圆鼻 + 红项圈金铃铛 + 白肚四次元口袋 + 小红球尾」的经典造型！
+     */
+    drawDoraemon(cat, gx, oy, squishY, t) {
+      const st = cat.state;
+      const blue = '#1e96fc';
+      const darkBlue = '#1076d1';
+      const white = '#ffffff';
+      const red = '#e63946';
+      const gold = '#ffd166';
+      const dark = '#1d1d24';
+      const facingLeft = cat.dir < 0;
+      const step = Math.floor(t * (st === 'zoomies' || st === 'chase' || st === 'chase_mouse' ? 12 : 5)) % 2;
+
+      if (st === 'sleep' || st === 'belly_up' || st === 'catnip_high' || st === 'side_stretch') {
+        // 侧躺/翻肚皮/睡觉机器猫：圆滚滚蓝身白肚 + 四次元口袋 + 经典红鼻金铃铛！
+        const roll = st === 'catnip_high' ? (Math.floor(t * 6) % 2) : 0;
+        // 身体
+        this.px(gx + 3, oy + 2 + roll, 9, 6, blue);
+        this.px(gx + 4, oy + 3 + roll, 7, 4, white);
+        this.px(gx + 6, oy + 5 + roll, 4, 1, '#6c757d'); // 百宝袋线
+        // 红项圈+金铃铛
+        this.px(gx + 3, oy + 2 + roll, 1, 6, red);
+        this.px(gx + 2, oy + 4 + roll, 2, 2, gold);
+        // 左侧圆圆无耳大蓝头
+        this.px(gx - 3, oy + 1 + roll, 6, 7, blue);
+        this.px(gx - 2, oy + 2 + roll, 5, 5, white);
+        this.px(gx - 1, oy + 2 + roll, 2, 1, dark); // 闭眼睡觉 / 享受
+        this.px(gx, oy + 4 + roll, 2, 2, red);      // 红鼻子
+        // 白色小手脚 + 小红圆尾巴
+        this.px(gx + 12, oy + 4 + roll, 2, 2, red);
+        this.px(gx + 11, oy + 7, 2, 2, white);
+        this.px(gx + 4, oy + 7, 2, 2, white);
+        if (st === 'sleep') {
+          const zy = Math.floor((t * 1.6) % 7);
+          this.drawZ(gx + 9, oy - 3 - zy);
+        }
+        return;
+      }
+
+      // 通用立体萌版蓝胖子（支持发抖吓坏、走路摇摆、开心揣手、烤火红脸、生病、哈气！）
+      const isScared = st === 'shiver' || st === 'stress';
+      const sh = isScared ? (Math.floor(t * 18) % 2 ? 1 : -1) : 0;
+      const bx = gx + sh;
+      const by = oy + squishY;
+
+      // === 1. 身体（圆滚滚蓝胖子 + 大白肚皮 + 四次元百宝袋） ===
+      this.px(bx + 2, by + 2, 8, 6 - squishY, blue);
+      this.px(bx + 3, by + 3, 6, 4 - squishY, white);
+      this.px(bx + 4, by + 5, 4, 1, '#5c677d'); // 百宝袋平口
+      this.px(bx + 5, by + 6, 2, 1, '#dee2e6'); // 百宝袋底弧
+
+      // === 2. 小红球尾巴（在背后微微露出来） ===
+      this.px(facingLeft ? bx + 10 : bx + 1, by + 6, 1, 2, red);
+
+      // === 3. 标志性红项圈 + 金铃铛 ===
+      this.px(bx + 2, by + 2, 8, 1, red);
+      this.px(bx + 5, by + 2, 2, 2, gold);
+      this.px(bx + 5, by + 3, 2, 1, '#e09f3e');
+
+      // === 4. 白色小短圆手（吓坏/站立时举高双手，平时自然垂在两侧） ===
+      const handsUp = isScared || st === 'stand' || st === 'watch_bird' || st === 'hiss';
+      this.px(bx, by + (handsUp ? 0 : 4), 2, 2, white);
+      this.px(bx + 10, by + (handsUp ? 0 : 4), 2, 2, white);
+
+      // === 5. 白色小圆脚（走路/跑酷交替迈步） ===
+      const isMoving = st === 'wander' || st === 'zoomies' || st === 'chase' || st === 'chase_mouse' || st === 'flee' || st === 'crab_walk';
+      this.px(bx + 2, by + 8 - (isMoving && step ? 1 : 0), 3, 1, white);
+      this.px(bx + 7, by + 8 - (isMoving && !step ? 1 : 0), 3, 1, white);
+
+      // === 6. 超大圆圆蓝脑袋（无猫耳！顶部圆角 + 大白脸罩） ===
+      this.px(bx + 2, by - 6, 8, 1, blue);  // 头顶圆弧
+      this.px(bx + 1, by - 5, 10, 7, blue); // 蓝头主体
+      this.px(bx + 1, by - 5, 1, 1, darkBlue);
+      this.px(bx + 10, by - 5, 1, 1, darkBlue);
+      // 白色大脸颊
+      this.px(bx + 2, by - 3, 8, 5, white);
+      // 并排两只大白圆眼（微微高出白脸颊，极度还原！）
+      this.px(bx + 3, by - 5, 3, 3, white);
+      this.px(bx + 6, by - 5, 3, 3, white);
+      this.px(bx + 5, by - 5, 1, 3, '#ced4da'); // 两眼中缝轻分隔
+
+      // 眼睛表情：闭眼享受 / 害怕瞪大 / 正常黑亮眼珠
+      const happyClosed = st === 'loaf' || st === 'warm_heater' || st === 'knead' || st === 'groom' || st === 'scratch_ear';
+      const blink = (Math.floor(t * 2) % 9) === 0;
+      if (happyClosed || (blink && !isScared)) {
+        this.px(bx + 3, by - 4, 2, 1, dark);
+        this.px(bx + 7, by - 4, 2, 1, dark);
+      } else if (isScared) {
+        // 吓傻了的中心小黑点惊恐眼！
+        this.px(bx + 4, by - 4, 1, 1, dark);
+        this.px(bx + 7, by - 4, 1, 1, dark);
+      } else {
+        const look = facingLeft ? 0 : 1;
+        this.px(bx + 3 + look, by - 4, 1, 2, dark);
+        this.px(bx + 6 + look, by - 4, 1, 2, dark);
+      }
+
+      // 招牌亮红圆鼻子（居中正下方）
+      this.px(bx + 5, by - 2, 2, 2, red);
+      this.px(bx + 5, by - 2, 1, 1, '#ff8fa3'); // 鼻子高光
+
+      // 小胡须（左右各 1px 精致黑点）+ 嘴巴
+      this.px(bx + 2, by - 1, 1, 1, '#495057');
+      this.px(bx + 9, by - 1, 1, 1, '#495057');
+      if (isScared || st === 'hiss') {
+        // 吓得大叫张开红嘴！
+        this.px(bx + 4, by, 4, 2, red);
+      } else if (st === 'sick') {
+        this.px(bx + 4, by, 4, 1, '#52b788');
+      } else {
+        // 温柔大笑嘴
+        this.px(bx + 4, by, 4, 1, '#333333');
+        if (st === 'warm_heater') {
+          this.px(bx + 2, by, 1, 1, '#ff758f');
+          this.px(bx + 9, by, 1, 1, '#ff758f');
+        }
+      }
+    }
+
     drawCat(cat, game, t) {
       if (cat.state === 'fight') return; // 打架时统一画成卡通烟雾团
 
@@ -571,6 +728,21 @@
 
       if (isSelected) {
         this.px(gx + 1, oy + 9, 10, 1, 'rgba(255, 230, 167, 0.8)');
+      }
+
+      // 🌟 隐藏款「未来蓝胖子(机器猫)」全状态走专属像素绘师，绝不变形！
+      if (meta.specialDora) {
+        this.drawDoraemon(cat, gx, oy, squishY, t);
+        if (game.getAlphaCatId && game.getAlphaCatId() === cat.id && cat.state !== 'sleep') {
+          this.px(gx + 4, oy - 9, 5, 2, '#ffd166');
+          this.px(gx + 4, oy - 10, 1, 1, '#ffd166');
+          this.px(gx + 6, oy - 10, 1, 1, '#fff3b0');
+          this.px(gx + 8, oy - 10, 1, 1, '#ffd166');
+        }
+        if (cat.bubble) {
+          this.drawBubble(gx + 1, oy - 16, cat.bubble, t);
+        }
+        return;
       }
 
       if (cat.state === 'hiss') {
@@ -1427,6 +1599,11 @@
       p(6, 9, 20, 15, '#49403c'); p(8, 11, 16, 11, '#2b2422');
       p(10, 14, 12, 2, '#ff6b35'); p(10, 18, 12, 2, '#ff9f1c');
       p(10, 24, 12, 3, '#38302d');
+    } else if (iconKey === 'aircon') {
+      p(3, 9, 26, 10, '#f8f9fa'); p(4, 8, 24, 1, '#ffffff');
+      p(3, 18, 26, 2, '#ced4da'); p(6, 16, 20, 2, '#495057');
+      p(23, 11, 4, 2, '#00f5d4');
+      p(8, 22, 4, 2, '#72efdd'); p(15, 23, 4, 2, '#72efdd'); p(22, 22, 4, 2, '#72efdd');
     } else if (iconKey === 'mouse') {
       p(6, 19, 4, 2, '#ff8fab'); p(10, 14, 13, 7, '#9ea7b0');
       p(23, 16, 3, 3, '#9ea7b0'); p(25, 16, 2, 2, '#e63946');
@@ -1446,12 +1623,18 @@
       p(10, 12, 4, 3, '#ffe066'); p(18, 12, 4, 3, '#ffe066');
       p(11, 16, 10, 4, '#ffffff'); p(15, 16, 2, 2, '#222');
     } else if (iconKey === 'dora') {
-      p(8, 19, 16, 9, '#1e96fc'); p(11, 21, 10, 7, '#ffffff');
-      p(8, 19, 16, 2, '#e63946'); p(14, 20, 4, 4, '#ffd166');
-      p(7, 7, 18, 12, '#1e96fc'); p(9, 10, 14, 9, '#ffffff');
-      p(12, 9, 3, 4, '#ffffff'); p(17, 9, 3, 4, '#ffffff');
-      p(13, 10, 1, 2, '#111'); p(18, 10, 1, 2, '#111');
-      p(14, 13, 4, 3, '#e63946');
+      // 超还原圆滚滚蓝胖子 32x32 图标
+      p(9, 19, 14, 10, '#1e96fc'); p(11, 20, 10, 8, '#ffffff');
+      p(13, 24, 6, 1, '#5c677d'); p(14, 25, 4, 2, '#dee2e6');
+      p(6, 21, 3, 3, '#ffffff'); p(23, 21, 3, 3, '#ffffff');
+      p(9, 19, 14, 2, '#e63946'); p(14, 19, 4, 4, '#ffd166');
+      p(9, 5, 14, 2, '#1e96fc'); p(7, 7, 18, 12, '#1e96fc');
+      p(9, 10, 14, 9, '#ffffff');
+      p(11, 7, 5, 6, '#ffffff'); p(16, 7, 5, 6, '#ffffff');
+      p(15, 7, 1, 6, '#ced4da');
+      p(13, 9, 2, 3, '#111111'); p(17, 9, 2, 3, '#111111');
+      p(14, 12, 4, 3, '#e63946'); p(15, 12, 1, 1, '#ff8fa3');
+      p(12, 16, 8, 1, '#333333'); p(9, 14, 2, 1, '#495057'); p(21, 14, 2, 1, '#495057');
     }
   };
 

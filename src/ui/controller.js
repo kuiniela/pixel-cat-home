@@ -32,7 +32,7 @@
     const furCountBadge = document.getElementById('furCountBadge');
     const btnWeatherQuick = document.getElementById('btnWeatherQuick');
     const btnHeaterQuick = document.getElementById('btnHeaterQuick');
-    const btnMouseQuick = document.getElementById('btnMouseQuick');
+    const btnAirConQuick = document.getElementById('btnAirConQuick');
     const fxLayer = document.getElementById('fxLayer');
     const catMiniCard = document.getElementById('catMiniCard');
     const toastEl = document.getElementById('toast');
@@ -110,26 +110,26 @@
         furCountBadge.style.display = 'none';
       }
 
-      btnWand.classList.toggle('active', game.wandMode);
+      btnWand.classList.toggle('active', game.wandMode || (game.rcMouse && game.rcMouse.active));
       btnZGuide.classList.toggle('active', game.showZGuide);
 
-      // 左上角天气与室温 / 暖炉 / 电动老鼠快捷芯片
+      // 左上角天气与室温 / 暖炉 / 空调快捷芯片
       if (btnWeatherQuick) {
         const wInfo = PixelCat.Weather ? PixelCat.Weather.getConditionInfo(game.weatherCondition) : { icon: '☀️', label: '晴' };
         const indoor = game.getIndoorTemp();
         btnWeatherQuick.textContent = `${wInfo.icon} 室内${indoor}°C`;
         btnWeatherQuick.classList.toggle('cold', indoor < 16);
-        btnWeatherQuick.classList.toggle('hot', Boolean(game.furniture.heater && game.heaterOn));
+        btnWeatherQuick.classList.toggle('hot', indoor >= 30 || Boolean(game.furniture.heater && game.heaterOn));
       }
       if (btnHeaterQuick) {
         btnHeaterQuick.style.display = game.furniture.heater ? 'inline-flex' : 'none';
-        btnHeaterQuick.textContent = game.heaterOn ? '🔥 暖炉开' : '❄️ 暖炉关';
+        btnHeaterQuick.textContent = game.heaterOn ? '🔥 暖炉开' : '🔥 暖炉关';
         btnHeaterQuick.classList.toggle('hot', Boolean(game.heaterOn));
       }
-      if (btnMouseQuick) {
-        btnMouseQuick.style.display = game.furniture.rcMouse ? 'inline-flex' : 'none';
-        btnMouseQuick.textContent = game.rcMouse.active ? '🐭 追鼠中' : '🐭 放老鼠';
-        btnMouseQuick.classList.toggle('active', Boolean(game.rcMouse.active));
+      if (btnAirConQuick) {
+        btnAirConQuick.style.display = game.furniture.airCon ? 'inline-flex' : 'none';
+        btnAirConQuick.textContent = game.airConOn ? '❄️ 空调24°' : '❄️ 空调关';
+        btnAirConQuick.classList.toggle('active', Boolean(game.airConOn));
       }
 
       // 点击撸猫后展示 4 秒轻量 MBTI 名片（展示大名+小名）
@@ -200,14 +200,14 @@
     // 底部 6 大主操作 + 快捷梳毛
     btnFeed.onclick = () => game.refillFood();
     btnScoop.onclick = () => game.scoopPoop();
-    btnWand.onclick = () => game.toggleWandMode();
+    btnWand.onclick = () => openPlayModal();
     btnWork.onclick = () => openWorkModal();
     btnShop.onclick = () => openShopModal('furniture');
     btnCats.onclick = () => openCatsModal();
     btnBrushQuick.onclick = () => game.brushAndSweepFur();
     if (btnWeatherQuick) btnWeatherQuick.onclick = () => game.cycleWeatherMode();
     if (btnHeaterQuick) btnHeaterQuick.onclick = () => game.toggleHeater();
-    if (btnMouseQuick) btnMouseQuick.onclick = () => game.toggleRcMouse();
+    if (btnAirConQuick) btnAirConQuick.onclick = () => game.toggleAirCon();
 
     // 弹窗控制
     function openModal(title, html) {
@@ -225,6 +225,57 @@
     modalOverlay.addEventListener('click', (e) => {
       if (e.target === modalOverlay) closeModal();
     });
+
+    // ============ 逗猫玩具箱弹窗（选择羽毛逗猫棒 / 电动小老鼠） ============
+    function openPlayModal() {
+      const wandOn = Boolean(game.wandMode);
+      const hasMouse = Boolean(game.furniture.rcMouse);
+      const mouseOn = Boolean(game.rcMouse && game.rcMouse.active);
+
+      const mouseAction = hasMouse
+        ? `<button id="btnPickMouse" class="mini-btn ${mouseOn ? 'danger' : 'primary'}">${mouseOn ? '收起老鼠' : '放出乱跑'}</button>`
+        : `<button id="btnBuyMouseNow" class="mini-btn gold-btn">去商店买 (💰55)</button>`;
+
+      // 打开逗猫菜单时不要强制关掉正在举着的逗猫棒，保留状态让用户自己选
+      modalTitle.textContent = '🎣 选择逗猫玩具';
+      modalBody.innerHTML = `
+        <p class="modal-tip">选一种玩具陪猫猫玩耍吧！两者甚至可以同时开，看看全屋谁最疯~</p>
+        <div class="card-list">
+          <div class="card-item">
+            <div class="card-left">
+              <div class="card-title">🎣 羽毛逗猫棒 ${wandOn ? '<span class="owned-tag">使用中</span>' : ''}</div>
+              <div class="card-sub">手指/鼠标在画布任意高度滑动，可引猫跳上窗台和猫爬架！</div>
+            </div>
+            <button id="btnPickWand" class="mini-btn ${wandOn ? 'danger' : 'primary'}">${wandOn ? '收起逗猫棒' : '拿起逗猫棒'}</button>
+          </div>
+          <div class="card-item">
+            <div class="card-left">
+              <div class="card-title">🐭 电动小老鼠 ${mouseOn ? '<span class="owned-tag">全屋疯跑中</span>' : ''}</div>
+              <div class="card-sub">全屋无规则急转乱窜！汤姆猫会狂追，机器猫会吓得跳上高处~</div>
+            </div>
+            ${mouseAction}
+          </div>
+        </div>
+      `;
+      modalOverlay.classList.add('open');
+      Audio.click();
+
+      document.getElementById('btnPickWand').onclick = () => {
+        game.toggleWandMode(!wandOn);
+        closeModal();
+      };
+      const btnPickMouse = document.getElementById('btnPickMouse');
+      if (btnPickMouse) {
+        btnPickMouse.onclick = () => {
+          game.toggleRcMouse(!mouseOn);
+          closeModal();
+        };
+      }
+      const btnBuyMouseNow = document.getElementById('btnBuyMouseNow');
+      if (btnBuyMouseNow) {
+        btnBuyMouseNow.onclick = () => openShopModal('item');
+      }
+    }
 
     // ============ 打工赚猫币弹窗 ============
     let activeGig = null;

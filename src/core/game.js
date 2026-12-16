@@ -37,20 +37,32 @@
         starLamp: false,
         cozyBed: false,
         heater: false,
+        airCon: false,
         rcMouse: false,
         sphynxSweater: false,
       };
       this.heaterOn = false;
+      this.airConOn = false;
 
       // IP 实时天气与气温系统
-      this.weatherMode = 'auto'; // 'auto' | 'sunny' | 'rain' | 'snow' | 'storm'
+      this.weatherMode = 'auto'; // 'auto' | 'sunny' | 'hot' | 'rain' | 'snow' | 'storm'
       this.weatherCondition = 'sunny';
       this.outdoorTemp = 22;
       this.weatherCity = '本地猫窝';
       this.coldCheckTimer = 22;
 
-      // 电动小老鼠玩具 & 墙架小水杯（手欠推杯子） & 买家具纸箱魔咒
-      this.rcMouse = { active: false, x: 72, y: 152, vx: 38, vy: 22, squeakCd: 0 };
+      // 电动小老鼠玩具（全屋无规则乱窜：变速、急转、短停抖动、满屋疯跑！）
+      this.rcMouse = {
+        active: false,
+        x: 72,
+        y: 152,
+        vx: 44,
+        vy: 26,
+        turnTimer: 0.9,
+        pauseTimer: 0,
+        dashTimer: 0,
+        squeakCd: 0,
+      };
       this.shelfCup = { fallen: false, x: 38, y: 122 };
       this.boxMagicTimer = 0;
       this.doraGiftTimer = 28;
@@ -211,11 +223,12 @@
           {
             fishTank: false, castleTree: false, waterFountain: false,
             petBrush: false, creamSofa: false, starLamp: false,
-            cozyBed: false, heater: false, rcMouse: false, sphynxSweater: false,
+            cozyBed: false, heater: false, airCon: false, rcMouse: false, sphynxSweater: false,
           },
           save.furniture || {}
         );
         this.heaterOn = Boolean(save.heaterOn && this.furniture.heater);
+        this.airConOn = Boolean(save.airConOn && this.furniture.airCon);
         this.weatherMode = save.weatherMode || 'auto';
         if (this.weatherMode !== 'auto') {
           this._applyManualWeather(this.weatherMode);
@@ -270,6 +283,7 @@
         inventory: this.inventory,
         furniture: this.furniture,
         heaterOn: Boolean(this.heaterOn),
+        airConOn: Boolean(this.airConOn),
         weatherMode: this.weatherMode,
         food: Math.round(this.food),
         water: Math.round(this.water),
@@ -336,9 +350,10 @@
       this.furniture = {
         fishTank: false, castleTree: false, waterFountain: false,
         petBrush: false, creamSofa: false, starLamp: false,
-        cozyBed: false, heater: false, rcMouse: false, sphynxSweater: false,
+        cozyBed: false, heater: false, airCon: false, rcMouse: false, sphynxSweater: false,
       };
       this.heaterOn = false;
+      this.airConOn = false;
       this.weatherMode = 'auto';
       this.rcMouse.active = false;
       this.shelfCup.fallen = false;
@@ -592,6 +607,10 @@
           this.heaterOn = true;
           this.spawnFloatingText(56, 172, '🔥 小太阳暖炉已开启!', '#ffb703');
         }
+        if (item.furnitureKey === 'airCon') {
+          this.airConOn = true;
+          this.spawnFloatingText(112, 28, '❄️ 壁挂空调恒温 24°C!', '#72efdd');
+        }
         for (const c of this.cats) c.mood = clamp(c.mood + 12, 0, 100);
         this._spawnSparkles(72, 118, 12);
         this.spawnFloatingText(72, 110, `已布置 ${item.name}!`, '#72efdd');
@@ -620,8 +639,11 @@
     }
 
     getIndoorTemp() {
-      if (this.furniture.heater && this.heaterOn) return 24;
-      return clamp(Math.round(this.outdoorTemp + 4), 7, 29);
+      if (this.furniture.airCon && this.airConOn) return 24;
+      if (this.furniture.heater && this.heaterOn) {
+        return Math.max(24, clamp(Math.round(this.outdoorTemp + 4), 7, 36));
+      }
+      return clamp(Math.round(this.outdoorTemp + 4), 7, 36);
     }
 
     isColdForCat(cat) {
@@ -632,9 +654,14 @@
       return indoor < 16;
     }
 
+    isHotForCat() {
+      return this.getIndoorTemp() >= 30;
+    }
+
     _applyManualWeather(mode) {
       const presets = {
-        sunny: { cond: 'sunny', temp: 26 },
+        sunny: { cond: 'sunny', temp: 24 },
+        hot:   { cond: 'hot',   temp: 34 },
         rain:  { cond: 'rain',  temp: 12 },
         snow:  { cond: 'snow',  temp: 1 },
         storm: { cond: 'storm', temp: 10 },
@@ -647,7 +674,7 @@
     }
 
     cycleWeatherMode() {
-      const order = ['auto', 'sunny', 'rain', 'snow', 'storm'];
+      const order = ['auto', 'sunny', 'hot', 'rain', 'snow', 'storm'];
       const next = order[(order.indexOf(this.weatherMode) + 1) % order.length];
       this.weatherMode = next;
       Audio.click();
@@ -666,12 +693,51 @@
         this._applyManualWeather(next);
         const info = PixelCat.Weather ? PixelCat.Weather.getConditionInfo(this.weatherCondition) : { icon: '☀️', label: next };
         this.toast(`${info.icon} 天气预览：${info.label} ${this.outdoorTemp}°C（室内 ${this.getIndoorTemp()}°C）`);
-        if (this.getIndoorTemp() < 15 && !this.heaterOn) {
+        if (this.getIndoorTemp() < 15 && !this.heaterOn && !this.airConOn) {
           this._reactCatsToCold();
+        } else if (this.isHotForCat()) {
+          this._reactCatsToHeat();
         }
       }
       this.save();
       this._notifyUI();
+    }
+
+    toggleAirCon(forceVal = null) {
+      if (!this.furniture.airCon) {
+        this.toast('还没有空调哦，去商店「🏠 家具」买一台壁挂变频空调吧！');
+        return false;
+      }
+      this.airConOn = forceVal !== null ? forceVal : !this.airConOn;
+      Audio.click();
+      if (this.airConOn) {
+        const label = this.outdoorTemp >= 28 ? '❄️ 空调制冷 24°C 凉快啦!' : '☀️ 空调制热 24°C 暖和啦!';
+        this.spawnFloatingText(112, 30, label, '#72efdd');
+        this.toast(this.outdoorTemp >= 28 ? '❄️ 变频空调制冷开启，全屋恒温 24°C！' : '☀️ 变频空调制热开启，全屋恒温 24°C！');
+      } else {
+        this.spawnFloatingText(112, 30, '空调已关闭', '#adb5bd');
+        this.toast('空调已关闭~');
+      }
+      this.save();
+      this._notifyUI();
+      return this.airConOn;
+    }
+
+    _reactCatsToHeat() {
+      for (const c of this.cats) {
+        if (c.state === 'fight' || c.state === 'jump' || c.state === 'stress') continue;
+        // 酷暑炎热时猫猫爱摊在凉爽地板上翻肚皮/侧躺散热！
+        if (c.z > 0.5) {
+          this._startJump(c, this._nearbyFloorPoint(c.x, c.y), 'belly_up', 10);
+        } else {
+          c.state = Math.random() < 0.6 ? 'belly_up' : 'side_stretch';
+          c.stretchAngle = Math.floor(Math.random() * 4);
+          c.stateTimer = 14;
+        }
+      }
+      if (!this.furniture.airCon) {
+        this.toast(`🥵 室内高达 ${this.getIndoorTemp()}°C！猫猫热得摊成猫饼，去商店买「❄️ 壁挂变频空调」吧！`);
+      }
     }
 
     toggleHeater(forceVal = null) {
@@ -1375,6 +1441,12 @@
       // 3.5 检查是否点到复古小太阳暖炉（快捷开关供暖）
       if (this.furniture.heater && pxX >= 44 && pxX <= 68 && pxY >= 172 && pxY <= 193) {
         this.toggleHeater();
+        return;
+      }
+
+      // 3.6 检查是否点到墙上的壁挂变频空调（快捷开关恒温）
+      if (this.furniture.airCon && pxX >= 98 && pxX <= 138 && pxY >= 8 && pxY <= 26) {
+        this.toggleAirCon();
         return;
       }
 
@@ -2904,22 +2976,55 @@
       }
       if (this.shakeTime > 0) this.shakeTime = Math.max(0, this.shakeTime - dt);
 
-      // 更新电动小老鼠满地跑动
+      // 更新电动小老鼠：全屋无规则到处乱跑（随机急转弯、忽快忽慢冲刺、短暂停顿抖动、满屋绕圈！）
       if (this.rcMouse.active) {
         const m = this.rcMouse;
-        m.x += m.vx * dt;
-        m.y += m.vy * dt;
-        if (m.x < C.FLOOR_BOUNDS.minX + 4 || m.x > C.FLOOR_BOUNDS.maxX - 4) {
-          m.vx = -m.vx;
-          m.x = clamp(m.x, C.FLOOR_BOUNDS.minX + 4, C.FLOOR_BOUNDS.maxX - 4);
-        }
-        if (m.y < C.FLOOR_BOUNDS.minY + 4 || m.y > C.FLOOR_BOUNDS.maxY - 6) {
-          m.vy = -m.vy;
-          m.y = clamp(m.y, C.FLOOR_BOUNDS.minY + 4, C.FLOOR_BOUNDS.maxY - 6);
+        if (m.pauseTimer > 0) {
+          m.pauseTimer -= dt;
+          if (m.pauseTimer <= 0) {
+            const ang = rand(0, Math.PI * 2);
+            const spd = rand(48, 76);
+            m.vx = Math.cos(ang) * spd;
+            m.vy = Math.sin(ang) * spd;
+            m.turnTimer = rand(0.45, 1.35);
+          }
+        } else {
+          m.turnTimer -= dt;
+          if (m.turnTimer <= 0) {
+            if (Math.random() < 0.16) {
+              // 突然停顿 0.3~0.6s 诱惑猫猫扑过来，再瞬间飙走！
+              m.pauseTimer = rand(0.28, 0.58);
+              Audio.squeak();
+            } else {
+              // 随机大幅度无规则转向 + 忽快忽慢变速冲刺！
+              const curAng = Math.atan2(m.vy, m.vx);
+              const newAng = curAng + rand(-2.2, 2.2);
+              const spd = Math.random() < 0.35 ? rand(66, 86) : rand(38, 60);
+              m.vx = Math.cos(newAng) * spd;
+              m.vy = Math.sin(newAng) * spd;
+              m.turnTimer = rand(0.35, 1.15);
+            }
+          }
+          // 轻微蛇形扭动，让路线更像真实疯跑的电动小老鼠
+          const wobble = Math.sin(performance.now() * 0.012) * 14;
+          m.x += m.vx * dt;
+          m.y += (m.vy + wobble * 0.25) * dt;
+          if (m.x < C.FLOOR_BOUNDS.minX + 2 || m.x > C.FLOOR_BOUNDS.maxX - 2) {
+            m.vx = -m.vx + rand(-16, 16);
+            m.vy += rand(-22, 22);
+            m.x = clamp(m.x, C.FLOOR_BOUNDS.minX + 2, C.FLOOR_BOUNDS.maxX - 2);
+            m.turnTimer = rand(0.3, 0.9);
+          }
+          if (m.y < C.FLOOR_BOUNDS.minY + 2 || m.y > C.FLOOR_BOUNDS.maxY - 4) {
+            m.vy = -m.vy + rand(-16, 16);
+            m.vx += rand(-22, 22);
+            m.y = clamp(m.y, C.FLOOR_BOUNDS.minY + 2, C.FLOOR_BOUNDS.maxY - 4);
+            m.turnTimer = rand(0.3, 0.9);
+          }
         }
         m.squeakCd -= dt;
         if (m.squeakCd <= 0) {
-          m.squeakCd = rand(4.5, 8.0);
+          m.squeakCd = rand(3.5, 6.5);
           Audio.squeak();
         }
       }
