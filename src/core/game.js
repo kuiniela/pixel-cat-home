@@ -1906,6 +1906,26 @@
         cat.stateTimer = 3.8;
       }
 
+      // 💕 争宠行为：附近高好感/粘人 E/F 型猫看到你在撸别的猫，有概率吃醋跑过来往你手边挤！
+      if (cat.z < 1 && this.cats.length >= 2 && Math.random() < 0.32) {
+        const jealous = this.cats.find((o) =>
+          o.id !== cat.id &&
+          o.z < 1 &&
+          !(o.breedMeta && o.breedMeta.specialDora) &&
+          (o.state === 'sit' || o.state === 'wander' || o.state === 'loaf') &&
+          ((o.mbtiMod && (o.mbtiMod.isE || o.mbtiMod.isF)) || o.affection >= 45) &&
+          dist(o.x, o.y, cat.x, cat.y) < 58
+        );
+        if (jealous) {
+          jealous.state = 'wander';
+          jealous.targetX = clamp(cat.x + (jealous.x < cat.x ? -10 : 10), C.FLOOR_BOUNDS.minX + 4, C.FLOOR_BOUNDS.maxX - 4);
+          jealous.targetY = clamp(cat.y + 4, C.FLOOR_BOUNDS.minY + 4, C.FLOOR_BOUNDS.maxY - 6);
+          jealous.intentConflict = 'attention';
+          jealous.stateTimer = 4.5;
+          this.spawnFloatingText(jealous.x + 6, jealous.y - 10, `💕 ${jealous.name}吃醋争宠!`, '#ff8fab');
+        }
+      }
+
       this.save();
       this._notifyUI();
     }
@@ -3073,10 +3093,35 @@
         if (d > 3 && cat.stateTimer > 0) {
           const hasGoal = Boolean(cat.pendingJump || cat.pendingFloorGoal || cat.pendingAction);
           const spd = hasGoal ? 22 : 11.5;
-          cat.x += (dx / d) * spd * dt;
-          cat.y += (dy / d) * spd * dt;
+          let vx = (dx / d) * spd;
+          let vy = (dy / d) * spd;
+
+          // 🐾 智能礼貌绕行：除非这只猫正有意争宠、抢饭抢水或找对手争老大，否则走路遇到别的猫会平滑拐弯绕开！
+          const wantsContestFood = cat.pendingFloorGoal && (cat.pendingFloorGoal.nextState === 'eat' || cat.pendingFloorGoal.nextState === 'drink') && (cat.hunger < 32 || (cat.thirst || 80) < 32);
+          const bypassAvoid = Boolean(cat.intentConflict === 'attention' || wantsContestFood);
+          if (!bypassAvoid) {
+            for (const other of this.cats) {
+              if (other.id === cat.id || other.z >= 1 || other.state === 'at_vet' || other.state === 'hide_box' || other.state === 'hide_under') continue;
+              // 两只倔脾气敌对猫争老大时不礼让，允许正面碰上！
+              const areRivals = this.isStubborn(cat) && this.isStubborn(other) && cat.submittedToId !== other.id && other.submittedToId !== cat.id && !(cat.breedMeta && cat.breedMeta.specialDora) && !(other.breedMeta && other.breedMeta.specialDora);
+              if (areRivals) continue;
+              const ox = cat.x - other.x;
+              const oy = cat.y - other.y;
+              const od = Math.sqrt(ox * ox + oy * oy);
+              if (od > 0.1 && od < 16) {
+                // 侧向绕行转向力（像真猫一样优雅绕过小伙伴！）
+                const steer = (16 - od) * 1.4;
+                vx += (ox / od) * steer;
+                vy += (oy / od) * steer;
+              }
+            }
+          }
+
+          cat.x = clamp(cat.x + vx * dt, C.FLOOR_BOUNDS.minX, C.FLOOR_BOUNDS.maxX);
+          cat.y = clamp(cat.y + vy * dt, C.FLOOR_BOUNDS.minY, C.FLOOR_BOUNDS.maxY);
           cat.dir = dx >= 0 ? 1 : -1;
         } else {
+          cat.intentConflict = null;
           if (cat.pendingJump) {
             const pj = cat.pendingJump;
             cat.pendingJump = null;
@@ -3602,7 +3647,15 @@
         cat.state = 'eat';
         cat.dir = 1;
         Audio.kibble();
-        if (isDora) {
+        // 抢饭彩蛋：饿急了挤到正在干饭的猫旁边会拌一句嘴！
+        const diningOther = this.cats.find((o) => o.id !== cat.id && o.state === 'eat');
+        if (diningOther && !isDora && cat.hunger < 36) {
+          this.spawnFloatingText(cat.x + 6, cat.y - 12, `🥣 ${cat.name}挤过来抢饭!`, '#ffd166');
+          if (this.isStubborn(diningOther) && Math.random() < 0.45) {
+            Audio.hiss();
+            this.spawnFloatingText(diningOther.x + 6, diningOther.y - 14, '😾 别抢我饭!', '#ff5e7e');
+          }
+        } else if (isDora) {
           this.spawnFloatingText(cat.x + 6, cat.y - 12, '🥞 啃最爱的红豆铜锣烧!', '#ffd166');
         }
       } else {
@@ -3869,29 +3922,34 @@
         }
       }
 
-      // 2) 轻微防重叠错开：只有两只猫真正贴到快叠在一起（<10×8px）时，才轻轻错开一小格，绝不夸张互撞乱飞！
-      const pairedStates = new Set([
+      // 2) 智能碰撞：吃饭/喝水/上厕所免触发碰撞（除非对方是有意敌对争老大的猫！）；其余仅在几乎重合(<9×7px)时轻轻错开一小格
+      const noCollideStates = new Set([
         'cuddle', 'mutual_groom', 'fight', 'standoff', 'chew_pause',
         'at_vet', 'hide_box', 'hide_under', 'stress', 'jump', 'jump_slip', 'jump_fall',
       ]);
+      const protectedRoutine = new Set(['eat', 'drink', 'poop', 'bury']);
       for (let i = 0; i < this.cats.length; i++) {
         const a = this.cats[i];
-        if (a.z >= 1 || pairedStates.has(a.state)) continue;
+        if (a.z >= 1 || noCollideStates.has(a.state)) continue;
         for (let j = i + 1; j < this.cats.length; j++) {
           const b = this.cats[j];
-          if (b.z >= 1 || pairedStates.has(b.state)) continue;
+          if (b.z >= 1 || noCollideStates.has(b.state)) continue;
+          const areRivals = this.isStubborn(a) && this.isStubborn(b) && a.submittedToId !== b.id && b.submittedToId !== a.id && !(a.breedMeta && a.breedMeta.specialDora) && !(b.breedMeta && b.breedMeta.specialDora);
+          // 吃饭/喝水/上厕所期间不触发普通碰撞（只有敌对争老大关系才会硬挤！）
+          if ((protectedRoutine.has(a.state) || protectedRoutine.has(b.state)) && !areRivals) continue;
+
           const dx = b.x - a.x;
           const dy = b.y - a.y;
-          const minX = 10;
-          const minY = 8;
+          const minX = 9;
+          const minY = 7;
           const ex = dx / minX;
           const ey = dy / minY;
           const ellDist = Math.sqrt(ex * ex + ey * ey);
           if (ellDist < 1) {
             const nx = ellDist > 0.05 ? ex / ellDist : (i % 2 === 0 ? 1 : -1);
             const ny = ellDist > 0.05 ? ey / ellDist : 0.4;
-            const nudgeX = Math.min(11 * dt, (1 - ellDist) * 3.5);
-            const nudgeY = Math.min(9 * dt, (1 - ellDist) * 3.0);
+            const nudgeX = Math.min(10 * dt, (1 - ellDist) * 3.0);
+            const nudgeY = Math.min(8 * dt, (1 - ellDist) * 2.5);
             const lockA = a.state !== 'wander';
             const lockB = b.state !== 'wander';
             const wA = lockA && !lockB ? 0 : (!lockA && lockB ? 1 : 0.5);

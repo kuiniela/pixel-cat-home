@@ -1411,51 +1411,66 @@
         // 右侧轻卷的尾巴
         this.px(gx + 13, oy + 7, 3, 1, stripe);
       } else if (cat.state === 'side_stretch') {
-        // 📏 多方向侧躺伸大懒腰（4 种自然角度：0左平、1右平、2左上→右下斜躺、3右上→左下斜躺！）
+        // 📏 重绘版 2.5D 贴地透视 4 方向侧躺伸大懒腰（0:水平左 1:水平右 2:贴地斜20°左上→右下 3:贴地斜20°右上→左下）
         const ang = cat.stretchAngle || 0;
-        const ext = Math.sin(t * 2.5) > 0 ? 1 : 0;
-        if (ang === 0 || ang === 1) {
-          // 水平朝左 / 朝右抻成超长猫条！
-          const headLeft = ang === 0;
-          const dir = headLeft ? -1 : 1;
-          const bx = gx;
-          this.px(bx, oy + 4, 12, 4, body);
-          this.px(bx + 2, oy + 7, 8, 2, belly);
-          this.px(bx + 4, oy + 4, 2, 2, stripe);
-          this.px(bx + 8, oy + 4, 2, 2, stripe);
-          // 前后腿笔直向两侧抻长
-          this.px(headLeft ? bx - 4 - ext : bx + 12, oy + 6, 4 + ext, 2, belly);
-          this.px(headLeft ? bx + 12 : bx - 4 - ext, oy + 6, 4 + ext, 2, body);
-          // 贴地侧卧小脑袋
-          const hx = headLeft ? bx - 2 : bx + 8;
-          this.px(hx, oy + 2, 6, 5, body);
-          this.px(hx, oy + 1, 2, 1, cat.breedId === 'siamese' ? stripe : body);
-          this.px(hx + 4, oy + 1, 2, 1, cat.breedId === 'siamese' ? stripe : body);
-          this.px(hx + 1, oy + 2, 1, 1, ear);
-          if (cat.breedId === 'siamese') this.px(hx + 1, oy + 4, 4, 2, stripe);
-          this.px(hx + (headLeft ? 1 : 3), oy + 4, 2, 1, '#2b211e');
-          this.px(hx + (headLeft ? 0 : 5), oy + 5, 1, 1, '#ff9ebb');
-          this.px(headLeft ? bx + 14 : bx - 3, oy + 4, 2, 1, stripe);
+        const ext = Math.sin(t * 2.2) > 0.15 ? 1 : 0;
+        const headLeft = (ang === 0 || ang === 2);
+        const slope = (ang === 2 || ang === 3) ? 1 : 0;
+        const isSiamese = cat.breedId === 'siamese';
+        const syHead = slope ? -1 : 0;
+        const syRear = slope ? 1 : 0;
+
+        if (headLeft) {
+          // 向前下方笔直舒展的前爪
+          this.px(gx - 4 - ext, oy + 6 + syHead, 5 + ext, 2, belly);
+          this.px(gx - 3 - ext, oy + 5 + syHead, 3 + ext, 1, body);
+          // 侧躺修长猫条躯干 + 柔软白肚皮 + 背纹
+          this.px(gx + 1, oy + 3 + syHead, 5, 4, body);
+          this.px(gx + 5, oy + 3,          5, 4, body);
+          this.px(gx + 9, oy + 3 + syRear, 4, 4, body);
+          this.px(gx + 2, oy + 6,          9, 2, belly);
+          this.px(gx + 5, oy + 3,          2, 2, stripe);
+          this.px(gx + 9, oy + 3 + syRear, 2, 2, stripe);
+          // 向后方笔直蹬直的后腿 + 轻卷尾巴
+          this.px(gx + 12, oy + 5 + syRear, 4 + ext, 2, body);
+          this.px(gx + 14 + ext, oy + 6 + syRear, 2, 1, belly);
+          this.px(gx + 12, oy + 2 + syRear, 3, 1, stripe);
+          this.px(gx + 14, oy + 1 + syRear, 2, 1, body);
+          // 舒服侧卧的清晰小脑袋（带肩颈分界、粉耳、满足闭眼、粉鼻头）
+          const hx = gx - 1;
+          const hy = oy + 1 + syHead;
+          this.px(hx, hy, 6, 5, body);
+          this.px(hx + 5, hy + 1, 1, 3, stripe);
+          this.px(hx + 1, hy - 1, 2, 1, isSiamese ? stripe : body);
+          this.px(hx + 4, hy - 1, 2, 1, isSiamese ? stripe : body);
+          this.px(hx + 2, hy, 1, 1, ear);
+          if (isSiamese) this.px(hx, hy + 2, 4, 2, stripe);
+          this.px(hx + 1, hy + 2, 2, 1, '#2b211e');
+          this.px(hx, hy + 3, 1, 1, '#ff9ebb');
         } else {
-          // 斜向 45° 对角线侧躺伸长（ang=2 头左上→脚右下；ang=3 头右上→脚左下）
-          const diagR = ang === 2 ? 1 : -1;
-          // 阶梯状斜向拉长的猫条身躯
-          this.px(gx + 2, oy + 1, 6, 4, body);
-          this.px(gx + 2 + diagR * 2, oy + 3, 7, 4, body);
-          this.px(gx + 2 + diagR * 4, oy + 5, 6, 4, body);
-          this.px(gx + 3 + diagR * 2, oy + 5, 5, 2, belly);
-          this.px(gx + 4 + diagR * 2, oy + 3, 2, 2, stripe);
-          // 前爪斜向上前抻长，后腿斜向后下抻长
-          this.px(gx + (diagR > 0 ? -1 - ext : 8), oy - 1 - ext, 3 + ext, 2, belly);
-          this.px(gx + (diagR > 0 ? 8 : -1 - ext), oy + 8, 3 + ext, 2, body);
-          // 贴着前胸的舒展小脑袋
-          const hx = diagR > 0 ? gx + 1 : gx + 5;
-          this.px(hx, oy, 5, 4, body);
-          this.px(hx, oy - 1, 2, 1, cat.breedId === 'siamese' ? stripe : body);
-          this.px(hx + 3, oy - 1, 2, 1, cat.breedId === 'siamese' ? stripe : body);
-          this.px(hx + 1, oy + 2, 2, 1, '#2b211e');
-          this.px(hx + (diagR > 0 ? 0 : 4), oy + 3, 1, 1, '#ff9ebb');
-          this.px(gx + (diagR > 0 ? 11 : -2), oy + 6, 2, 1, stripe);
+          // 镜像：头在右、屁股在左
+          this.px(gx + 12, oy + 6 + syHead, 5 + ext, 2, belly);
+          this.px(gx + 13, oy + 5 + syHead, 3 + ext, 1, body);
+          this.px(gx + 7, oy + 3 + syHead, 5, 4, body);
+          this.px(gx + 3, oy + 3,          5, 4, body);
+          this.px(gx,     oy + 3 + syRear, 4, 4, body);
+          this.px(gx + 2, oy + 6,          9, 2, belly);
+          this.px(gx + 6, oy + 3,          2, 2, stripe);
+          this.px(gx + 2, oy + 3 + syRear, 2, 2, stripe);
+          this.px(gx - 3 - ext, oy + 5 + syRear, 4 + ext, 2, body);
+          this.px(gx - 3 - ext, oy + 6 + syRear, 2, 1, belly);
+          this.px(gx - 2, oy + 2 + syRear, 3, 1, stripe);
+          this.px(gx - 3, oy + 1 + syRear, 2, 1, body);
+          const hx = gx + 8;
+          const hy = oy + 1 + syHead;
+          this.px(hx, hy, 6, 5, body);
+          this.px(hx, hy + 1, 1, 3, stripe);
+          this.px(hx, hy - 1, 2, 1, isSiamese ? stripe : body);
+          this.px(hx + 3, hy - 1, 2, 1, isSiamese ? stripe : body);
+          this.px(hx + 3, hy, 1, 1, ear);
+          if (isSiamese) this.px(hx + 2, hy + 2, 4, 2, stripe);
+          this.px(hx + 3, hy + 2, 2, 1, '#2b211e');
+          this.px(hx + 5, hy + 3, 1, 1, '#ff9ebb');
         }
       } else if (cat.state === 'sit' || cat.state === 'beg' || cat.state === 'poop' || cat.state === 'cuddle') {
         const strain = cat.state === 'poop' ? (Math.floor(t * 10) % 2) : 0;
