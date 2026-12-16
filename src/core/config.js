@@ -2,7 +2,7 @@
   const PixelCat = (global.PixelCat = global.PixelCat || {});
 
   const Config = {
-    VERSION: 'v0.5.4',
+    VERSION: 'v0.5.5',
     SAVE_VERSION: 2,
 
     // 逻辑像素分辨率（搭配顶部 HUD 和底部操作栏后正好组成标准 9:16 竖屏）
@@ -13,7 +13,7 @@
     WALL_BOTTOM: 92,
     FLOOR_BOUNDS: {
       minX: 14,
-      maxX: 120,
+      maxX: 128,
       minY: 112,
       maxY: 188,
     },
@@ -61,9 +61,32 @@
       underBed:     { id: 'underBed',     name: '床底缝隙',   x: 70,  y: 114, z: 0,  elevated: false, warm: true },
       scratchSofa:  { id: 'scratchSofa',  name: '沙发边磨爪位', x: 54, y: 109, z: 0, elevated: false, warm: false },
       scratchTree:  { id: 'scratchTree',  name: '爬架柱磨爪位', x: 105, y: 106, z: 0, elevated: false, warm: false },
-      foodBowl:     { id: 'foodBowl',     name: '猫粮碗',     x: 97,  y: 131, z: 0,  elevated: false, warm: false },
-      waterBowl:    { id: 'waterBowl',    name: '饮水点',     x: 97,  y: 151, z: 0,  elevated: false, warm: false },
+      foodBowl:     { id: 'foodBowl',     name: '猫粮碗左',   x: 98,  y: 131, z: 0,  elevated: false, warm: false },
+      waterBowl:    { id: 'waterBowl',    name: '饮水点左',   x: 98,  y: 151, z: 0,  elevated: false, warm: false },
       litterBox:    { id: 'litterBox',    name: '猫砂盆',     x: 114, y: 176, z: 0,  elevated: false, warm: false },
+    },
+
+    // 360° 环绕资源点位（吃饭 4 个方位 / 喝水 3 个方位 / 如厕 1 个私密位；挤不下就在后面排队！）
+    STATION_SLOTS: {
+      food: [
+        { id: 'food_L', x: 97,  y: 131, z: 0, dir: 1 },  // 左侧面向右吃
+        { id: 'food_R', x: 126, y: 131, z: 0, dir: -1 }, // 右侧面向左吃
+        { id: 'food_T', x: 112, y: 121, z: 0, dir: 1 },  // 上方低头吃
+        { id: 'food_B', x: 112, y: 140, z: 0, dir: -1 }, // 下方探头吃
+      ],
+      water: [
+        { id: 'water_L', x: 97,  y: 151, z: 0, dir: 1 },
+        { id: 'water_R', x: 126, y: 151, z: 0, dir: -1 },
+        { id: 'water_B', x: 112, y: 161, z: 0, dir: -1 },
+      ],
+      litter: [
+        { id: 'litter_0', x: 114, y: 177, z: 0, dir: 1 },
+      ],
+    },
+    QUEUE_SPOTS: {
+      food:   { x: 82, y: 131 },
+      water:  { x: 82, y: 152 },
+      litter: { x: 88, y: 177 },
     },
 
     // 双货币商店商品表（配专属 32x32 像素商品图 iconKey）
@@ -672,6 +695,7 @@
       drink:        '💧 拍水舔水喝',
       poop:         '认真拉屎',
       bury:         '🏖️ 认真埋屎',
+      wait_queue:   '⏳ 乖乖排队等候中',
       zoomies:      '⚡ 发疯跑酷!',
       standoff:     '😾 弓背叫老吴!',
       fight:        '💢 烟雾团开打!',

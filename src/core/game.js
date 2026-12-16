@@ -43,6 +43,7 @@
       };
       this.heaterOn = false;
       this.airConOn = false;
+      this.airConMode = 'off'; // 'off' | 'auto' | 'cool' | 'heat'
       // 家具耐久度（猫在沙发/猫爬架磨爪会慢慢消耗，破损后可花猫币修补）
       this.durability = { sofa: 100, tree: 100, bed: 100 };
 
@@ -228,6 +229,8 @@
         hidePeek: 'head',
         scratchTarget: null,
         scratchFxCd: 0,
+        queueFor: null,   // 'food' | 'water' | 'litter'
+        stationDir: 1,
         drinkPrep: 0,
         warmSmokeCd: rand(4, 10),
         furEatCd: rand(12, 24),
@@ -259,6 +262,8 @@
         );
         this.heaterOn = Boolean(save.heaterOn && this.furniture.heater);
         this.airConOn = Boolean(save.airConOn && this.furniture.airCon);
+        this.airConMode = this.furniture.airCon ? (save.airConMode || (this.airConOn ? 'auto' : 'off')) : 'off';
+        this.airConOn = this.airConMode !== 'off';
         this.durability = Object.assign({ sofa: 100, tree: 100, bed: 100 }, save.durability || {});
         this.weatherMode = save.weatherMode || 'auto';
         if (this.weatherMode !== 'auto') {
@@ -320,6 +325,7 @@
         furniture: this.furniture,
         heaterOn: Boolean(this.heaterOn),
         airConOn: Boolean(this.airConOn),
+        airConMode: this.airConMode || 'off',
         durability: {
           sofa: Math.round(this.durability.sofa),
           tree: Math.round(this.durability.tree),
@@ -398,6 +404,7 @@
       };
       this.heaterOn = false;
       this.airConOn = false;
+      this.airConMode = 'off';
       this.durability = { sofa: 100, tree: 100, bed: 100 };
       this.weatherMode = 'auto';
       this.rcMouse.active = false;
@@ -659,8 +666,9 @@
           this.spawnFloatingText(56, 172, '🔥 小太阳暖炉已开启!', '#ffb703');
         }
         if (item.furnitureKey === 'airCon') {
+          this.airConMode = this.outdoorTemp < 18 ? 'heat' : this.outdoorTemp >= 28 ? 'cool' : 'auto';
           this.airConOn = true;
-          this.spawnFloatingText(112, 28, '❄️ 壁挂空调恒温 24°C!', '#72efdd');
+          this.spawnFloatingText(112, 28, this.airConMode === 'heat' ? '☀️ 空调制热 25°C!' : '❄️ 空调制冷/恒温已开!', '#72efdd');
         }
         for (const c of this.cats) c.mood = clamp(c.mood + 12, 0, 100);
         this._spawnSparkles(72, 118, 12);
@@ -689,14 +697,15 @@
       this._goToSpot(cat, C.SPOTS.fishTankView, 'stand', 12);
     }
 
-    /** 计算当前目标室内温度：空调自动制冷/制热恒温 24°C；暖炉温和制热到舒适 23°C 封顶绝不一直升！ */
+    /** 计算当前目标室内温度：空调支持手动制冷(22°C)/制热(25°C)/自动恒温(24°C)；暖炉温和制热上限 23°C 绝不一直升！ */
     getTargetIndoorTemp() {
       const ambient = clamp(Math.round(this.outdoorTemp + 3), 7, 34);
       if (this.furniture.airCon && this.airConOn) {
-        return 24; // 空调既能制冷又能制热，自动恒温到最舒适的 24°C
+        if (this.airConMode === 'cool') return Math.min(ambient, 22);
+        if (this.airConMode === 'heat') return Math.max(ambient, 25);
+        return 24; // auto 模式：既能制冷又能制热，自动恒温 24°C
       }
       if (this.furniture.heater && this.heaterOn) {
-        // 暖炉只负责把低温房间暖到 23°C 就恒温停住，室内本来 >=23°C 时绝不会继续升温！
         return ambient < 23 ? 23 : ambient;
       }
       return ambient;
@@ -707,7 +716,8 @@
     }
 
     getAirConMode() {
-      if (!this.furniture.airCon || !this.airConOn) return 'off';
+      if (!this.furniture.airCon || !this.airConOn || this.airConMode === 'off') return 'off';
+      if (this.airConMode === 'cool' || this.airConMode === 'heat') return this.airConMode;
       const ambient = clamp(Math.round(this.outdoorTemp + 3), 7, 34);
       if (ambient > 25) return 'cool';
       if (ambient < 22) return 'heat';
@@ -771,22 +781,27 @@
       this._notifyUI();
     }
 
-    toggleAirCon(forceVal = null) {
+    toggleAirCon(forceMode = null) {
       if (!this.furniture.airCon) {
         this.toast('还没有空调哦，去商店「🏠 家具」买一台壁挂变频空调吧！');
         return false;
       }
-      this.airConOn = forceVal !== null ? forceVal : !this.airConOn;
+      const order = ['off', 'auto', 'cool', 'heat'];
+      const next = (typeof forceMode === 'string' && order.includes(forceMode))
+        ? forceMode
+        : order[(order.indexOf(this.airConMode || 'off') + 1) % order.length];
+      this.airConMode = next;
+      this.airConOn = next !== 'off';
       Audio.click();
-      if (this.airConOn) {
-        const mode = this.getAirConMode();
-        const label = mode === 'cool' ? '❄️ 空调制冷 → 24°C!' : mode === 'heat' ? '☀️ 空调制热 → 24°C!' : '🍃 空调恒温 24°C!';
-        this.spawnFloatingText(112, 30, label, mode === 'heat' ? '#ffb703' : '#72efdd');
-        this.toast(mode === 'cool'
-          ? '❄️ 变频空调自动制冷中，室内将平稳降到舒适 24°C！'
-          : mode === 'heat'
-            ? '☀️ 变频空调自动制热中，室内将平稳升到舒适 24°C！'
-            : '🍃 变频空调已开启，自动维持 24°C 恒温！');
+      if (next === 'heat') {
+        this.spawnFloatingText(112, 30, '☀️ 空调制热 → 25°C!', '#ffb703');
+        this.toast('☀️ 空调已切换「制热模式」：吹暖风，最高恒温 25°C！');
+      } else if (next === 'cool') {
+        this.spawnFloatingText(112, 30, '❄️ 空调制冷 → 22°C!', '#72efdd');
+        this.toast('❄️ 空调已切换「制冷模式」：吹冷风，舒适恒温 22°C！');
+      } else if (next === 'auto') {
+        this.spawnFloatingText(112, 30, '🍃 空调自动恒温 24°C!', '#72efdd');
+        this.toast('🍃 空调已切换「自动恒温模式」：冬暖夏凉恒定 24°C！');
       } else {
         this.spawnFloatingText(112, 30, '空调已关闭', '#adb5bd');
         this.toast('空调已关闭~');
@@ -2101,22 +2116,66 @@
       }
     }
 
+    /** 检查 360° 餐位/水位/厕位是否已被其他猫占用或预约（防止多只猫挤在同一个点位互相顶！） */
+    _isStationSlotBusy(slotId, excludeCatId) {
+      return this.cats.some((c) => {
+        if (c.id === excludeCatId || c.state === 'at_vet') return false;
+        if (c.spotId === slotId) return true;
+        if (c.pendingFloorGoal && c.pendingFloorGoal.spotId === slotId) return true;
+        if (c.pendingWalkGoal && c.pendingWalkGoal.destSpot && c.pendingWalkGoal.destSpot.id === slotId) return true;
+        return false;
+      });
+    }
+
+    /** 分配 360° 环绕空位；若已满则乖乖到后方排队区等待 (wait_queue)！ */
+    _sendCatToStation(cat, type, targetState) {
+      const slots = C.STATION_SLOTS[type] || [];
+      const freeSlot = slots.find((sl) => !this._isStationSlotBusy(sl.id, cat.id));
+      if (freeSlot) {
+        cat.queueFor = null;
+        cat.stationDir = freeSlot.dir || 1;
+        this._goToSpot(cat, { id: freeSlot.id, x: freeSlot.x, y: freeSlot.y, z: 0 }, targetState, 12);
+        return true;
+      }
+      // 已经挤不下啦 → 乖乖走到后面排队等着！
+      const qBase = C.QUEUE_SPOTS[type] || { x: 82, y: 145 };
+      const waitersAhead = this.cats.filter((c) => c.id !== cat.id && c.queueFor === type).length;
+      const qx = clamp(qBase.x - waitersAhead * 13, C.FLOOR_BOUNDS.minX + 4, C.FLOOR_BOUNDS.maxX - 8);
+      const qy = clamp(qBase.y + (waitersAhead % 2 === 0 ? -4 : 5), C.FLOOR_BOUNDS.minY + 4, C.FLOOR_BOUNDS.maxY - 6);
+      cat.queueFor = type;
+      cat.stationDir = 1;
+      const qSpotId = `queue_${type}_${cat.id}`;
+      this._goToSpot(cat, { id: qSpotId, x: qx, y: qy, z: 0 }, 'wait_queue', 12);
+      const labelMap = { food: '⏳ 排队等干饭~', water: '⏳ 排队等喝水~', litter: '⏳ 排队等厕所!' };
+      this.spawnFloatingText(cat.x + 6, cat.y - cat.z - 10, labelMap[type] || '⏳ 排队中~', '#ffe6a7');
+      return false;
+    }
+
     _sendCatToEat(cat) {
-      const bowl = C.SPOTS.foodBowl;
-      const dest = { id: 'foodBowl', x: bowl.x + rand(-2, 2), y: bowl.y + rand(-2, 3), z: 0 };
-      this._goToSpot(cat, dest, 'eat', 12);
+      this._sendCatToStation(cat, 'food', 'eat');
     }
 
     _sendCatToDrink(cat) {
-      const wb = C.SPOTS.waterBowl;
-      const dest = { id: 'waterBowl', x: wb.x + rand(-2, 2), y: wb.y + rand(-2, 2), z: 0 };
-      this._goToSpot(cat, dest, 'drink', 12);
+      this._sendCatToStation(cat, 'water', 'drink');
     }
 
     _sendCatToPoop(cat) {
-      const lb = C.SPOTS.litterBox;
-      const dest = { id: 'litterBox', x: lb.x + rand(-2, 4), y: lb.y + rand(-2, 2), z: 0 };
-      this._goToSpot(cat, dest, 'poop', 12);
+      this._sendCatToStation(cat, 'litter', 'poop');
+    }
+
+    /** 演示全屋干饭 360° 围碗 + 挤不下排队等候！ */
+    triggerGroupDinner() {
+      this.food = C.FOOD_MAX;
+      let count = 0;
+      for (const c of this.cats) {
+        if (c.state === 'at_vet' || c.state === 'stress' || c.state === 'fight') continue;
+        c.hunger = 35;
+        this._sendCatToEat(c);
+        count++;
+      }
+      Audio.kibble();
+      this.toast(`🥣 放饭啦！${count} 只猫猫围着碗 360° 干饭，挤不下的会乖乖在后面排队~`);
+      this._notifyUI();
     }
 
     _startZoomies(cat) {
@@ -2748,6 +2807,7 @@
         cat.state === 'hide_box' ||
         cat.state === 'hide_under' ||
         cat.state === 'scratch_furn' ||
+        cat.state === 'wait_queue' ||
         cat.state === 'drink' ||
         cat.state === 'beg' ||
         cat.state === 'poop' ||
@@ -2956,6 +3016,10 @@
             cat.stateTimer = rand(4.5, 7.2);
             cat.dir = cat.scratchTarget === 'sofa' ? -1 : 1;
             Audio.scratch();
+          } else if (next === 'wait_queue') {
+            cat.state = 'wait_queue';
+            cat.stateTimer = 20;
+            cat.dir = 1;
           } else if (next === 'chase') {
             cat.state = 'chase';
             cat.stateTimer = 1.5;
@@ -3164,6 +3228,10 @@
               cat.stateTimer = rand(4.5, 7.2);
               cat.dir = cat.scratchTarget === 'sofa' ? -1 : 1;
               Audio.scratch();
+            } else if (fg.nextState === 'wait_queue') {
+              cat.state = 'wait_queue';
+              cat.stateTimer = 20;
+              cat.dir = 1;
             } else {
               cat.state = 'sit';
               cat.stateTimer = rand(10.0, 16.0);
@@ -3245,11 +3313,11 @@
       }
 
       if (cat.state === 'eat') {
-        cat.dir = 1;
+        cat.dir = cat.stationDir || 1;
         if (Math.random() < 0.14) {
           this.particles.push({
             type: 'kibble',
-            x: cat.x + 11,
+            x: cat.x + (cat.dir >= 0 ? 11 : 1),
             y: cat.y + 4,
             vx: rand(-8, 10),
             vy: rand(-14, -4),
@@ -3263,6 +3331,7 @@
           // 吃饱慢慢长一点肉（大橘最容易吃胖！）
           const maxW = (cat.breedMeta && (cat.breedMeta.chubby || cat.breedMeta.maine)) ? 9.2 : 6.8;
           cat.weight = Math.min(maxW, Math.round(((cat.weight || 4.2) + (cat.breedMeta && cat.breedMeta.chubby ? 0.08 : 0.03)) * 10) / 10);
+          this._releaseSpot(cat);
           this._setBubble(cat, 'heart', 1.6);
           cat.state = isDoraCat ? 'sit' : (Math.random() < 0.65 ? 'groom' : 'loaf');
           cat.stateTimer = rand(4.5, 7.0);
@@ -3401,14 +3470,14 @@
       }
 
       if (cat.state === 'drink') {
-        cat.dir = 1;
+        cat.dir = cat.stationDir || 1;
         // 梗 #3：🥛 喝水前先伸爪拍两下水面溅水花！
         if (cat.drinkPrep > 0) {
           cat.drinkPrep -= dt;
           if (Math.random() < 0.35) {
             this.particles.push({
               type: 'sparkle',
-              x: cat.x + 12,
+              x: cat.x + (cat.dir >= 0 ? 12 : 0),
               y: cat.y + 4,
               vx: rand(-10, 10),
               vy: rand(-18, -8),
@@ -3421,7 +3490,7 @@
         if (Math.random() < 0.14) {
           this.particles.push({
             type: 'sparkle',
-            x: cat.x + 11,
+            x: cat.x + (cat.dir >= 0 ? 11 : 1),
             y: cat.y + 4,
             vx: rand(-6, 6),
             vy: rand(-12, -4),
@@ -3430,15 +3499,41 @@
           });
         }
         if (!this.furniture.waterFountain && this.water <= 0) {
+          this._releaseSpot(cat);
           this._setBubble(cat, 'hungry', 2.4);
           Audio.meow(cat.pitch, 'hungry');
           this.toast(`${cat.name} 口渴了，快点水碗换点清水吧！`);
           cat.state = 'sit';
           cat.stateTimer = 4.0;
         } else if (cat.thirst >= 95) {
+          this._releaseSpot(cat);
           cat.state = isDoraCat ? 'sit' : 'groom';
           cat.stateTimer = 3.8;
           this._notifyUI();
+        }
+        return;
+      }
+
+      if (cat.state === 'wait_queue') {
+        // ⏳ 乖乖在后面排队等候：一旦前面空出 360° 餐位/水位/厕位立刻补位！
+        cat.dir = 1;
+        cat.stateTimer -= dt;
+        const qType = cat.queueFor;
+        if (qType) {
+          const slots = C.STATION_SLOTS[qType] || [];
+          const freeSlot = slots.find((sl) => !this._isStationSlotBusy(sl.id, cat.id));
+          if (freeSlot) {
+            const nextMap = { food: 'eat', water: 'drink', litter: 'poop' };
+            cat.queueFor = null;
+            cat.stationDir = freeSlot.dir || 1;
+            this._goToSpot(cat, { id: freeSlot.id, x: freeSlot.x, y: freeSlot.y, z: 0 }, nextMap[qType] || 'eat', 12);
+            return;
+          }
+        }
+        if (cat.stateTimer <= 0 || !qType) {
+          cat.queueFor = null;
+          this._releaseSpot(cat);
+          this._chooseNextAction(cat);
         }
         return;
       }
@@ -3619,9 +3714,10 @@
       if (this.furniture.waterFountain || this.water > 0) {
         cat.state = 'drink';
         cat.drinkPrep = 0.9; // 先拍两下水面试温！
-        cat.dir = 1;
+        cat.dir = cat.stationDir || 1;
         Audio.water();
       } else {
+        this._releaseSpot(cat);
         this._setBubble(cat, 'hungry', 2.5);
         Audio.meow(cat.pitch, 'hungry');
         this.toast(`${cat.name} 蹲在空水碗前抗议：快加水！`);
@@ -3638,20 +3734,19 @@
         const isDora = Boolean(cat.breedMeta && cat.breedMeta.specialDora);
         if (!isDora && cat.hunger > 34 && Math.random() < (cat.mbtiMod && cat.mbtiMod.isJ ? 0.24 : 0.12)) {
           cat.state = 'bury_food';
-          cat.dir = 1;
+          cat.dir = cat.stationDir || 1;
           cat.stateTimer = 2.6;
           this.spawnFloatingText(cat.x + 6, cat.y - 10, '🍽️ 刨空气埋猫粮...', '#ffe6a7');
           this._notifyUI();
           return;
         }
         cat.state = 'eat';
-        cat.dir = 1;
+        cat.dir = cat.stationDir || 1;
         Audio.kibble();
-        // 抢饭彩蛋：饿急了挤到正在干饭的猫旁边会拌一句嘴！
         const diningOther = this.cats.find((o) => o.id !== cat.id && o.state === 'eat');
         if (diningOther && !isDora && cat.hunger < 36) {
-          this.spawnFloatingText(cat.x + 6, cat.y - 12, `🥣 ${cat.name}挤过来抢饭!`, '#ffd166');
-          if (this.isStubborn(diningOther) && Math.random() < 0.45) {
+          this.spawnFloatingText(cat.x + 6, cat.y - 12, `🥣 ${cat.name}围过来干饭!`, '#ffd166');
+          if (this.isStubborn(diningOther) && Math.random() < 0.35) {
             Audio.hiss();
             this.spawnFloatingText(diningOther.x + 6, diningOther.y - 14, '😾 别抢我饭!', '#ff5e7e');
           }
@@ -3659,6 +3754,7 @@
           this.spawnFloatingText(cat.x + 6, cat.y - 12, '🥞 啃最爱的红豆铜锣烧!', '#ffd166');
         }
       } else {
+        this._releaseSpot(cat);
         cat.state = 'beg';
         cat.stateTimer = 4.0;
         this._setBubble(cat, 'hungry', 3.0);

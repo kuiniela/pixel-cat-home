@@ -129,14 +129,15 @@
       }
       if (btnAirConQuick) {
         btnAirConQuick.style.display = game.furniture.airCon ? 'inline-flex' : 'none';
-        const acMode = game.getAirConMode ? game.getAirConMode() : (game.airConOn ? 'cool' : 'off');
+        const rawMode = game.airConMode || 'off';
+        const effMode = game.getAirConMode ? game.getAirConMode() : rawMode;
         btnAirConQuick.textContent =
-          acMode === 'cool' ? '❄️ 制冷24°'
-            : acMode === 'heat' ? '☀️ 制热24°'
-              : acMode === 'eco' ? '🍃 恒温24°'
+          rawMode === 'cool' ? '❄️ 制冷22°'
+            : rawMode === 'heat' ? '☀️ 制热25°'
+              : rawMode === 'auto' ? (effMode === 'heat' ? '🍃 自动制热' : effMode === 'cool' ? '🍃 自动制冷' : '🍃 恒温24°')
                 : '❄️ 空调关';
-        btnAirConQuick.classList.toggle('active', acMode === 'cool' || acMode === 'eco');
-        btnAirConQuick.classList.toggle('hot', acMode === 'heat');
+        btnAirConQuick.classList.toggle('active', rawMode === 'cool' || (rawMode === 'auto' && effMode !== 'heat'));
+        btnAirConQuick.classList.toggle('hot', rawMode === 'heat' || (rawMode === 'auto' && effMode === 'heat'));
       }
       if (vetStatusChip) {
         const atVetCat = game.cats.find((c) => c.state === 'at_vet');
@@ -732,12 +733,12 @@
         </div>
         <div class="card-list">
           <div class="card-item">
-            <div class="card-left"><div class="card-title">🦘 蓄力跳 / 🍊 跳失败 / 🥵 酷暑 / ❄️ 下雪</div><div class="card-sub">一键测试半蹲摇尾蓄力、体重摔落挽尊与冷热气温偏好</div></div>
+            <div class="card-left"><div class="card-title">🥣 群猫干饭 / 🦘 蓄力跳 / 🍊 跳摔落 / 🥵 酷暑</div><div class="card-sub">一键测试 360° 围碗排队干饭、半蹲蓄力摔落与气温偏好</div></div>
             <div class="pool-actions">
-              <button id="btnTestJumpOk" class="mini-btn primary">蓄力跳</button>
+              <button id="btnTestDinner" class="mini-btn primary">围碗干饭</button>
+              <button id="btnTestJumpOk" class="mini-btn">蓄力跳</button>
               <button id="btnTestJumpFail" class="mini-btn gold-btn">跳摔落</button>
               <button id="btnTestHot" class="mini-btn">酷暑</button>
-              <button id="btnTestSnow" class="mini-btn">下雪</button>
             </div>
           </div>
           <div class="card-item">
@@ -842,6 +843,8 @@
 
       const btnTestBird = document.getElementById('btnTestBird');
       if (btnTestBird) btnTestBird.onclick = () => { closeModal(); game.spawnWindowBird(); };
+      const btnTestDinner = document.getElementById('btnTestDinner');
+      if (btnTestDinner) btnTestDinner.onclick = () => { closeModal(); game.triggerGroupDinner(); };
       const btnTestJumpOk = document.getElementById('btnTestJumpOk');
       if (btnTestJumpOk) btnTestJumpOk.onclick = () => { closeModal(); game.triggerCrouchJump(false); };
       const btnTestJumpFail = document.getElementById('btnTestJumpFail');

@@ -1299,30 +1299,31 @@
         this.px(gx + (dig ? 0 : 2), oy + 7, 3, 2, belly);
         this.drawMoodTail(gx + 11, oy + 5, cat, t, 1);
       } else if (cat.state === 'eat' || cat.state === 'drink') {
-        // 🥣 专属干饭/喝水动画：头自然前伸探向碗里，不再与身体和前腿重叠缺块！
+        // 🥣 360° 围碗专属干饭/喝水动画：支持面向右(碗左侧)与镜像面向左(碗右侧)，头自然探进碗里！
         const dip = Math.floor(t * 6) % 2;
-        const bx = gx;
+        const facingLeft = cat.dir < 0;
+        const bx = facingLeft ? gx + 3 : gx;
         // 完整躯干 + 肚皮 + 条纹 + 清晰四条腿
         this.px(bx, oy + 2, 9, 5, body);
         this.px(bx + 2, oy + 6, 5, 1, belly);
         this.px(bx + 2, oy + 2, 2, 2, stripe);
         this.px(bx + 5, oy + 2, 2, 2, stripe);
-        this.px(bx + 1, oy + 7, 2, 2, body); // 后腿
-        this.px(bx + 6, oy + 7, 2, 2, body); // 前腿（不再被头盖住！）
-        // 微微前探低头进食的完整头部（带清晰粉耳与肩颈分界）
-        const hx = bx + 7;
+        this.px(bx + 1, oy + 7, 2, 2, body);
+        this.px(bx + 6, oy + 7, 2, 2, body);
+        // 朝向猫碗方向微微前探低头的完整头部
+        const hx = facingLeft ? bx - 4 : bx + 7;
         const hy = oy + 1 + dip;
         this.px(hx, hy, 6, 5, body);
-        this.px(hx, hy + 1, 1, 3, stripe); // 轻微肩颈分界线，轮廓清晰不糊成一团
+        this.px(facingLeft ? hx + 5 : hx, hy + 1, 1, 3, stripe);
         this.px(hx + 1, hy - 1, 2, 1, cat.breedId === 'siamese' ? stripe : body);
         this.px(hx + 4, hy - 1, 2, 1, cat.breedId === 'siamese' ? stripe : body);
         this.px(hx + 2, hy, 1, 1, ear);
         this.px(hx + 4, hy, 1, 1, ear);
-        if (cat.breedId === 'siamese') this.px(hx + 3, hy + 2, 3, 2, stripe);
-        this.px(hx + 4, hy + 2, 1, 1, cat.oddEyes ? '#ffb703' : eye);
-        this.px(hx + 5, hy + 3, 1, 1, '#ff9ebb');
+        if (cat.breedId === 'siamese') this.px(facingLeft ? hx : hx + 3, hy + 2, 3, 2, stripe);
+        this.px(facingLeft ? hx + 1 : hx + 4, hy + 2, 1, 1, cat.oddEyes ? '#ffb703' : eye);
+        this.px(facingLeft ? hx : hx + 5, hy + 3, 1, 1, '#ff9ebb');
         // 身后心情尾巴
-        this.drawMoodTail(bx - 1, oy + 3, cat, t, -1);
+        this.drawMoodTail(facingLeft ? bx + 9 : bx - 1, oy + 3, cat, t, facingLeft ? 1 : -1);
       } else if (cat.state === 'stress') {
         // 😰 新猫到家应激：瑟瑟发抖缩成一小团，睁大警惕眼睛！
         const shiver = Math.floor(t * 14) % 2;
@@ -1472,7 +1473,7 @@
           this.px(hx + 3, hy + 2, 2, 1, '#2b211e');
           this.px(hx + 5, hy + 3, 1, 1, '#ff9ebb');
         }
-      } else if (cat.state === 'sit' || cat.state === 'beg' || cat.state === 'poop' || cat.state === 'cuddle') {
+      } else if (cat.state === 'sit' || cat.state === 'wait_queue' || cat.state === 'beg' || cat.state === 'poop' || cat.state === 'cuddle') {
         const strain = cat.state === 'poop' ? (Math.floor(t * 10) % 2) : 0;
         const isMale = cat.gender === 'male';
         const chubbyPad = meta.chubby ? 1 : 0;
