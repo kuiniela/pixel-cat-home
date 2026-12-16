@@ -3382,6 +3382,75 @@
       this._notifyUI();
     }
 
+    /** 🐾 奔跑/追逐绕猫转向：追逐者与逃跑者遇到路上挡道的其他猫时，平滑拐弯绕开（排除正在互追的搭档本身！） */
+    _avoidOtherCats(cat, vx, vy, spd, targetX, targetY, excludeId = null) {
+      let outVx = vx;
+      let outVy = vy;
+      const vLen = Math.sqrt(vx * vx + vy * vy) || 1;
+      const ux = vx / vLen;
+      const uy = vy / vLen;
+      let steered = false;
+
+      for (const other of this.cats) {
+        if (
+          other.id === cat.id ||
+          other.id === excludeId ||
+          (other.z || 0) >= 1 ||
+          other.state === 'at_vet' ||
+          other.state === 'hide_box' ||
+          other.state === 'hide_under' ||
+          other.state === 'peek_behind'
+        ) continue;
+
+        const rx = cat.x - other.x;
+        const ry = cat.y - other.y;
+        const od = Math.sqrt(rx * rx + ry * ry);
+        if (od >= 22) continue;
+
+        // 只有在前方挡路或已经非常靠近(<16px)时才绕开，避免影响远处的自由路线
+        const dotAhead = (-rx * ux + -ry * uy) / (od || 1);
+        if (od >= 16 && dotAhead < 0.25) continue;
+
+        const rnx = od > 0.1 ? rx / od : 1;
+        const rny = od > 0.1 ? ry / od : 0;
+        const t1x = -rny, t1y = rnx;
+        const t2x = rny,  t2y = -rnx;
+        const gdx = targetX - cat.x;
+        const gdy = targetY - cat.y;
+        const s1 = t1x * gdx + t1y * gdy;
+        const s2 = t2x * gdx + t2y * gdy;
+        const p1Ok = (cat.x + t1x * 14 >= C.FLOOR_BOUNDS.minX) && (cat.x + t1x * 14 <= C.FLOOR_BOUNDS.maxX) && (cat.y + t1y * 14 >= C.FLOOR_BOUNDS.minY) && (cat.y + t1y * 14 <= C.FLOOR_BOUNDS.maxY);
+        const p2Ok = (cat.x + t2x * 14 >= C.FLOOR_BOUNDS.minX) && (cat.x + t2x * 14 <= C.FLOOR_BOUNDS.maxX) && (cat.y + t2y * 14 >= C.FLOOR_BOUNDS.minY) && (cat.y + t2y * 14 <= C.FLOOR_BOUNDS.maxY);
+        const pick1 = p1Ok && (!p2Ok || s1 >= s2);
+        const tx = pick1 ? t1x : t2x;
+        const ty = pick1 ? t1y : t2y;
+
+        const weight = clamp((22 - od) / 10, 0.35, 1.35);
+        outVx += (tx * 0.9 + rnx * (od < 14 ? 0.95 : 0.45)) * spd * weight;
+        outVy += (ty * 0.9 + rny * (od < 14 ? 0.95 : 0.45)) * spd * weight;
+        steered = true;
+      }
+
+      if (steered) {
+        const nLen = Math.sqrt(outVx * outVx + outVy * outVy) || 1;
+        return { vx: (outVx / nLen) * spd, vy: (outVy / nLen) * spd };
+      }
+      return { vx: outVx, vy: outVy };
+    }
+
+    /** 🎯 严格同高度真碰触判定：地板猫(z=0)绝不能隔空抓到沙发(z=14)/大床(z=12)/窗台/猫爬架上的猫，必须跳上去同一高度碰到才算成功！ */
+    _canTagChasePartner(chaser, runner) {
+      if (!chaser || !runner) return false;
+      if ((chaser.playSwapCd || 0) > 0 || (runner.playSwapCd || 0) > 0) return false;
+      if (chaser.state === 'jump' || runner.state === 'jump') return false;
+      const az = chaser.z || 0;
+      const bz = runner.z || 0;
+      const bothFloor = az < 2 && bz < 2;
+      const bothElevatedSameHeight = az >= 4 && bz >= 4 && Math.abs(az - bz) <= 4;
+      if (!bothFloor && !bothElevatedSameHeight) return false;
+      return dist(chaser.x, chaser.y, runner.x, runner.y) <= 16;
+    }
+
     /** 🎯 真正碰到对方视为一次「追逐成功！」：高台碰到就在高台拍肩换边，地面碰到就地面换边，绝不强迫逃跑猫跳下来送人头！ */
     _onChaseTagSuccess(chaser, runner) {
       if (!chaser || !runner) return;
@@ -4274,28 +4343,29 @@
           } else if (next === 'play_chase') {
             cat.state = 'play_chase';
             cat.stateTimer = Math.max(cat.stateTimer || 8, 5.0);
-            // 若追逐者刚跳上同一高台并且真正碰到了逃跑者 (dist <= 16 && 高度相近)，视为一次高台追逐成功！
+            // 若追逐者真正跳上同一高度(如沙发/大床/猫爬架/窗台)且贴身碰到了逃跑者，才判定高台追逐成功！
             const prey = this.cats.find((o) => o.id === cat.playPartnerId && (o.state === 'play_perch' || o.state === 'play_run'));
-            if (prey && (cat.playSwapCd || 0) <= 0 && dist(cat.x, cat.y, prey.x, prey.y) <= 16 && Math.abs((cat.z || 0) - (prey.z || 0)) <= 14) {
+            if (prey && this._canTagChasePartner(cat, prey)) {
               this._onChaseTagSuccess(cat, prey);
             }
           } else if (next === 'climb_step') {
-            // 🪜 落地中间跳板（沙发/大床/爬架中层），立刻二段发力跃上最高处（若最高处刚被抢占则留在当前跳板继续追！）
+            // 🪜 落地中间跳板（沙发/大床/爬架中层），立刻二段发力跃上最高处（追逐战允许直接跳上逃跑猫所在高台！）
             if (cat.climbQueue && cat.climbQueue.remaining && cat.climbQueue.remaining.length > 0) {
               const nextHop = cat.climbQueue.remaining.shift();
               const finalNext = cat.climbQueue.remaining.length === 0 ? cat.climbQueue.nextState : 'climb_step';
               if (cat.climbQueue.remaining.length === 0) cat.climbQueue = null;
-              if (!this._isSpotOccupied(nextHop.id, cat.id)) {
+              const allowChasePerch = finalNext === 'play_chase' && cat.playPartnerId && this.cats.some((o) => o.id === cat.playPartnerId && o.spotId === nextHop.id);
+              if (allowChasePerch || !this._isSpotOccupied(nextHop.id, cat.id)) {
                 this._startJump(cat, nextHop, finalNext, 16, nextHop.id, { skipPrep: true, forceSuccess: true });
               } else {
                 cat.climbQueue = null;
-                cat.state = 'chase';
-                cat.stateTimer = 1.5;
+                cat.state = finalNext === 'play_chase' ? 'play_chase' : 'chase';
+                cat.stateTimer = finalNext === 'play_chase' ? 6.0 : 1.5;
               }
             } else {
               cat.climbQueue = null;
-              cat.state = 'chase';
-              cat.stateTimer = 1.5;
+              cat.state = cat.playPartnerId ? 'play_chase' : 'chase';
+              cat.stateTimer = cat.playPartnerId ? 6.0 : 1.5;
             }
           } else if (next === 'scratch_furn') {
             cat.state = 'scratch_furn';
@@ -4764,7 +4834,8 @@
         if (Math.random() < 0.30) this._spawnDust(cat.x + 5, cat.y + 7, 1);
         if (d > 8) {
           const spd = this.getCatMoveSpeed(cat, 'play_run');
-          const nav = this._steerOrVaultFurniture(cat, (dx / d) * spd, (dy / d) * spd, spd, cat.targetX, cat.targetY);
+          const av = this._avoidOtherCats(cat, (dx / d) * spd, (dy / d) * spd, spd, cat.targetX, cat.targetY, partner.id);
+          const nav = this._steerOrVaultFurniture(cat, av.vx, av.vy, spd, cat.targetX, cat.targetY);
           if (nav.vaulted) return;
           cat.x = clamp(cat.x + nav.vx * dt, C.FLOOR_BOUNDS.minX, C.FLOOR_BOUNDS.maxX);
           cat.y = clamp(cat.y + nav.vy * dt, C.FLOOR_BOUNDS.minY, C.FLOOR_BOUNDS.maxY);
@@ -4792,16 +4863,15 @@
         }
         cat.dir = partner.x >= cat.x ? 1 : -1;
 
-        // 1) 追逐猫跳上同一高台并且真正碰到了我 → 判定一次高台追逐成功！
+        // 1) 只有追逐猫真正跳上同一高台(高度差 <= 4px)并且贴身碰到我 → 才判定一次高台追逐成功！
         const d3 = dist(cat.x, cat.y, partner.x, partner.y);
-        const dz3 = Math.abs((cat.z || 0) - (partner.z || 0));
-        if (d3 <= 16 && dz3 <= 14 && (partner.playSwapCd || 0) <= 0) {
+        if (this._canTagChasePartner(partner, cat)) {
           this._onChaseTagSuccess(partner, cat);
           return;
         }
 
         // 2) 追逐猫刚跃上高台但还差几步：敏捷逃跑猫有概率凌空飞跃到旁边另一个空高台继续高空跑酷！
-        if (partner.z > 4 && d3 > 16 && d3 < 38 && (cat.escapePerchCd || 0) <= 0) {
+        if ((partner.z || 0) >= 4 && Math.abs((cat.z || 0) - (partner.z || 0)) <= 16 && d3 > 16 && d3 < 38 && (cat.escapePerchCd || 0) <= 0) {
           const nextPerches = this._getAllHighPerchIds()
             .map((id) => C.SPOTS[id])
             .filter((sp) => sp && sp.id !== cat.spotId && !this._isSpotOccupied(sp.id, cat.id) && dist(sp.x, sp.y, cat.x, cat.y) <= 68);
@@ -4840,10 +4910,8 @@
           cat.stateTimer = rand(5, 9);
           return;
         }
-        // 统一 3D 物理接触判定：同层且距离 <= 16px → 追逐成功！
-        const dNow = dist(cat.x, cat.y, partner.x, partner.y);
-        const dzNow = Math.abs((cat.z || 0) - (partner.z || 0));
-        if (dNow <= 16 && dzNow <= 14 && (cat.playSwapCd || 0) <= 0 && (partner.state === 'play_run' || partner.state === 'play_perch')) {
+        // 统一 3D 同层物理接触判定：必须同在地板或同在高台(高度差 <= 4px)且距离 <= 16px → 追逐成功！
+        if ((partner.state === 'play_run' || partner.state === 'play_perch') && this._canTagChasePartner(cat, partner)) {
           this._onChaseTagSuccess(cat, partner);
           return;
         }
@@ -4885,11 +4953,12 @@
         if (Math.random() < 0.28) this._spawnDust(cat.x + 5, cat.y + 7, 1);
         if (d > 4 && cat.z < 1) {
           const spd = this.getCatMoveSpeed(cat, 'play_chase');
-          const nav = this._steerOrVaultFurniture(cat, (dx / d) * spd, (dy / d) * spd, spd, partner.x, partner.y);
+          const av = this._avoidOtherCats(cat, (dx / d) * spd, (dy / d) * spd, spd, partner.x, partner.y, partner.id);
+          const nav = this._steerOrVaultFurniture(cat, av.vx, av.vy, spd, partner.x, partner.y);
           if (nav.vaulted) return;
           cat.x = clamp(cat.x + nav.vx * dt, C.FLOOR_BOUNDS.minX, C.FLOOR_BOUNDS.maxX);
           cat.y = clamp(cat.y + nav.vy * dt, C.FLOOR_BOUNDS.minY, C.FLOOR_BOUNDS.maxY);
-          cat.dir = dx >= 0 ? 1 : -1;
+          cat.dir = nav.vx >= 0 ? 1 : -1;
         }
         return;
       }
@@ -5763,9 +5832,9 @@
         }
       }
 
-      // 2) 智能碰撞：吃饭/喝水/上厕所免触发碰撞（除非对方是有意敌对争老大的猫！）；其余仅在几乎重合(<9×7px)时轻轻错开一小格
+      // 2) 智能碰撞：吃饭/喝水/上厕所免触发碰撞（除非对方是有意敌对争老大的猫！）；追逐战双猫彼此可贴身抓，但与路人猫严格保持错开绕行！
       const noCollideStates = new Set([
-        'cuddle', 'mutual_groom', 'sniff_greet', 'play_chase', 'play_run', 'fight', 'standoff', 'chew_pause',
+        'cuddle', 'mutual_groom', 'sniff_greet', 'fight', 'standoff', 'chew_pause',
         'at_vet', 'hide_box', 'hide_under', 'peek_behind', 'stress', 'jump', 'jump_slip', 'jump_fall',
       ]);
       const protectedRoutine = new Set(['eat', 'drink', 'poop', 'bury']);
@@ -5775,6 +5844,8 @@
         for (let j = i + 1; j < this.cats.length; j++) {
           const b = this.cats[j];
           if (b.z >= 1 || noCollideStates.has(b.state)) continue;
+          // 正在互相追逐的两只搭档允许正面贴身碰触判定追逐成功
+          if (a.playPartnerId === b.id || b.playPartnerId === a.id) continue;
           const areRivals = this.isStubborn(a) && this.isStubborn(b) && a.submittedToId !== b.id && b.submittedToId !== a.id && !(a.breedMeta && a.breedMeta.specialDora) && !(b.breedMeta && b.breedMeta.specialDora);
           // 吃饭/喝水/上厕所期间不触发普通碰撞（只有敌对争老大关系才会硬挤！）
           if ((protectedRoutine.has(a.state) || protectedRoutine.has(b.state)) && !areRivals) continue;
@@ -5791,8 +5862,10 @@
             const ny = ellDist > 0.05 ? ey / ellDist : 0.4;
             const nudgeX = Math.min(10 * dt, (1 - ellDist) * 3.0);
             const nudgeY = Math.min(8 * dt, (1 - ellDist) * 2.5);
-            const lockA = a.state !== 'wander';
-            const lockB = b.state !== 'wander';
+            const isFreeA = a.state === 'wander' || a.state === 'play_run' || a.state === 'play_chase';
+            const isFreeB = b.state === 'wander' || b.state === 'play_run' || b.state === 'play_chase';
+            const lockA = !isFreeA;
+            const lockB = !isFreeB;
             const wA = lockA && !lockB ? 0 : (!lockA && lockB ? 1 : 0.5);
             const wB = 1 - wA;
             a.x = clamp(a.x - nx * nudgeX * wA * 2, C.FLOOR_BOUNDS.minX, C.FLOOR_BOUNDS.maxX);
