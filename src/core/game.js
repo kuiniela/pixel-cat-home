@@ -46,10 +46,11 @@
       // 家具耐久度（猫在沙发/猫爬架磨爪会慢慢消耗，破损后可花猫币修补）
       this.durability = { sofa: 100, tree: 100, bed: 100 };
 
-      // IP 实时天气与气温系统
+      // IP 实时天气与气温系统（带平滑温控室内气温模拟：暖炉恒温上限 23°C，空调自动制冷/制热恒温 24°C！）
       this.weatherMode = 'auto'; // 'auto' | 'sunny' | 'hot' | 'rain' | 'snow' | 'storm'
       this.weatherCondition = 'sunny';
       this.outdoorTemp = 22;
+      this.indoorTemp = 24;
       this.weatherCity = '本地猫窝';
       this.coldCheckTimer = 22;
 
@@ -688,12 +689,29 @@
       this._goToSpot(cat, C.SPOTS.fishTankView, 'stand', 12);
     }
 
-    getIndoorTemp() {
-      if (this.furniture.airCon && this.airConOn) return 24;
-      if (this.furniture.heater && this.heaterOn) {
-        return Math.max(24, clamp(Math.round(this.outdoorTemp + 4), 7, 36));
+    /** 计算当前目标室内温度：空调自动制冷/制热恒温 24°C；暖炉温和制热到舒适 23°C 封顶绝不一直升！ */
+    getTargetIndoorTemp() {
+      const ambient = clamp(Math.round(this.outdoorTemp + 3), 7, 34);
+      if (this.furniture.airCon && this.airConOn) {
+        return 24; // 空调既能制冷又能制热，自动恒温到最舒适的 24°C
       }
-      return clamp(Math.round(this.outdoorTemp + 4), 7, 36);
+      if (this.furniture.heater && this.heaterOn) {
+        // 暖炉只负责把低温房间暖到 23°C 就恒温停住，室内本来 >=23°C 时绝不会继续升温！
+        return ambient < 23 ? 23 : ambient;
+      }
+      return ambient;
+    }
+
+    getIndoorTemp() {
+      return Math.round(Number.isFinite(this.indoorTemp) ? this.indoorTemp : this.getTargetIndoorTemp());
+    }
+
+    getAirConMode() {
+      if (!this.furniture.airCon || !this.airConOn) return 'off';
+      const ambient = clamp(Math.round(this.outdoorTemp + 3), 7, 34);
+      if (ambient > 25) return 'cool';
+      if (ambient < 22) return 'heat';
+      return 'eco';
     }
 
     isColdForCat(cat) {
@@ -761,9 +779,14 @@
       this.airConOn = forceVal !== null ? forceVal : !this.airConOn;
       Audio.click();
       if (this.airConOn) {
-        const label = this.outdoorTemp >= 28 ? '❄️ 空调制冷 24°C 凉快啦!' : '☀️ 空调制热 24°C 暖和啦!';
-        this.spawnFloatingText(112, 30, label, '#72efdd');
-        this.toast(this.outdoorTemp >= 28 ? '❄️ 变频空调制冷开启，全屋恒温 24°C！' : '☀️ 变频空调制热开启，全屋恒温 24°C！');
+        const mode = this.getAirConMode();
+        const label = mode === 'cool' ? '❄️ 空调制冷 → 24°C!' : mode === 'heat' ? '☀️ 空调制热 → 24°C!' : '🍃 空调恒温 24°C!';
+        this.spawnFloatingText(112, 30, label, mode === 'heat' ? '#ffb703' : '#72efdd');
+        this.toast(mode === 'cool'
+          ? '❄️ 变频空调自动制冷中，室内将平稳降到舒适 24°C！'
+          : mode === 'heat'
+            ? '☀️ 变频空调自动制热中，室内将平稳升到舒适 24°C！'
+            : '🍃 变频空调已开启，自动维持 24°C 恒温！');
       } else {
         this.spawnFloatingText(112, 30, '空调已关闭', '#adb5bd');
         this.toast('空调已关闭~');
@@ -798,9 +821,10 @@
       this.heaterOn = forceVal !== null ? forceVal : !this.heaterOn;
       Audio.click();
       if (this.heaterOn) {
-        this.spawnFloatingText(56, 170, '🔥 暖炉开启 · 室温 24°C!', '#ffb703');
-        this.toast('🔥 小太阳暖炉已开启，冷坏的猫猫们会围过来烤火！');
-        this._gatherCatsAtHeater();
+        const alreadyWarm = this.getIndoorTemp() >= 23;
+        this.spawnFloatingText(56, 170, alreadyWarm ? '🔥 暖炉恒温待机(23°C)' : '🔥 暖炉供暖 → 23°C!', '#ffb703');
+        this.toast(alreadyWarm ? '🔥 暖炉已开启（室内已达舒适温度，不会继续升温）~' : '🔥 小太阳暖炉已开启，室内将平稳暖到舒适 23°C！');
+        if (this.outdoorTemp < 18) this._gatherCatsAtHeater();
       } else {
         this.spawnFloatingText(56, 170, '❄️ 暖炉已关闭', '#a8dadc');
         this.toast('暖炉已关闭~');
@@ -3823,18 +3847,29 @@
         this._updateCat(cat, dt);
       }
 
+      // 室内温度平滑温控（逐步逼近舒适目标温度：暖炉上限 23°C、空调制冷/制热恒温 24°C，绝不会无上限狂飙！）
+      const targetTemp = this.getTargetIndoorTemp();
+      if (!Number.isFinite(this.indoorTemp)) this.indoorTemp = targetTemp;
+      const diffT = targetTemp - this.indoorTemp;
+      if (Math.abs(diffT) > 0.05) {
+        const stepT = Math.sign(diffT) * Math.min(Math.abs(diffT), 1.6 * dt);
+        this.indoorTemp += stepT;
+      } else {
+        this.indoorTemp = targetTemp;
+      }
+
       // 1) 地板猫猫避开实心家具占地（鱼缸、暖炉、纸箱），避免半截身子穿进鱼缸玻璃里！
       for (const c of this.cats) {
         if (c.z >= 1 || c.state === 'jump' || c.state === 'at_vet' || c.state === 'hide_box' || c.state === 'hide_under' || c.state === 'stress') continue;
         if (this.furniture.fishTank && c.x >= 2 && c.x <= 25 && c.y >= 118 && c.y <= 143) {
-          c.x = Math.min(C.FLOOR_BOUNDS.maxX, c.x + 42 * dt);
+          c.x = Math.min(C.FLOOR_BOUNDS.maxX, c.x + 28 * dt);
         }
         if (this.furniture.heater && c.x >= 44 && c.x <= 65 && c.y >= 172 && c.y <= 190) {
-          c.y = Math.max(C.FLOOR_BOUNDS.minY, c.y - 36 * dt);
+          c.y = Math.max(C.FLOOR_BOUNDS.minY, c.y - 24 * dt);
         }
       }
 
-      // 2) 全动作地板猫猫椭圆防重叠错开机制（除主动双猫贴贴/互舔/打架外，无论坐/睡/伸懒腰/揣手/舔毛/走路都尽量错开，绝不叠在一起！）
+      // 2) 轻微防重叠错开：只有两只猫真正贴到快叠在一起（<10×8px）时，才轻轻错开一小格，绝不夸张互撞乱飞！
       const pairedStates = new Set([
         'cuddle', 'mutual_groom', 'fight', 'standoff', 'chew_pause',
         'at_vet', 'hide_box', 'hide_under', 'stress', 'jump', 'jump_slip', 'jump_fall',
@@ -3847,28 +3882,24 @@
           if (b.z >= 1 || pairedStates.has(b.state)) continue;
           const dx = b.x - a.x;
           const dy = b.y - a.y;
-          const wideA = a.state === 'side_stretch' || a.state === 'belly_up' || a.state === 'crab_walk';
-          const wideB = b.state === 'side_stretch' || b.state === 'belly_up' || b.state === 'crab_walk';
-          const minX = (wideA || wideB) ? 20 : 17;
-          const minY = 15;
+          const minX = 10;
+          const minY = 8;
           const ex = dx / minX;
           const ey = dy / minY;
           const ellDist = Math.sqrt(ex * ex + ey * ey);
           if (ellDist < 1) {
             const nx = ellDist > 0.05 ? ex / ellDist : (i % 2 === 0 ? 1 : -1);
-            const ny = ellDist > 0.05 ? ey / ellDist : 0.6;
-            const strength = (1 - ellDist) * 1.1 + 0.15;
-            const pushX = Math.min(34 * dt, strength * minX * 0.55);
-            const pushY = Math.min(30 * dt, strength * minY * 0.55);
-            // 正在吃饭/喝水/拉屎/站立磨爪的猫原地稳住，优先推开旁边路过/闲置的猫！
-            const lockA = a.state === 'eat' || a.state === 'drink' || a.state === 'poop' || a.state === 'bury' || a.state === 'scratch_furn';
-            const lockB = b.state === 'eat' || b.state === 'drink' || b.state === 'poop' || b.state === 'bury' || b.state === 'scratch_furn';
+            const ny = ellDist > 0.05 ? ey / ellDist : 0.4;
+            const nudgeX = Math.min(11 * dt, (1 - ellDist) * 3.5);
+            const nudgeY = Math.min(9 * dt, (1 - ellDist) * 3.0);
+            const lockA = a.state !== 'wander';
+            const lockB = b.state !== 'wander';
             const wA = lockA && !lockB ? 0 : (!lockA && lockB ? 1 : 0.5);
             const wB = 1 - wA;
-            a.x = clamp(a.x - nx * pushX * wA * 2, C.FLOOR_BOUNDS.minX, C.FLOOR_BOUNDS.maxX);
-            a.y = clamp(a.y - ny * pushY * wA * 2, C.FLOOR_BOUNDS.minY, C.FLOOR_BOUNDS.maxY);
-            b.x = clamp(b.x + nx * pushX * wB * 2, C.FLOOR_BOUNDS.minX, C.FLOOR_BOUNDS.maxX);
-            b.y = clamp(b.y + ny * pushY * wB * 2, C.FLOOR_BOUNDS.minY, C.FLOOR_BOUNDS.maxY);
+            a.x = clamp(a.x - nx * nudgeX * wA * 2, C.FLOOR_BOUNDS.minX, C.FLOOR_BOUNDS.maxX);
+            a.y = clamp(a.y - ny * nudgeY * wA * 2, C.FLOOR_BOUNDS.minY, C.FLOOR_BOUNDS.maxY);
+            b.x = clamp(b.x + nx * nudgeX * wB * 2, C.FLOOR_BOUNDS.minX, C.FLOOR_BOUNDS.maxX);
+            b.y = clamp(b.y + ny * nudgeY * wB * 2, C.FLOOR_BOUNDS.minY, C.FLOOR_BOUNDS.maxY);
           }
         }
       }

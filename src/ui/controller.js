@@ -129,8 +129,14 @@
       }
       if (btnAirConQuick) {
         btnAirConQuick.style.display = game.furniture.airCon ? 'inline-flex' : 'none';
-        btnAirConQuick.textContent = game.airConOn ? '❄️ 空调24°' : '❄️ 空调关';
-        btnAirConQuick.classList.toggle('active', Boolean(game.airConOn));
+        const acMode = game.getAirConMode ? game.getAirConMode() : (game.airConOn ? 'cool' : 'off');
+        btnAirConQuick.textContent =
+          acMode === 'cool' ? '❄️ 制冷24°'
+            : acMode === 'heat' ? '☀️ 制热24°'
+              : acMode === 'eco' ? '🍃 恒温24°'
+                : '❄️ 空调关';
+        btnAirConQuick.classList.toggle('active', acMode === 'cool' || acMode === 'eco');
+        btnAirConQuick.classList.toggle('hot', acMode === 'heat');
       }
       if (vetStatusChip) {
         const atVetCat = game.cats.find((c) => c.state === 'at_vet');

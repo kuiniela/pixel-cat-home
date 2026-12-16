@@ -196,8 +196,9 @@
         // 出风口导风板
         this.px(ax + 3, ay + 8, 30, 2, '#495057');
         this.px(ax + 4, ay + 9, 28, 1, game.airConOn ? '#adb5bd' : '#6c757d');
-        // 温控 LED 指示灯
-        const isWarmMode = (game.outdoorTemp || 22) < 18;
+        // 温控 LED 指示灯（随自动制冷/制热/恒温切换颜色！）
+        const acMode = game.getAirConMode ? game.getAirConMode() : (game.airConOn ? 'cool' : 'off');
+        const isWarmMode = acMode === 'heat';
         const ledColor = !game.airConOn ? '#adb5bd' : (isWarmMode ? '#ff9f1c' : '#00f5d4');
         this.px(ax + 29, ay + 3, 4, 2, '#2b2d42');
         this.px(ax + 30, ay + 3, 2, 2, ledColor);
