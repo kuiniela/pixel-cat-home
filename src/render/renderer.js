@@ -754,49 +754,120 @@
       const bx = gx;
       const by = oy + squishY;
 
-      // 1) 翻滚卖萌 / 跑酷 / 侧躺打滚
-      if (st === 'panda_roll' || st === 'zoomies' || st === 'catnip_high') {
-        const phase = Math.floor(t * 7) % 4;
+      // 1) 重绘版：边滚边移动的圆滚滚黑白球翻跟头（按前进方向 cat.dir 4 帧顺畅滚转！）
+      if (st === 'panda_roll' || st === 'zoomies' || st === 'catnip_high' || st === 'play_chase' || st === 'play_run') {
+        const rawPhase = Math.floor(t * 9) % 4;
+        const phase = cat.dir >= 0 ? rawPhase : (3 - rawPhase);
         const bob = (phase % 2) ? -1 : 0;
-        this.px(bx + 1, by + bob, 10, 9, w);
-        this.px(bx + 2, by - 1 + bob, 8, 1, w);
-        this.px(bx + 2, by + 9 + bob, 8, 1, w);
-        if (phase === 0 || phase === 2) {
-          this.px(bx + 1, by + 3 + bob, 10, 3, bk);
-          this.px(bx + 2, by - 1 + bob, 2, 2, bk);
-          this.px(bx + 8, by - 1 + bob, 2, 2, bk);
-          this.px(bx + 3, by + 1 + bob, 2, 2, bk);
+        this.px(bx + 2, by + bob, 8, 9, w);
+        this.px(bx + 1, by + 1 + bob, 10, 7, w);
+        this.px(bx + 3, by - 1 + bob, 6, 1, w);
+        this.px(bx + 3, by + 9 + bob, 6, 1, w);
+        if (phase === 0) {
+          this.px(bx + 2, by + bob, 2, 2, bk);
+          this.px(bx + 8, by + bob, 2, 2, bk);
+          this.px(bx + 4, by + 1 + bob, 2, 2, bk);
           this.px(bx + 7, by + 1 + bob, 2, 2, bk);
-          this.px(bx + 4, by + 1 + bob, 1, 1, w);
+          this.px(bx + 5, by + 1 + bob, 1, 1, w);
           this.px(bx + 7, by + 1 + bob, 1, 1, w);
+          this.px(bx + 1, by + 4 + bob, 10, 3, bk);
+        } else if (phase === 1) {
+          this.px(bx + 4, by + bob, 3, 9, bk);
+          this.px(bx + 8, by + 2 + bob, 2, 2, bk);
+          this.px(bx + 8, by + 6 + bob, 2, 2, bk);
+          this.px(bx + 1, by + 2 + bob, 2, 3, bk);
+        } else if (phase === 2) {
+          this.px(bx + 2, by + bob, 3, 2, bk);
+          this.px(bx + 7, by + bob, 3, 2, bk);
+          this.px(bx + 1, by + 3 + bob, 10, 3, bk);
+          this.px(bx + 4, by + 6 + bob, 2, 2, bk);
+          this.px(bx + 7, by + 6 + bob, 2, 2, bk);
         } else {
-          this.px(bx + 4, by + bob, 4, 9, bk);
-          this.px(bx, by + 2 + bob, 2, 2, bk);
-          this.px(bx + 10, by + 6 + bob, 2, 2, bk);
+          this.px(bx + 5, by + bob, 3, 9, bk);
+          this.px(bx + 1, by + 2 + bob, 2, 2, bk);
+          this.px(bx + 1, by + 6 + bob, 2, 2, bk);
+          this.px(bx + 9, by + 5 + bob, 2, 3, bk);
         }
         return;
       }
 
-      // 2) 翻白肚皮摊平睡懒觉
-      if (st === 'sleep' || st === 'belly_up' || st === 'side_stretch') {
-        const br = Math.floor(t * 1.5) % 2;
-        this.px(bx - 2, by + 1, 7, 7, w);
-        this.px(bx - 2, by - 1, 2, 2, bk);
-        this.px(bx + 3, by - 1, 2, 2, bk);
-        this.px(bx - 1, by + 2, 2, 2, bk);
-        this.px(bx + 2, by + 2, 2, 2, bk);
-        this.px(bx, by + 3, 1, 1, w);
-        this.px(bx + 3, by + 3, 1, 1, w);
+      // 2) 重绘版：趴地「摊熊猫饼」睡觉（圆脸枕在前爪上，背脊柔和微起伏，小黑脚贴地放松！）
+      const sh = '#e9ecef';
+      const br = Math.floor(t * 1.4) % 2;
+      if (st === 'sleep') {
+        this.px(bx + 2, by + 2 + br, 10, 6 - br, w);
+        this.px(bx + 3, by + 1 + br, 8, 1, w);
+        this.px(bx + 3, by + 7, 8, 1, sh);
+        this.px(bx + 3, by + 2 + br, 3, 5 - br, bk);
+        this.px(bx + 2, by + 5, 3, 3, bk);
+        this.px(bx + 9, by + 6, 4, 2, bk);
+        this.px(bx + 11, by + 5, 2, 2, bk);
+        this.px(bx + 12, by + 3 + br, 1, 2, w);
+        // 舒适低趴枕在前爪上的大圆白脸
+        this.px(bx - 2, by + 2, 7, 6, w);
+        this.px(bx - 1, by + 1, 5, 1, w);
+        this.px(bx - 2, by, 2, 2, bk);
+        this.px(bx + 3, by, 2, 2, bk);
+        this.px(bx - 1, by + 3, 2, 2, bk);
+        this.px(bx + 2, by + 3, 2, 2, bk);
+        this.px(bx - 1, by + 4, 2, 1, '#555555');
+        this.px(bx + 2, by + 4, 2, 1, '#555555');
         this.px(bx + 1, by + 5, 2, 1, bk);
-        this.px(bx + 5, by + 1, 2, 7, bk);
-        this.px(bx + 7, by + 1, 6, 7, w);
-        this.px(bx + 8, by + 3 + br, 2, 2, bk);
-        this.px(bx + 12, by + 1, 3, 3, bk);
-        this.px(bx + 12, by + 5, 3, 3, bk);
-        if (st === 'sleep') {
-          const zy = Math.floor((t * 1.6) % 7);
-          this.drawZ(bx + 5, by - 5 - zy);
-        }
+        this.px(bx - 2, by + 6, 1, 1, pk);
+        this.px(bx - 2, by + 7, 3, 2, bk);
+        const zy = Math.floor((t * 1.6) % 7);
+        this.drawZ(bx + 7, by - 4 - zy);
+        return;
+      }
+
+      // 3) 重绘版：仰躺晒圆白肚皮（头微微垫高、鼓鼓大白圆肚、黑爪搭肚、黑脚丫朝天轻晃！）
+      if (st === 'belly_up') {
+        const wag = Math.floor(t * 2.6) % 2;
+        this.px(bx + 1, by + 3, 11, 5, w);
+        this.px(bx + 3, by + 2, 7, 6, w);
+        this.px(bx + 3, by + 7, 7, 1, sh);
+        this.px(bx + 2, by + 3, 3, 5, bk);
+        this.px(bx + 4, by + 4 + br, 2, 2, bk);
+        this.px(bx + 3, by + 1 + wag, 2, 2, bk);
+        // 微微垫起仰躺的可爱圆头
+        this.px(bx - 2, by, 7, 6, w);
+        this.px(bx - 1, by - 1, 5, 1, w);
+        this.px(bx - 2, by - 2, 2, 2, bk);
+        this.px(bx + 3, by - 2, 2, 2, bk);
+        this.px(bx - 1, by + 1, 2, 2, bk);
+        this.px(bx + 2, by + 1, 2, 2, bk);
+        this.px(bx, by + 1, 1, 1, w);
+        this.px(bx + 2, by + 1, 1, 1, w);
+        this.px(bx + 1, by + 3, 2, 1, bk);
+        this.px(bx + 1, by + 4, 2, 1, pk);
+        // 右侧朝天微晃的两只黑胖脚丫
+        this.px(bx + 10, by + 4, 3, 4, bk);
+        this.px(bx + 11, by + 2 + (1 - wag), 2, 3, bk);
+        this.px(bx + 12, by + 5 + wag, 2, 2, bk);
+        return;
+      }
+
+      // 4) 重绘版：2.5D 侧躺伸大懒腰（黑前臂向前舒展、圆白躯干舒长、黑后腿向后蹬直！）
+      if (st === 'side_stretch') {
+        const ext = Math.sin(t * 2.2) > 0.15 ? 1 : 0;
+        this.px(bx - 4 - ext, by + 6, 5 + ext, 2, bk);
+        this.px(bx + 1, by + 2, 11, 5, w);
+        this.px(bx + 3, by + 1, 7, 1, w);
+        this.px(bx + 2, by + 6, 9, 2, sh);
+        this.px(bx + 2, by + 2, 3, 5, bk);
+        this.px(bx + 10, by + 5, 5 + ext, 2, bk);
+        this.px(bx + 11, by + 4, 3, 2, bk);
+        this.px(bx + 12, by + 2, 2, 2, w);
+        this.px(bx - 1, by, 6, 5, w);
+        this.px(bx, by - 1, 4, 1, w);
+        this.px(bx - 1, by - 2, 2, 2, bk);
+        this.px(bx + 3, by - 2, 2, 2, bk);
+        this.px(bx, by + 1, 2, 2, bk);
+        this.px(bx + 3, by + 1, 2, 2, bk);
+        this.px(bx, by + 2, 1, 1, '#555555');
+        this.px(bx + 3, by + 2, 1, 1, '#555555');
+        this.px(bx + 1, by + 3, 2, 1, bk);
+        this.px(bx, by + 4, 1, 1, pk);
         return;
       }
 
@@ -997,7 +1068,7 @@
       const sq = cat.squash > 0 ? Math.sin((cat.squash / 0.28) * Math.PI) : 0;
       const squishY = sq > 0.1 ? 1 : 0;
 
-      const step = Math.floor(t * (cat.state === 'zoomies' || cat.state === 'chase' || cat.state === 'chase_mouse' ? 12 : 4.5)) % 2;
+      const step = Math.floor(t * (cat.state === 'zoomies' || cat.state === 'chase' || cat.state === 'chase_mouse' || cat.state === 'play_chase' || cat.state === 'play_run' ? 12 : 4.5)) % 2;
 
       const inMidAir = cat.state === 'jump' || cat.state === 'jump_slip' || cat.state === 'jump_fall';
       const shadowY = inMidAir ? gy + 8 : oy + 8;
@@ -1761,7 +1832,7 @@
           this.px(hx + 3, hy + 2, 2, 1, '#2b211e');
           this.px(hx + 5, hy + 3, 1, 1, '#ff9ebb');
         }
-      } else if (cat.state === 'sit' || cat.state === 'wait_queue' || cat.state === 'beg' || cat.state === 'poop' || cat.state === 'cuddle') {
+      } else if (cat.state === 'sit' || cat.state === 'wait_queue' || cat.state === 'beg' || cat.state === 'poop' || cat.state === 'cuddle' || cat.state === 'sniff_greet') {
         const strain = cat.state === 'poop' ? (Math.floor(t * 10) % 2) : 0;
         const isMale = cat.gender === 'male';
         const chubbyPad = meta.chubby ? 1 : 0;
@@ -1891,7 +1962,7 @@
         if (cat.state === 'jump') {
           this.px(bx, oy + 7, 2, 2, body);
           this.px(bx + 8, oy + 7, 2, 2, body);
-        } else if (cat.state === 'zoomies' || cat.state === 'chase' || cat.state === 'chase_mouse') {
+        } else if (cat.state === 'zoomies' || cat.state === 'chase' || cat.state === 'chase_mouse' || cat.state === 'play_chase' || cat.state === 'play_run') {
           const legOff = step ? 1 : -1;
           this.px(bx + 1 + legOff, oy + 7, 2, 2, body);
           this.px(bx + 7 - legOff, oy + 7, 2, 2, body);

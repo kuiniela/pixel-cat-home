@@ -243,6 +243,8 @@
         peekSide: 1,
         peekSortY: 140,
         cuddlePartnerId: null,
+        playPartnerId: null,
+        playSwapCd: 0,
         jump: null,
         prepJump: null,
         fallVz: 0,
@@ -1557,9 +1559,9 @@
       newCat.hasNamed = true;
       if (isDora || isPanda) {
         // 机器猫与国宝大熊猫大方登场，不钻纸箱不应激！
-        newCat.state = isPanda ? 'panda_roll' : 'sit';
+        newCat.state = 'sit';
         newCat.stressLevel = 0;
-        newCat.stateTimer = isPanda ? 4.5 : 8;
+        newCat.stateTimer = 8;
         this._setBubble(newCat, 'heart', 3.5);
         this.cats.push(newCat);
         this.selectedCatId = newCat.id;
@@ -1567,8 +1569,9 @@
         Audio.boxOpen();
         this._spawnSparkles(newCat.x + 6, newCat.y - newCat.z - 4, 8);
         if (isPanda) {
+          this._startPandaRoll(newCat);
           this.spawnFloatingText(newCat.x + 6, newCat.y - newCat.z - 12, `🐼 国宝 ${this.getDisplayName(newCat)} 滚进猫窝啦!`, '#72efdd');
-          this.toast(`🐼 隐藏款国宝大熊猫「${this.getDisplayName(newCat)}」入住猫窝！吃饭啃嫩竹子、爱翻滚卖萌送猫币~`);
+          this.toast(`🐼 隐藏款国宝大熊猫「${this.getDisplayName(newCat)}」入住猫窝！吃饭啃嫩竹子、边滚边卖萌送猫币~`);
         } else {
           this.spawnFloatingText(newCat.x + 6, newCat.y - newCat.z - 12, `🚪 ${this.getDisplayName(newCat)} 从任意门来啦!`, '#4cc9f0');
           this.toast(`🚪 未来蓝胖子「${this.getDisplayName(newCat)}」大方入住猫窝！他爱吃铜锣烧、爱躺大床沙发，不拉屎不掉毛不打架~`);
@@ -1830,6 +1833,20 @@
       }
       if (this.activeFight) this._breakUpFight();
       this._startCuddle(this.cats[0], this.cats[1]);
+    }
+
+    /** 🐾 触发双猫满屋互相追逐（你追我赶 + 拍到互换角色！） */
+    triggerPlayChase() {
+      const ok = this.cats.filter((c) => c.state !== 'at_vet' && c.state !== 'stress' && c.state !== 'fight');
+      if (ok.length < 2) {
+        this.toast('至少需要两只猫才能玩你追我赶哦~');
+        return;
+      }
+      if (this.activeFight) this._breakUpFight();
+      const chaser = ok[0];
+      const runner = ok[1];
+      this._startPlayChase(chaser, runner);
+      this.toast(`🐾 ${chaser.name} 和 ${runner.name} 玩起你追我赶啦！拍到对方还会互换角色哦~`);
     }
 
     handleCanvasTap(pxX, pxY) {
@@ -2758,6 +2775,88 @@
       this._notifyUI();
     }
 
+    /** 🐼 国宝滚滚：挑一个远处的空地目标，咕噜咕噜边翻跟头边在地板上滚动位移！ */
+    _startPandaRoll(cat) {
+      this._releaseSpot(cat);
+      cat.z = 0;
+      cat.jump = null;
+      cat.pendingJump = null;
+      cat.pendingFloorGoal = null;
+      cat.pendingWalkGoal = null;
+      const farX = cat.x < 72 ? rand(76, 114) : rand(24, 62);
+      const farY = clamp(cat.y + rand(-24, 24), C.FLOOR_BOUNDS.minY + 6, C.FLOOR_BOUNDS.maxY - 8);
+      const pt = this._pickClearFloorPoint(farX, farY, 18, 12, cat.id);
+      cat.state = 'panda_roll';
+      cat.targetX = pt.x;
+      cat.targetY = pt.y;
+      cat.dir = pt.x >= cat.x ? 1 : -1;
+      cat.stateTimer = rand(2.8, 4.4);
+      this.spawnFloatingText(cat.x + 6, cat.y - 10, '🐼 滚滚翻滚出发~', '#72efdd');
+    }
+
+    /** 🏃‍♂️ 双猫互相追逐打闹（一方撒丫子跑、一方紧追不舍，拍到对方就互换角色！） */
+    _startPlayChase(chaser, runner) {
+      this._releaseSpot(chaser);
+      this._releaseSpot(runner);
+      chaser.pendingJump = null; chaser.pendingWalkGoal = null; chaser.pendingFloorGoal = null; chaser.climbQueue = null;
+      runner.pendingJump = null; runner.pendingWalkGoal = null; runner.pendingFloorGoal = null; runner.climbQueue = null;
+      if (chaser.z > 0.5) {
+        const p1 = this._nearbyFloorPoint(chaser.x, chaser.y, chaser.id);
+        chaser.x = p1.x; chaser.y = p1.y; chaser.z = 0;
+      }
+      if (runner.z > 0.5) {
+        const p2 = this._nearbyFloorPoint(runner.x, runner.y, runner.id);
+        runner.x = p2.x; runner.y = p2.y; runner.z = 0;
+      }
+      chaser.jump = null; runner.jump = null;
+      const dur = rand(7.5, 11.5);
+      chaser.state = 'play_chase';
+      chaser.stateTimer = dur;
+      chaser.playPartnerId = runner.id;
+      chaser.playSwapCd = 1.6;
+
+      runner.state = 'play_run';
+      runner.stateTimer = dur;
+      runner.playPartnerId = chaser.id;
+      runner.playSwapCd = 1.6;
+      const fleePt = this._pickClearFloorPoint(runner.x < 72 ? 104 : 32, rand(122, 174), 18, 16, runner.id);
+      runner.targetX = fleePt.x;
+      runner.targetY = fleePt.y;
+
+      this.cuddleCooldown = rand(22, 38);
+      Audio.zoomie();
+      this._setBubble(chaser, 'bolt', 2.4);
+      this._setBubble(runner, 'heart', 2.4);
+      this.spawnFloatingText(chaser.x + 6, chaser.y - 12, `🐾 ${chaser.name}: 别跑! 追你啦!`, '#ffd166');
+      this.spawnFloatingText(runner.x + 6, runner.y - 12, `💨 ${runner.name}: 追不到我~`, '#72efdd');
+      this._notifyUI();
+    }
+
+    /** 👃 猫界经典社交：闻闻屁屁友好打招呼！ */
+    _startSniffGreet(catA, catB) {
+      this._releaseSpot(catA);
+      this._releaseSpot(catB);
+      const pt = this._pickClearFloorPoint(clamp((catA.x + catB.x) / 2, 32, 98), clamp(Math.max(catA.y, catB.y, 128), 120, 168), 16, 12);
+      const midX = clamp(pt.x, 32, 98);
+      const midY = clamp(pt.y, 120, 168);
+      catA.x = midX - 8; catA.y = midY; catA.z = 0; catA.jump = null; catA.dir = 1;
+      catB.x = midX + 5; catB.y = midY; catB.z = 0; catB.jump = null; catB.dir = 1;
+      const dur = rand(3.4, 4.8);
+      catA.state = 'sniff_greet'; catA.stateTimer = dur;
+      catB.state = 'sniff_greet'; catB.stateTimer = dur;
+      this._setBubble(catA, 'heart', dur);
+      this._setBubble(catB, 'heart', dur);
+      catA.mood = clamp(catA.mood + 10, 0, 100);
+      catB.mood = clamp(catB.mood + 10, 0, 100);
+      catA.affection = clamp(catA.affection + 3, 0, 100);
+      catB.affection = clamp(catB.affection + 3, 0, 100);
+      this.cuddleCooldown = rand(24, 40);
+      Audio.purr();
+      this._spawnHearts(midX + 2, midY - 6, 3);
+      this.spawnFloatingText(midX + 2, midY - 12, `👃 ${catA.name} 闻闻 ${catB.name} 打招呼~`, '#ffe6a7');
+      this._notifyUI();
+    }
+
     _chooseNextAction(cat) {
       cat.pendingAction = null;
       const mod = cat.mbtiMod;
@@ -2844,10 +2943,7 @@
           if (cat.z > 0.5) {
             this._startJump(cat, this._nearbyFloorPoint(cat.x, cat.y, cat.id), 'panda_roll', 10);
           } else {
-            this._releaseSpot(cat);
-            cat.state = 'panda_roll';
-            cat.stateTimer = rand(3.6, 5.5);
-            this.spawnFloatingText(cat.x + 6, cat.y - 10, '🐼 滚滚打滚卖萌~', '#72efdd');
+            this._startPandaRoll(cat);
           }
           return;
         }
@@ -3056,19 +3152,27 @@
         return;
       }
 
-      // 5. E / F 社牛猫主动找小伙伴贴贴蹭头或互相舔毛（机器猫只贴贴不互相舔毛！）
-      if (this.cats.length >= 2 && this.cuddleCooldown <= 0 && !this.activeFight && Math.random() < mod.socialChance) {
+      // 5. 多猫丰富社交互动：互相追逐打闹 / 互相舔毛 / 闻屁屁打招呼 / 贴贴蹭头！
+      if (this.cats.length >= 2 && this.cuddleCooldown <= 0 && !this.activeFight && Math.random() < Math.min(0.65, mod.socialChance * 1.35)) {
         const partner = this.cats.find(
           (other) => other.id !== cat.id && other.z < 1 && (other.state === 'sit' || other.state === 'wander' || other.state === 'loaf')
         );
         if (partner) {
           const partnerIsDora = Boolean(partner.breedMeta && partner.breedMeta.specialDora);
+          const partnerIsPanda = Boolean(partner.breedMeta && partner.breedMeta.specialPanda);
           if (cat.z > 0.5) {
             this._startJump(cat, this._nearbyFloorPoint(cat.x, cat.y), 'wander', 10);
-          } else if (!partnerIsDora && Math.random() < 0.55) {
-            this._startMutualGroom(cat, partner);
           } else {
-            this._startCuddle(cat, partner);
+            const roll = Math.random();
+            if (roll < 0.42 && cat.energy > 42 && partner.energy > 38) {
+              this._startPlayChase(cat, partner);
+            } else if (roll < 0.64 && !partnerIsDora && !partnerIsPanda) {
+              this._startMutualGroom(cat, partner);
+            } else if (roll < 0.84 && !partnerIsDora) {
+              this._startSniffGreet(cat, partner);
+            } else {
+              this._startCuddle(cat, partner);
+            }
           }
           return;
         }
@@ -3179,6 +3283,7 @@
       if (cat.petCd > 0) cat.petCd = Math.max(0, cat.petCd - dt);
       if (cat.wandJumpCd > 0) cat.wandJumpCd = Math.max(0, cat.wandJumpCd - dt);
       if (cat.vaultCd > 0) cat.vaultCd = Math.max(0, cat.vaultCd - dt);
+      if (cat.playSwapCd > 0) cat.playSwapCd = Math.max(0, cat.playSwapCd - dt);
       if (cat.squash > 0) cat.squash = Math.max(0, cat.squash - dt);
       if (cat.bubbleTimer > 0) {
         cat.bubbleTimer -= dt;
@@ -3251,6 +3356,9 @@
         cat.state === 'hide_under' ||
         cat.state === 'peek_behind' ||
         cat.state === 'panda_roll' ||
+        cat.state === 'play_chase' ||
+        cat.state === 'play_run' ||
+        cat.state === 'sniff_greet' ||
         cat.state === 'scratch_furn' ||
         cat.state === 'wait_queue' ||
         cat.state === 'drink' ||
@@ -3495,8 +3603,7 @@
             cat.state = 'peek_behind';
             cat.stateTimer = rand(9, 16);
           } else if (next === 'panda_roll') {
-            cat.state = 'panda_roll';
-            cat.stateTimer = rand(3.5, 5.2);
+            this._startPandaRoll(cat);
           } else if (next === 'climb_step') {
             // 🪜 落地中间跳板（沙发/大床/爬架中层），立刻二段发力跃上最高处（若最高处刚被抢占则留在当前跳板继续追！）
             if (cat.climbQueue && cat.climbQueue.remaining && cat.climbQueue.remaining.length > 0) {
@@ -3905,6 +4012,106 @@
         return;
       }
 
+      // 🐼 滚滚边翻跟头边沿地板滚动位移（扬起小烟尘 + 自动绕家具！）
+      if (cat.state === 'panda_roll') {
+        const dx = (cat.targetX ?? cat.x) - cat.x;
+        const dy = (cat.targetY ?? cat.y) - cat.y;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        cat.stateTimer -= dt;
+        if (Math.random() < 0.34) this._spawnDust(cat.x + (cat.dir >= 0 ? 1 : 10), cat.y + 7, 1);
+        if (d > 5 && cat.stateTimer > 0) {
+          const spd = 34;
+          const prevVault = cat.vaultCd;
+          cat.vaultCd = 2.0; // 滚球走贴地绕行，不生硬起跳
+          const nav = this._steerOrVaultFurniture(cat, (dx / d) * spd, (dy / d) * spd, spd, cat.targetX, cat.targetY);
+          cat.vaultCd = prevVault;
+          cat.x = clamp(cat.x + nav.vx * dt, C.FLOOR_BOUNDS.minX, C.FLOOR_BOUNDS.maxX);
+          cat.y = clamp(cat.y + nav.vy * dt, C.FLOOR_BOUNDS.minY, C.FLOOR_BOUNDS.maxY);
+          if (Math.abs(nav.vx) > 1) cat.dir = nav.vx >= 0 ? 1 : -1;
+        } else {
+          cat.state = Math.random() < 0.55 ? 'belly_up' : 'sit';
+          cat.stateTimer = rand(7, 12);
+        }
+        return;
+      }
+
+      // 🏃‍♂️ 双猫互相追逐（逃跑方 play_run：满屋撒丫子绕家具逃跑！）
+      if (cat.state === 'play_run') {
+        cat.stateTimer -= dt;
+        const partner = this.cats.find((o) => o.id === cat.playPartnerId && (o.state === 'play_chase' || o.state === 'jump'));
+        if (cat.stateTimer <= 0 || !partner) {
+          cat.playPartnerId = null;
+          cat.state = 'sit';
+          cat.stateTimer = rand(5, 9);
+          return;
+        }
+        const dx = (cat.targetX ?? 72) - cat.x;
+        const dy = (cat.targetY ?? 145) - cat.y;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (Math.random() < 0.28) this._spawnDust(cat.x + 5, cat.y + 7, 1);
+        if (d > 8) {
+          const spd = 46;
+          const nav = this._steerOrVaultFurniture(cat, (dx / d) * spd, (dy / d) * spd, spd, cat.targetX, cat.targetY);
+          if (nav.vaulted) return;
+          cat.x = clamp(cat.x + nav.vx * dt, C.FLOOR_BOUNDS.minX, C.FLOOR_BOUNDS.maxX);
+          cat.y = clamp(cat.y + nav.vy * dt, C.FLOOR_BOUNDS.minY, C.FLOOR_BOUNDS.maxY);
+          cat.dir = nav.vx >= 0 ? 1 : -1;
+        } else {
+          // 到达目标点后继续选远离追逐者的对角空地撒欢跑！
+          const fleeX = partner.x < 72 ? rand(84, 118) : rand(20, 56);
+          const fleeY = partner.y < 148 ? rand(154, 180) : rand(118, 144);
+          const pt = this._pickClearFloorPoint(fleeX, fleeY, 16, 12, cat.id);
+          cat.targetX = pt.x;
+          cat.targetY = pt.y;
+        }
+        return;
+      }
+
+      // 🐾 双猫互相追逐（追逐方 play_chase：全力追赶，拍到对方立刻互换角色！）
+      if (cat.state === 'play_chase') {
+        cat.stateTimer -= dt;
+        const partner = this.cats.find((o) => o.id === cat.playPartnerId && (o.state === 'play_run' || o.state === 'jump'));
+        if (cat.stateTimer <= 0 || !partner) {
+          cat.playPartnerId = null;
+          cat.state = 'sit';
+          cat.stateTimer = rand(5, 9);
+          return;
+        }
+        const dx = partner.x - cat.x;
+        const dy = partner.y - cat.y;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (Math.random() < 0.28) this._spawnDust(cat.x + 5, cat.y + 7, 1);
+        if (d <= 14 && (cat.playSwapCd || 0) <= 0 && partner.state === 'play_run') {
+          // 拍到小伙伴啦！开心互换追逃角色！
+          cat.squash = 0.24;
+          partner.squash = 0.24;
+          cat.mood = clamp(cat.mood + 8, 0, 100);
+          partner.mood = clamp(partner.mood + 8, 0, 100);
+          cat.affection = clamp(cat.affection + 2, 0, 100);
+          partner.affection = clamp(partner.affection + 2, 0, 100);
+          cat.state = 'play_run';
+          partner.state = 'play_chase';
+          cat.playSwapCd = 2.0;
+          partner.playSwapCd = 2.0;
+          const fleePt = this._pickClearFloorPoint(cat.x < 72 ? 104 : 30, rand(122, 174), 16, 14, cat.id);
+          cat.targetX = fleePt.x;
+          cat.targetY = fleePt.y;
+          Audio.meow(cat.pitch * 1.06, 'happy');
+          this._spawnHearts((cat.x + partner.x) / 2 + 6, cat.y - 6, 3);
+          this.spawnFloatingText(cat.x + 6, cat.y - 12, `🐾 拍到啦! 换${partner.name}追我!`, '#ff8fab');
+          return;
+        }
+        if (d > 4) {
+          const spd = 52;
+          const nav = this._steerOrVaultFurniture(cat, (dx / d) * spd, (dy / d) * spd, spd, partner.x, partner.y);
+          if (nav.vaulted) return;
+          cat.x = clamp(cat.x + nav.vx * dt, C.FLOOR_BOUNDS.minX, C.FLOOR_BOUNDS.maxX);
+          cat.y = clamp(cat.y + nav.vy * dt, C.FLOOR_BOUNDS.minY, C.FLOOR_BOUNDS.maxY);
+          cat.dir = dx >= 0 ? 1 : -1;
+        }
+        return;
+      }
+
       if (cat.state === 'chase_mouse') {
         if (!this.rcMouse.active) {
           cat.state = 'sit';
@@ -4253,9 +4460,24 @@
         return;
       }
 
-      // 👀 躲在床底/沙发底或家具后探头偷看一段时间后，自然蹦/走出来继续活动！
+      // 👀 躲在床底/沙发底或家具后探头偷看：若有小伙伴路过附近，有概率突然扑出「伏击吓猫」接互相追逐！
       if (cat.state === 'hide_under' || cat.state === 'peek_behind') {
         cat.stateTimer -= dt;
+        if (cat.state === 'peek_behind' && this.cuddleCooldown <= 0 && !this.activeFight) {
+          const victim = this.cats.find((o) =>
+            o.id !== cat.id && o.z < 1 && (o.state === 'wander' || o.state === 'sit') &&
+            dist(cat.x, cat.y, o.x, o.y) < 32
+          );
+          if (victim && Math.random() < 0.04) {
+            this._releaseSpot(cat);
+            const jumpOut = this._pickClearFloorPoint(cat.x + (cat.peekSide || 1) * 14, Math.max(cat.y + 6, 124), 10, 8, cat.id);
+            cat.x = jumpOut.x; cat.y = jumpOut.y; cat.z = 0;
+            this.spawnFloatingText(cat.x + 6, cat.y - 14, `💥 ${cat.name}: 嘿! 吓你一跳!`, '#ffd166');
+            this.spawnFloatingText(victim.x + 6, victim.y - 14, `🙀 ${victim.name}: 吓我一跳!`, '#ff8fab');
+            this._startPlayChase(cat, victim);
+            return;
+          }
+        }
         if (cat.stateTimer <= 0) {
           const isPeek = cat.state === 'peek_behind';
           this._releaseSpot(cat);
@@ -4271,6 +4493,7 @@
       if (
         cat.state === 'sit' ||
         cat.state === 'cuddle' ||
+        cat.state === 'sniff_greet' ||
         cat.state === 'watch_bird' ||
         cat.state === 'loaf' ||
         cat.state === 'belly_up' ||
@@ -4279,7 +4502,6 @@
         cat.state === 'scratch_ear' ||
         cat.state === 'hiss' ||
         cat.state === 'bury_food' ||
-        cat.state === 'panda_roll' ||
         cat.state === 'shiver' ||
         cat.state === 'stretch' ||
         cat.state === 'side_stretch'
@@ -4651,7 +4873,7 @@
 
       // 2) 智能碰撞：吃饭/喝水/上厕所免触发碰撞（除非对方是有意敌对争老大的猫！）；其余仅在几乎重合(<9×7px)时轻轻错开一小格
       const noCollideStates = new Set([
-        'cuddle', 'mutual_groom', 'fight', 'standoff', 'chew_pause',
+        'cuddle', 'mutual_groom', 'sniff_greet', 'play_chase', 'play_run', 'fight', 'standoff', 'chew_pause',
         'at_vet', 'hide_box', 'hide_under', 'peek_behind', 'stress', 'jump', 'jump_slip', 'jump_fall',
       ]);
       const protectedRoutine = new Set(['eat', 'drink', 'poop', 'bury']);

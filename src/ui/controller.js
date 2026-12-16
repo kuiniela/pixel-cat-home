@@ -835,9 +835,9 @@
             </div>
           </div>
           <div class="card-item">
-            <div class="card-left"><div class="card-title">🐦 飞鸟 / 👅 互舔 / 🧶 毛团 / ⚡ 跑酷</div><div class="card-sub">体验多猫互动、浮毛与跑酷</div></div>
+            <div class="card-left"><div class="card-title">🐾 追逐 / 👅 互舔 / 🧶 毛团 / ⚡ 跑酷</div><div class="card-sub">一键体验双猫你追我赶互换角色、互相舔毛与跑酷</div></div>
             <div class="pool-actions">
-              <button id="btnTestBird" class="mini-btn">飞鸟</button>
+              <button id="btnTestPlayChase" class="mini-btn primary">追逐</button>
               <button id="btnTestMutual" class="mini-btn">互舔</button>
               <button id="btnTestFur" class="mini-btn">毛团</button>
               <button id="btnTestZoom" class="mini-btn">跑酷</button>
@@ -949,6 +949,8 @@
       };
       const btnTestCup = document.getElementById('btnTestCup');
       if (btnTestCup) btnTestCup.onclick = () => { closeModal(); if (game.cats[0]) game.knockShelfCup(game.cats[0]); };
+      const btnTestPlayChase = document.getElementById('btnTestPlayChase');
+      if (btnTestPlayChase) btnTestPlayChase.onclick = () => { closeModal(); game.triggerPlayChase(); };
       const btnTestMutual = document.getElementById('btnTestMutual');
       if (btnTestMutual) btnTestMutual.onclick = () => { closeModal(); game.triggerMutualGroom(); };
       const btnTestFur = document.getElementById('btnTestFur');
