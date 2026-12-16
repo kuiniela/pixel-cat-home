@@ -2,7 +2,7 @@
   const PixelCat = (global.PixelCat = global.PixelCat || {});
 
   const Config = {
-    VERSION: 'v0.6.4',
+    VERSION: 'v0.6.5',
     SAVE_VERSION: 2,
 
     // 逻辑像素分辨率（搭配顶部 HUD 和底部操作栏后正好组成标准 9:16 竖屏）
@@ -48,6 +48,10 @@
     FOOD_MAX: 100,
     WATER_REFILL_COST: 4,
     WATER_MAX: 100,
+    LITTER_MAX: 100,
+    LITTER_POOP_COST: 14,
+    LITTER_SCOOP_COST: 8,
+    LITTER_BAG_PRICE: 24,
     SCOOP_REWARD: 6,
     FUR_SWEEP_REWARD: 4,
     BRUSH_REWARD: 6,
@@ -188,6 +192,17 @@
         desc: '立刻倒满猫碗 + 全屋心情 +15',
         currency: 'coins',
         price: 22,
+        repeatable: true,
+      },
+      {
+        id: 'cat_litter',
+        category: 'item',
+        iconKey: 'litter',
+        name: '除臭豆腐猫砂',
+        icon: '🪨',
+        desc: '1 袋可倒满整盆猫砂（100%）；铲屎和埋砂都会消耗猫砂，用完猫会抗议哦！',
+        currency: 'coins',
+        price: 24,
         repeatable: true,
       },
       {

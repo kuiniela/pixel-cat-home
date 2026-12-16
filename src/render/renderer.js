@@ -503,13 +503,37 @@
         }
       }
 
-      // === 猫砂盆底盘（支持自由拖拽，内含真实便便！） ===
+      // === 猫砂盆底盘（支持自由拖拽，实时随 game.litter 显示满砂/半砂/薄砂/空盆警示 + 真实便便！） ===
       const lt = L.litterBox || { x: 106, y: 174 };
+      const litPct = Number.isFinite(game.litter) ? game.litter : 100;
       this.px(lt.x, lt.y, 28, 18, '#8ecae6');
-      this.px(lt.x + 2, lt.y + 2, 24, 14, '#e9d8a6');
-      this.px(lt.x + 6, lt.y + 5, 1, 1, '#cbb57c');
-      this.px(lt.x + 18, lt.y + 11, 1, 1, '#cbb57c');
-      this.px(lt.x + 13, lt.y + 8, 1, 1, '#cbb57c');
+      this.px(lt.x + 2, lt.y + 2, 24, 14, '#54849e'); // 空盆深蓝底托
+      if (litPct >= 60) {
+        // 充足满砂
+        this.px(lt.x + 2, lt.y + 2, 24, 14, '#e9d8a6');
+        this.px(lt.x + 6, lt.y + 5, 1, 1, '#cbb57c');
+        this.px(lt.x + 18, lt.y + 11, 1, 1, '#cbb57c');
+        this.px(lt.x + 13, lt.y + 8, 1, 1, '#cbb57c');
+        this.px(lt.x + 20, lt.y + 5, 1, 1, '#d8c38c');
+      } else if (litPct >= 25) {
+        // 猫砂见半（露出上方内壁蓝边）
+        this.px(lt.x + 2, lt.y + 5, 24, 11, '#dfd09c');
+        this.px(lt.x + 3, lt.y + 4, 22, 2, '#d1c088');
+        this.px(lt.x + 8, lt.y + 8, 1, 1, '#b8a369');
+        this.px(lt.x + 18, lt.y + 11, 1, 1, '#b8a369');
+      } else if (litPct > 0) {
+        // 猫砂即将见底（仅剩稀疏薄砂斑块）
+        this.px(lt.x + 3, lt.y + 8, 11, 6, '#d6c58f');
+        this.px(lt.x + 15, lt.y + 9, 9, 5, '#d6c58f');
+        this.px(lt.x + 6, lt.y + 12, 14, 3, '#c8b47b');
+      } else {
+        // 猫砂用完啦！露出空盆底纹 + 闪烁红感叹号提醒买砂！
+        this.px(lt.x + 4, lt.y + 4, 20, 10, '#49768e');
+        if (Math.floor(t * 3) % 2 === 0) {
+          this.px(lt.x + 13, lt.y - 7, 2, 4, '#e63946');
+          this.px(lt.x + 13, lt.y - 2, 2, 1, '#e63946');
+        }
+      }
 
       for (const poop of game.poops) {
         const px = Math.round(poop.x);
@@ -2698,12 +2722,33 @@
         const mSortY = game.rcMouse.stuckUnder ? (game.rcMouse.stuckUnder === 'bed' ? 115 : 113) : (game.rcMouse.y + 2);
         queue.push({ sortY: mSortY, z: 0, draw: () => this.drawRcMouse(game, t) });
       }
+      // 精准 2.5D 高台家具景深表：确保沙发/大床/猫爬架/窗台上的猫严格位于前方地板猫(含磨爪猫 scratchSofa=113 / scratchTree=104)之后！
+      const PERCH_DEPTH = {
+        wallShelf: 98,
+        windowSill: 98,
+        windowSill2: 98,
+        windowSill3: 98,
+        catwalkL: 98,
+        catwalkR: 98,
+        treeTop: 102,
+        treeMid: 102,
+        sofaLeft: 108,
+        sofaRight: 108,
+        bedLeft: 109,
+        bedRight: 109,
+      };
       for (const cat of game.cats) {
         let cSortY = cat.y + 9;
         if (cat.state === 'hide_under') {
           cSortY = cat.spotId === 'underBed' ? 115 : 113;
         } else if (cat.state === 'peek_behind') {
           cSortY = Number.isFinite(cat.peekSortY) ? cat.peekSortY : (cat.y + 4);
+        } else if (cat.state !== 'jump' && cat.state !== 'jump_slip' && cat.state !== 'jump_fall' && cat.spotId && PERCH_DEPTH[cat.spotId]) {
+          cSortY = PERCH_DEPTH[cat.spotId];
+        } else if (cat.state === 'jump' && cat.jump && cat.spotId && PERCH_DEPTH[cat.spotId]) {
+          const startDepth = cat.jump.sy + 9;
+          const endDepth = PERCH_DEPTH[cat.spotId];
+          cSortY = startDepth + (endDepth - startDepth) * (cat.jump.t || 0);
         }
         queue.push({ sortY: cSortY, z: cat.z || 0, draw: () => this.drawCat(cat, game, t) });
       }
@@ -2777,6 +2822,12 @@
     } else if (iconKey === 'food') {
       p(6, 17, 20, 9, '#e9ecef'); p(8, 18, 16, 6, '#adb5bd'); p(9, 13, 14, 7, '#8d5524');
       p(11, 11, 10, 3, '#b0723b'); p(13, 13, 3, 2, '#ffe6a7'); p(18, 14, 3, 2, '#ffe6a7');
+    } else if (iconKey === 'litter') {
+      // 🪨 除臭豆腐猫砂袋 32x32 像素图标
+      p(7, 6, 18, 3, '#48cae4'); p(9, 4, 14, 3, '#90e0ef');
+      p(6, 9, 20, 18, '#8ecae6'); p(8, 11, 16, 14, '#fffdf7');
+      p(10, 13, 12, 8, '#e9d8a6'); p(12, 15, 2, 2, '#cbb57c'); p(17, 16, 2, 2, '#cbb57c');
+      p(13, 22, 6, 2, '#219ebc');
     } else if (iconKey === 'catnip') {
       p(14, 18, 4, 9, '#52b788'); p(8, 11, 8, 8, '#74c69d'); p(16, 9, 8, 8, '#52b788');
       p(12, 6, 8, 7, '#95d5b2'); p(10, 14, 2, 2, '#ffffff');

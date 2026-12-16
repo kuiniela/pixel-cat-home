@@ -107,6 +107,9 @@
       if (game.poops.length > 0) {
         badgeScoop.style.display = 'flex';
         badgeScoop.textContent = game.poops.length;
+      } else if ((game.litter ?? 100) <= 20) {
+        badgeScoop.style.display = 'flex';
+        badgeScoop.textContent = '!';
       } else {
         badgeScoop.style.display = 'none';
       }
@@ -341,7 +344,14 @@
 
     // 底部 6 大主操作 + 快捷梳毛
     btnFeed.onclick = () => openFeedModal('all');
-    btnScoop.onclick = () => game.scoopPoop();
+    btnScoop.onclick = () => {
+      if (game.poops.length > 0) {
+        game.scoopPoop();
+      } else {
+        openLitterModal();
+      }
+    };
+    game.onOpenLitterModal = openLitterModal;
     btnWand.onclick = () => openPlayModal();
     btnWork.onclick = () => openWorkModal();
     btnShop.onclick = () => openShopModal('furniture');
@@ -429,6 +439,60 @@
           if (game.feedTreat(b.dataset.treat, targetCatId)) closeModal();
         };
       });
+    }
+
+    // ============ 🧹 猫砂盆管理弹窗（查看猫砂余量 / 倒入囤货猫砂 / 快捷购买新猫砂！） ============
+    function openLitterModal() {
+      const litPct = Math.round(Number.isFinite(game.litter) ? game.litter : 100);
+      const bags = game.inventory.litterBags || 0;
+      const price = C.LITTER_BAG_PRICE || 24;
+      const statusHint = litPct <= 0
+        ? '⚠️ 猫砂已经彻底用完见底，猫猫们正在抗议拒拉！快买一袋新猫砂倒满吧~'
+        : litPct <= 25
+          ? `⚠️ 猫砂仅剩 ${litPct}% 快见底啦，建议立刻补充新猫砂！`
+          : `当前猫砂盆干干净净，盆内余砂 ${litPct}%（每次埋砂与铲屎都会真实消耗猫砂）`;
+
+      openModal('🧹 猫砂盆管理与添砂', `
+        <div class="card-list">
+          <div class="card-item" style="flex-direction:column;align-items:stretch;gap:6px">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <div class="card-title">🪨 盆内猫砂余量：${litPct}%</div>
+              <span class="owned-tag">囤货 ${bags} 袋</span>
+            </div>
+            <div class="progress-track"><div class="progress-fill" style="width:${litPct}%;background:${litPct <= 20 ? '#e63946' : '#e9d8a6'}"></div></div>
+            <div class="card-sub">${statusHint}</div>
+          </div>
+          <div class="card-item">
+            <div class="card-left">
+              <div class="card-title">🎒 倒入背包囤货猫砂</div>
+              <div class="card-sub">当前持有 ${bags} 袋，倒 1 袋即可瞬间补满至 100%</div>
+            </div>
+            <button id="btnPourBag" class="mini-btn ${bags > 0 && litPct < 98 ? 'primary' : ''}">倒 1 袋</button>
+          </div>
+          <div class="card-item">
+            <div class="card-left">
+              <div class="card-title">🛒 快捷购买并倒满猫砂</div>
+              <div class="card-sub">当场买 1 袋「除臭豆腐猫砂」并直接倒满整盆（100%）</div>
+            </div>
+            <button id="btnBuyPourLitter" class="mini-btn gold-btn">买并倒满 💰${price}</button>
+          </div>
+          <div class="card-item">
+            <div class="card-left">
+              <div class="card-title">🛍️ 去商店批量囤猫砂</div>
+              <div class="card-sub">可在商店「🛍️ 药/玩具」随时囤购多袋猫砂备用</div>
+            </div>
+            <button id="btnGoShopLitter" class="mini-btn">去商店</button>
+          </div>
+        </div>
+      `);
+
+      document.getElementById('btnPourBag').onclick = () => {
+        if (game.pourLitter()) closeModal();
+      };
+      document.getElementById('btnBuyPourLitter').onclick = () => {
+        if (game.quickBuyAndPourLitter()) closeModal();
+      };
+      document.getElementById('btnGoShopLitter').onclick = () => openShopModal('item');
     }
 
     // ============ 逗猫玩具箱弹窗（选择羽毛逗猫棒 / 电动小老鼠，含电量与掏出按钮） ============
@@ -593,11 +657,13 @@
           const btnClass = isGold ? 'shop-buy-btn mini-btn gold-btn' : 'shop-buy-btn mini-btn primary';
           const badge = item.id === 'rename_card'
             ? `（持有 ${game.inventory.renameCards || 0}）`
-            : item.id === 'cat_slot_expand'
-              ? `（上限 ${game.getMaxCats()}/${C.ABS_MAX_CATS || 30}）`
-              : item.id === 'house_expand'
-                ? `（Lv.${(game.houseLevel || 0) + 1}/3）`
-                : '';
+            : item.id === 'cat_litter'
+              ? `（囤货 ${game.inventory.litterBags || 0}袋）`
+              : item.id === 'cat_slot_expand'
+                ? `（上限 ${game.getMaxCats()}/${C.ABS_MAX_CATS || 30}）`
+                : item.id === 'house_expand'
+                  ? `（Lv.${(game.houseLevel || 0) + 1}/3）`
+                  : '';
           const descText = item.id === 'house_expand'
             ? (isHouseMax
               ? '已扩建至最高级「全景三厅豪宅」：3扇观景窗 + 空中长猫道 + 全屋自由装修！'
@@ -622,6 +688,13 @@
       const useCardBar =
         tab === 'item'
           ? `
+            <div class="card-item" style="margin-bottom:6px">
+              <div class="card-left">
+                <div class="card-title">🪨 猫砂余量 ${Math.round(game.litter ?? 100)}% · 囤货 ${game.inventory.litterBags || 0} 袋</div>
+                <div class="card-sub">铲屎和埋砂会消耗猫砂，点此一键倒入囤货新砂</div>
+              </div>
+              <button id="btnShopPourLitter" class="mini-btn ${(game.inventory.litterBags || 0) > 0 && (game.litter ?? 100) < 98 ? 'primary' : ''}">倒满猫砂</button>
+            </div>
             <div class="card-item">
               <div class="card-left">
                 <div class="card-title">🎒 我的改名卡：${game.inventory.renameCards || 0} 张</div>
@@ -717,6 +790,12 @@
           if (game.repairFurniture(b.dataset.repair)) openShopModal('furniture');
         };
       });
+      const btnShopPourLitter = document.getElementById('btnShopPourLitter');
+      if (btnShopPourLitter) {
+        btnShopPourLitter.onclick = () => {
+          if (game.pourLitter()) openShopModal('item');
+        };
+      }
       const btnUseCard = document.getElementById('btnUseRenameCard');
       if (btnUseCard) {
         btnUseCard.onclick = () => openRenameCardPickerModal();
