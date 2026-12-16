@@ -256,9 +256,9 @@
         this.ctx.fill();
       }
 
-      // === 温馨落地暖灯（可升级为复古星空暖灯；若买了大床则优雅微移避免重叠） ===
+      // === 温馨落地暖灯（可升级为复古星空暖灯；若买了大床则居中移至沙发与大床缝隙正中 x=55，不被扶手截断！） ===
       const hasStarLamp = game.furniture && game.furniture.starLamp;
-      const lx = (game.furniture && game.furniture.cozyBed) ? 53 : 60;
+      const lx = (game.furniture && game.furniture.cozyBed) ? 55 : 60;
       this.px(lx, 74, 2, 18, hasStarLamp ? '#4a3b5c' : '#6b4c3e');
       this.px(lx - 3, 91, 8, 3, hasStarLamp ? '#4a3b5c' : '#6b4c3e');
       if (hasStarLamp) {
@@ -385,56 +385,11 @@
         this.px(101 + ballSw, 81, 3, 3, '#ff8fab');
       }
 
-      // === 打翻在地上的水杯（点它捡回 +4💰） ===
+      // === 打翻在地上的水渍（平面水渍贴在地板上，杯身进入 2.5D 遮挡队列！） ===
       if (game.shelfCup && game.shelfCup.fallen) {
         const cx = Math.round(game.shelfCup.x);
         const cy = Math.round(game.shelfCup.y);
         this.px(cx - 5, cy + 2, 11, 3, 'rgba(76, 201, 240, 0.55)');
-        this.px(cx - 2, cy - 1, 5, 3, '#fffdf7');
-        this.px(cx + 2, cy, 1, 2, '#4cc9f0');
-      }
-
-      // === 地板毛线球 ===
-      this.px(82, 182, 6, 6, '#ff5e7e');
-      this.px(83, 183, 2, 2, '#ff9ebb');
-      this.px(88, 187, 4, 1, '#ff5e7e');
-
-      // === 猫粮碗（固定对齐，猫站在 fb.x=97 刚好低头吃进碗里） ===
-      const bowlX = 110;
-      const bowlY = 132;
-      this.px(bowlX, bowlY - 2, 16, 10, '#e9ecef');
-      this.px(bowlX + 1, bowlY, 14, 7, '#adb5bd');
-      this.px(bowlX + 2, bowlY + 1, 12, 5, '#495057');
-      if (game.food > 0) {
-        const fillH = Math.max(2, Math.round((game.food / C.FOOD_MAX) * 5));
-        this.px(bowlX + 2, bowlY + 6 - fillH, 12, fillH, '#8d5524');
-        this.px(bowlX + 4, bowlY + 6 - fillH, 4, 1, '#b0723b');
-        this.px(bowlX + 9, bowlY + 7 - fillH, 3, 1, '#b0723b');
-      } else if (Math.floor(t * 3) % 2 === 0) {
-        this.px(bowlX + 7, bowlY - 7, 2, 4, '#e63946');
-        this.px(bowlX + 7, bowlY - 2, 2, 1, '#e63946');
-      }
-
-      // === 饮水点：普通水碗 / 自动流动饮水机（位于猫粮碗正下方） ===
-      const waterX = 110;
-      const waterY = 152;
-      if (game.furniture && game.furniture.waterFountain) {
-        this.px(waterX, waterY - 2, 16, 10, '#e9ecef');
-        this.px(waterX + 2, waterY, 12, 5, '#48cae4');
-        this.px(waterX + 6, waterY - 6, 4, 6, '#adb5bd');
-        const drip = Math.floor(t * 7) % 2;
-        this.px(waterX + 7, waterY - 8 + drip, 2, 2, '#90e0ef');
-        this.px(waterX + 5, waterY - 4 + drip, 1, 4, '#90e0ef');
-        this.px(waterX + 10, waterY - 4 + drip, 1, 4, '#90e0ef');
-      } else {
-        this.px(waterX, waterY - 2, 16, 9, '#90e0ef');
-        this.px(waterX + 1, waterY, 14, 6, '#48cae4');
-        this.px(waterX + 2, waterY + 1, 12, 4, '#2b2d42');
-        if (game.water > 0) {
-          const wh = Math.max(2, Math.round((game.water / C.WATER_MAX) * 4));
-          this.px(waterX + 2, waterY + 5 - wh, 12, wh, '#4cc9f0');
-          this.px(waterX + 4, waterY + 5 - wh, 4, 1, '#caf0f8');
-        }
       }
 
       // === 地板浮毛团（完整保留掉毛猫的专属花色：主色+条纹+肚皮斑，一眼认出是谁掉的！） ===
@@ -1299,31 +1254,86 @@
         this.px(gx + (dig ? 0 : 2), oy + 7, 3, 2, belly);
         this.drawMoodTail(gx + 11, oy + 5, cat, t, 1);
       } else if (cat.state === 'eat' || cat.state === 'drink') {
-        // 🥣 360° 围碗专属干饭/喝水动画：支持面向右(碗左侧)与镜像面向左(碗右侧)，头自然探进碗里！
+        // 🥣 真 2.5D 360° 四方向围碗干饭/喝水动画：左(右朝向)、右(左镜像)、上(面朝下被碗沿遮挡)、下(背对镜头毛屁股挡碗前)！
         const dip = Math.floor(t * 6) % 2;
-        const facingLeft = cat.dir < 0;
-        const bx = facingLeft ? gx + 3 : gx;
-        // 完整躯干 + 肚皮 + 条纹 + 清晰四条腿
-        this.px(bx, oy + 2, 9, 5, body);
-        this.px(bx + 2, oy + 6, 5, 1, belly);
-        this.px(bx + 2, oy + 2, 2, 2, stripe);
-        this.px(bx + 5, oy + 2, 2, 2, stripe);
-        this.px(bx + 1, oy + 7, 2, 2, body);
-        this.px(bx + 6, oy + 7, 2, 2, body);
-        // 朝向猫碗方向微微前探低头的完整头部
-        const hx = facingLeft ? bx - 4 : bx + 7;
-        const hy = oy + 1 + dip;
-        this.px(hx, hy, 6, 5, body);
-        this.px(facingLeft ? hx + 5 : hx, hy + 1, 1, 3, stripe);
-        this.px(hx + 1, hy - 1, 2, 1, cat.breedId === 'siamese' ? stripe : body);
-        this.px(hx + 4, hy - 1, 2, 1, cat.breedId === 'siamese' ? stripe : body);
-        this.px(hx + 2, hy, 1, 1, ear);
-        this.px(hx + 4, hy, 1, 1, ear);
-        if (cat.breedId === 'siamese') this.px(facingLeft ? hx : hx + 3, hy + 2, 3, 2, stripe);
-        this.px(facingLeft ? hx + 1 : hx + 4, hy + 2, 1, 1, cat.oddEyes ? '#ffb703' : eye);
-        this.px(facingLeft ? hx : hx + 5, hy + 3, 1, 1, '#ff9ebb');
-        // 身后心情尾巴
-        this.drawMoodTail(facingLeft ? bx + 9 : bx - 1, oy + 3, cat, t, facingLeft ? 1 : -1);
+        const facing = cat.stationFacing || (cat.dir < 0 ? 'left' : 'right');
+        const isSiamese = cat.breedId === 'siamese';
+        const leftEye = cat.oddEyes ? '#4cc9f0' : eye;
+        const rightEye = cat.oddEyes ? '#ffb703' : eye;
+
+        if (facing === 'down') {
+          // 碗上方：面朝下蹲着低头探进碗里，前爪与胸口会被碗沿自然遮挡！
+          this.px(gx + 2, oy + 1, 8, 6, body);
+          if (hasSweater) {
+            this.px(gx + 2, oy + 2, 8, 4, '#ff8fab');
+            this.px(gx + 2, oy + 3, 8, 1, '#fff3d6');
+          } else {
+            this.px(gx + 4, oy + 1, 2, 2, stripe);
+            this.px(gx + 7, oy + 2, 2, 2, stripe);
+          }
+          this.px(gx + 3, oy + 7, 2, 2, belly);
+          this.px(gx + 7, oy + 7, 2, 2, belly);
+          // 向下低头探碗的脑袋
+          const hy = oy + 3 + dip;
+          this.px(gx + 2, hy, 8, 5, body);
+          this.px(gx + 2, hy - 1, 2, 1, isSiamese ? stripe : body);
+          this.px(gx + 8, hy - 1, 2, 1, isSiamese ? stripe : body);
+          this.px(gx + 3, hy, 1, 1, ear);
+          this.px(gx + 8, hy, 1, 1, ear);
+          if (isSiamese) this.px(gx + 4, hy + 2, 4, 2, stripe);
+          this.px(gx + 4, hy + 2, 1, 1, leftEye);
+          this.px(gx + 7, hy + 2, 1, 1, rightEye);
+          this.px(gx + 5, hy + 3, 2, 1, '#ff9ebb');
+          // 身后微晃小尾巴
+          this.px(gx + 5 + (dip ? 1 : 0), oy - 2, 2, 3, stripe);
+        } else if (facing === 'up') {
+          // 碗下方：背对镜头俯身探头进碗，露出圆屁股、花纹脊背和朝镜头轻甩的小尾巴！
+          const hy = oy - 1 + dip;
+          this.px(gx + 3, hy, 6, 4, body);
+          this.px(gx + 3, hy - 1, 2, 1, isSiamese ? stripe : body);
+          this.px(gx + 7, hy - 1, 2, 1, isSiamese ? stripe : body);
+          this.px(gx + 2, oy + 2, 8, 6, body);
+          if (hasSweater) {
+            this.px(gx + 2, oy + 3, 8, 4, '#ff8fab');
+            this.px(gx + 2, oy + 5, 8, 1, '#fff3d6');
+          } else {
+            this.px(gx + 4, oy + 3, 4, 2, stripe);
+            this.px(gx + 3, oy + 6, 2, 1, stripe);
+            this.px(gx + 7, oy + 6, 2, 1, stripe);
+          }
+          this.px(gx + 2, oy + 7, 2, 2, body);
+          this.px(gx + 8, oy + 7, 2, 2, body);
+          const sw = Math.round(Math.sin(t * 4));
+          this.px(gx + 5, oy + 7, 2, 2, stripe);
+          this.px(gx + 5 + sw, oy + 9, 2, 2, body);
+        } else {
+          // 碗左侧(面向右) / 碗右侧(镜像面向左)
+          const facingLeft = facing === 'left';
+          const bx = facingLeft ? gx + 3 : gx;
+          this.px(bx, oy + 2, 9, 5, body);
+          this.px(bx + 2, oy + 6, 5, 1, belly);
+          if (hasSweater) {
+            this.px(bx + 2, oy + 2, 5, 4, '#ff8fab');
+            this.px(bx + 2, oy + 4, 5, 1, '#fff3d6');
+          } else {
+            this.px(bx + 2, oy + 2, 2, 2, stripe);
+            this.px(bx + 5, oy + 2, 2, 2, stripe);
+          }
+          this.px(bx + 1, oy + 7, 2, 2, body);
+          this.px(bx + 6, oy + 7, 2, 2, body);
+          const hx = facingLeft ? bx - 4 : bx + 7;
+          const hy = oy + 1 + dip;
+          this.px(hx, hy, 6, 5, body);
+          this.px(facingLeft ? hx + 5 : hx, hy + 1, 1, 3, stripe);
+          this.px(hx + 1, hy - 1, 2, 1, isSiamese ? stripe : body);
+          this.px(hx + 4, hy - 1, 2, 1, isSiamese ? stripe : body);
+          this.px(hx + 2, hy, 1, 1, ear);
+          this.px(hx + 4, hy, 1, 1, ear);
+          if (isSiamese) this.px(facingLeft ? hx : hx + 3, hy + 2, 3, 2, stripe);
+          this.px(facingLeft ? hx + 1 : hx + 4, hy + 2, 1, 1, cat.oddEyes ? '#ffb703' : eye);
+          this.px(facingLeft ? hx : hx + 5, hy + 3, 1, 1, '#ff9ebb');
+          this.drawMoodTail(facingLeft ? bx + 9 : bx - 1, oy + 3, cat, t, facingLeft ? 1 : -1);
+        }
       } else if (cat.state === 'stress') {
         // 😰 新猫到家应激：瑟瑟发抖缩成一小团，睁大警惕眼睛！
         const shiver = Math.floor(t * 14) % 2;
@@ -1769,9 +1779,9 @@
       }
     }
 
-    /** 独立立式家具 3：复古小太阳电暖炉（参与 2.5D 前后遮挡排序，基线 y=188） */
+    /** 独立立式家具 3：复古小太阳电暖炉（参与 2.5D 前后遮挡排序，底座基线 y=186，前方留舒适走道！） */
     drawHeater(game, t) {
-      const hx = 48, hy = 176;
+      const hx = 48, hy = 172;
       if (game.heaterOn) {
         const glowA = 0.22 + Math.sin(t * 5) * 0.05;
         this.ctx.fillStyle = `rgba(255, 125, 45, ${glowA})`;
@@ -1788,6 +1798,70 @@
         this.px(gx, hy + 2, 1, 8, '#7a706c');
       }
       this.px(hx + 3, hy + 12, 10, 2, '#38302d');
+    }
+
+    /** 独立立式道具 4：猫粮碗（参与 2.5D 前后遮挡排序，基线 y=133，上位猫被碗沿自然遮挡、下位猫挡在碗前！） */
+    drawFoodBowl(game, t) {
+      const bowlX = 110;
+      const bowlY = 127;
+      this.px(bowlX, bowlY - 2, 16, 10, '#e9ecef');
+      this.px(bowlX + 1, bowlY, 14, 7, '#adb5bd');
+      this.px(bowlX + 2, bowlY + 1, 12, 5, '#495057');
+      if (game.food > 0) {
+        const fillH = Math.max(2, Math.round((game.food / C.FOOD_MAX) * 5));
+        this.px(bowlX + 2, bowlY + 6 - fillH, 12, fillH, '#8d5524');
+        this.px(bowlX + 4, bowlY + 6 - fillH, 4, 1, '#b0723b');
+        this.px(bowlX + 9, bowlY + 7 - fillH, 3, 1, '#b0723b');
+      } else if (Math.floor(t * 3) % 2 === 0) {
+        this.px(bowlX + 7, bowlY - 7, 2, 4, '#e63946');
+        this.px(bowlX + 7, bowlY - 2, 2, 1, '#e63946');
+      }
+    }
+
+    /** 独立立式道具 5：饮水碗 / 自动流动饮水机（参与 2.5D 前后遮挡排序，基线 y=159！） */
+    drawWaterBowl(game, t) {
+      const waterX = 110;
+      const waterY = 153;
+      if (game.furniture && game.furniture.waterFountain) {
+        this.px(waterX, waterY - 2, 16, 10, '#e9ecef');
+        this.px(waterX + 2, waterY, 12, 5, '#48cae4');
+        this.px(waterX + 6, waterY - 6, 4, 6, '#adb5bd');
+        const drip = Math.floor(t * 7) % 2;
+        this.px(waterX + 7, waterY - 8 + drip, 2, 2, '#90e0ef');
+        this.px(waterX + 5, waterY - 4 + drip, 1, 4, '#90e0ef');
+        this.px(waterX + 10, waterY - 4 + drip, 1, 4, '#90e0ef');
+      } else {
+        this.px(waterX, waterY - 2, 16, 9, '#90e0ef');
+        this.px(waterX + 1, waterY, 14, 6, '#48cae4');
+        this.px(waterX + 2, waterY + 1, 12, 4, '#2b2d42');
+        if (game.water > 0) {
+          const wh = Math.max(2, Math.round((game.water / C.WATER_MAX) * 4));
+          this.px(waterX + 2, waterY + 5 - wh, 12, wh, '#4cc9f0');
+          this.px(waterX + 4, waterY + 5 - wh, 4, 1, '#caf0f8');
+        }
+      }
+    }
+
+    /** 独立立式道具 6：猫砂盆蓝色前边框（sortY=192，让站在猫砂盆里的猫脚真正被盆沿自然包裹！） */
+    drawLitterFrontLip() {
+      const lb = C.SPOTS.litterBox;
+      this.px(lb.x - 8, lb.y + 13, 28, 3, '#8ecae6');
+      this.px(lb.x - 7, lb.y + 15, 26, 1, '#68b0d1');
+    }
+
+    /** 独立小道具 7：地板毛线球（sortY=188） */
+    drawYarnBall() {
+      this.px(82, 182, 6, 6, '#ff5e7e');
+      this.px(83, 183, 2, 2, '#ff9ebb');
+      this.px(88, 187, 4, 1, '#ff5e7e');
+    }
+
+    /** 独立小道具 8：打翻在地上的水杯杯身（点它捡回 +4💰） */
+    drawFallenCup(game) {
+      const cx = Math.round(game.shelfCup.x);
+      const cy = Math.round(game.shelfCup.y);
+      this.px(cx - 2, cy - 1, 5, 3, '#fffdf7');
+      this.px(cx + 2, cy, 1, 2, '#4cc9f0');
     }
 
     /** 电动小老鼠（参与 2.5D 前后遮挡排序） */
@@ -1822,21 +1896,30 @@
 
       this.drawRoom(game, t);
 
-      // 统一 2.5D Y 轴前后遮挡渲染队列：立式家具（鱼缸/纸箱/暖炉）+ 电动老鼠 + 所有猫猫按真实脚底接地 Y 排序！
+      // 统一 2.5D Y 轴前后遮挡渲染队列：立式家具/碗盆/猫砂前边框/地板道具 + 电动老鼠 + 所有猫猫按精确脚底接地 Y 排序！
       const queue = [];
       if (game.furniture && game.furniture.fishTank) {
         queue.push({ sortY: 142, z: 0, draw: () => this.drawFishTank(game, t) });
       }
       queue.push({ sortY: 174, z: 0, draw: () => this.drawCardboardBox(game, t) });
       if (game.furniture && game.furniture.heater) {
-        queue.push({ sortY: 188, z: 0, draw: () => this.drawHeater(game, t) });
+        queue.push({ sortY: 186, z: 0, draw: () => this.drawHeater(game, t) });
+      }
+      queue.push({ sortY: 133, z: 0, draw: () => this.drawFoodBowl(game, t) });
+      queue.push({ sortY: 159, z: 0, draw: () => this.drawWaterBowl(game, t) });
+      queue.push({ sortY: 192, z: 0, draw: () => this.drawLitterFrontLip() });
+      queue.push({ sortY: 188, z: 0, draw: () => this.drawYarnBall() });
+      if (game.shelfCup && game.shelfCup.fallen) {
+        queue.push({ sortY: Math.round(game.shelfCup.y) + 2, z: 0, draw: () => this.drawFallenCup(game) });
       }
       if (game.rcMouse && game.rcMouse.active) {
-        const mSortY = game.rcMouse.stuckUnder ? 113 : (game.rcMouse.y + 2);
+        const mSortY = game.rcMouse.stuckUnder ? (game.rcMouse.stuckUnder === 'bed' ? 115 : 113) : (game.rcMouse.y + 2);
         queue.push({ sortY: mSortY, z: 0, draw: () => this.drawRcMouse(game, t) });
       }
       for (const cat of game.cats) {
-        const cSortY = cat.state === 'hide_under' ? 113 : (cat.y + 8);
+        const cSortY = cat.state === 'hide_under'
+          ? (cat.spotId === 'underBed' ? 115 : 113)
+          : (cat.y + 9);
         queue.push({ sortY: cSortY, z: cat.z || 0, draw: () => this.drawCat(cat, game, t) });
       }
 

@@ -2,7 +2,7 @@
   const PixelCat = (global.PixelCat = global.PixelCat || {});
 
   const Config = {
-    VERSION: 'v0.5.5',
+    VERSION: 'v0.5.6',
     SAVE_VERSION: 2,
 
     // 逻辑像素分辨率（搭配顶部 HUD 和底部操作栏后正好组成标准 9:16 竖屏）
@@ -52,40 +52,41 @@
       rugCenter:    { id: 'rugCenter',    name: '温暖地毯',   x: 64,  y: 145, z: 0,  elevated: false, warm: true },
       sunbeam:      { id: 'sunbeam',      name: '阳光光斑',   x: 74,  y: 122, z: 0,  elevated: false, warm: true },
       fishTankView: { id: 'fishTankView', name: '鱼缸观鱼位', x: 28,  y: 136, z: 0,  elevated: false, warm: false },
-      heaterSpot1:  { id: 'heaterSpot1',  name: '暖炉左边',   x: 37,  y: 180, z: 0,  elevated: false, warm: true },
-      heaterSpot2:  { id: 'heaterSpot2',  name: '暖炉右边',   x: 67,  y: 180, z: 0,  elevated: false, warm: true },
-      heaterSpot3:  { id: 'heaterSpot3',  name: '暖炉正前方', x: 52,  y: 166, z: 0,  elevated: false, warm: true },
+      heaterSpot1:  { id: 'heaterSpot1',  name: '暖炉左边',   x: 37,  y: 176, z: 0,  elevated: false, warm: true },
+      heaterSpot2:  { id: 'heaterSpot2',  name: '暖炉右边',   x: 67,  y: 176, z: 0,  elevated: false, warm: true },
+      heaterSpot3:  { id: 'heaterSpot3',  name: '暖炉正前方', x: 50,  y: 182, z: 0,  elevated: false, warm: true },
       acVentSpot:   { id: 'acVentSpot',   name: '空调出风口下', x: 98, y: 118, z: 0, elevated: false, warm: true, cool: true },
       waterCoolSpot:{ id: 'waterCoolSpot',name: '水碗纳凉位', x: 92,  y: 156, z: 0,  elevated: false, warm: false, cool: true },
       underSofa:    { id: 'underSofa',    name: '沙发底缝隙', x: 24,  y: 112, z: 0,  elevated: false, warm: true },
       underBed:     { id: 'underBed',     name: '床底缝隙',   x: 70,  y: 114, z: 0,  elevated: false, warm: true },
-      scratchSofa:  { id: 'scratchSofa',  name: '沙发边磨爪位', x: 54, y: 109, z: 0, elevated: false, warm: false },
-      scratchTree:  { id: 'scratchTree',  name: '爬架柱磨爪位', x: 105, y: 106, z: 0, elevated: false, warm: false },
-      foodBowl:     { id: 'foodBowl',     name: '猫粮碗左',   x: 98,  y: 131, z: 0,  elevated: false, warm: false },
-      waterBowl:    { id: 'waterBowl',    name: '饮水点左',   x: 98,  y: 151, z: 0,  elevated: false, warm: false },
-      litterBox:    { id: 'litterBox',    name: '猫砂盆',     x: 114, y: 176, z: 0,  elevated: false, warm: false },
+      scratchSofa:  { id: 'scratchSofa',  name: '沙发边磨爪位', x: 52, y: 104, z: 0, elevated: false, warm: false },
+      scratchTree:  { id: 'scratchTree',  name: '爬架柱磨爪位', x: 107, y: 95, z: 0, elevated: false, warm: false },
+      foodBowl:     { id: 'foodBowl',     name: '猫粮碗左',   x: 99,  y: 126, z: 0,  elevated: false, warm: false },
+      waterBowl:    { id: 'waterBowl',    name: '饮水点左',   x: 99,  y: 152, z: 0,  elevated: false, warm: false },
+      litterBox:    { id: 'litterBox',    name: '猫砂盆',     x: 114, y: 177, z: 0,  elevated: false, warm: false },
     },
 
-    // 360° 环绕资源点位（吃饭 4 个方位 / 喝水 3 个方位 / 如厕 1 个私密位；挤不下就在后面排队！）
+    // 360° 环绕资源点位（吃饭 4 方位 / 喝水 4 方位 / 如厕 1 私密位，带真 2.5D 朝向与前后遮挡；挤不下就在后面排队！）
     STATION_SLOTS: {
       food: [
-        { id: 'food_L', x: 97,  y: 131, z: 0, dir: 1 },  // 左侧面向右吃
-        { id: 'food_R', x: 126, y: 131, z: 0, dir: -1 }, // 右侧面向左吃
-        { id: 'food_T', x: 112, y: 121, z: 0, dir: 1 },  // 上方低头吃
-        { id: 'food_B', x: 112, y: 140, z: 0, dir: -1 }, // 下方探头吃
+        { id: 'food_L', x: 99,  y: 126, z: 0, dir: 1,  facing: 'right' }, // 左侧面向右吃
+        { id: 'food_R', x: 124, y: 126, z: 0, dir: -1, facing: 'left' },  // 右侧面向左吃
+        { id: 'food_T', x: 112, y: 120, z: 0, dir: 1,  facing: 'down' },  // 上方朝下低头吃（被碗沿自然遮挡胸爪）
+        { id: 'food_B', x: 112, y: 132, z: 0, dir: 1,  facing: 'up' },    // 下方背对镜头探头吃（毛屁股挡在碗前）
       ],
       water: [
-        { id: 'water_L', x: 97,  y: 151, z: 0, dir: 1 },
-        { id: 'water_R', x: 126, y: 151, z: 0, dir: -1 },
-        { id: 'water_B', x: 112, y: 161, z: 0, dir: -1 },
+        { id: 'water_L', x: 99,  y: 152, z: 0, dir: 1,  facing: 'right' },
+        { id: 'water_R', x: 124, y: 152, z: 0, dir: -1, facing: 'left' },
+        { id: 'water_T', x: 112, y: 146, z: 0, dir: 1,  facing: 'down' }, // 上方朝下喝水（被饮水机喷头自然遮挡）
+        { id: 'water_B', x: 112, y: 158, z: 0, dir: 1,  facing: 'up' },   // 下方背对镜头喝水
       ],
       litter: [
-        { id: 'litter_0', x: 114, y: 177, z: 0, dir: 1 },
+        { id: 'litter_0', x: 114, y: 177, z: 0, dir: 1, facing: 'right' },
       ],
     },
     QUEUE_SPOTS: {
-      food:   { x: 82, y: 131 },
-      water:  { x: 82, y: 152 },
+      food:   { x: 82, y: 127 },
+      water:  { x: 82, y: 153 },
       litter: { x: 88, y: 177 },
     },
 

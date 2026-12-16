@@ -231,6 +231,8 @@
         scratchFxCd: 0,
         queueFor: null,   // 'food' | 'water' | 'litter'
         stationDir: 1,
+        stationFacing: 'right',
+        vaultCd: 0,
         drinkPrep: 0,
         warmSmokeCd: rand(4, 10),
         furEatCd: rand(12, 24),
@@ -1728,8 +1730,8 @@
         return;
       }
 
-      // 2. 检查是否点到猫猫（从前景往后景检测，跳过住院不在家或藏进暗处的猫）
-      const sorted = [...this.cats].sort((a, b) => b.y - a.y);
+      // 2. 检查是否点到猫猫（按 2.5D 前景→后景、高台→低台严格排序，跳过住院不在家或藏进暗处的猫）
+      const sorted = [...this.cats].sort((a, b) => (b.y - a.y) || ((b.z || 0) - (a.z || 0)));
       for (const cat of sorted) {
         if (cat.state === 'at_vet' || cat.state === 'hide_box' || cat.state === 'hide_under' || (cat.state === 'stress' && cat.spotId === 'cardboardBox')) continue;
         const cy = cat.y - cat.z;
@@ -1754,7 +1756,7 @@
       }
 
       // 3.5 检查是否点到复古小太阳暖炉（快捷开关供暖）
-      if (this.furniture.heater && pxX >= 44 && pxX <= 68 && pxY >= 172 && pxY <= 193) {
+      if (this.furniture.heater && pxX >= 44 && pxX <= 68 && pxY >= 168 && pxY <= 190) {
         this.toggleHeater();
         return;
       }
@@ -1777,13 +1779,13 @@
       }
 
       // 5. 检查是否点到猫粮碗（快速添粮）
-      if (pxX >= 104 && pxX <= 132 && pxY >= 122 && pxY <= 144) {
+      if (pxX >= 104 && pxX <= 132 && pxY >= 119 && pxY <= 140) {
         this.refillFood();
         return;
       }
 
       // 6. 检查是否点到水碗/饮水机（快速换水）
-      if (pxX >= 104 && pxX <= 132 && pxY >= 145 && pxY <= 165) {
+      if (pxX >= 104 && pxX <= 132 && pxY >= 143 && pxY <= 165) {
         this.refillWater();
         return;
       }
@@ -2013,20 +2015,156 @@
         arc,
         nextState,
         failLedge: willFail,
+        vaultResume: options.vaultResume || null,
       };
       Audio.jump();
     }
 
-    /** 判断地板坐标是否撞进实心立式家具占地（鱼缸、暖炉、纸箱），防止猫站在家具玻璃/机身里穿模！ */
+    /**
+     * 统一 2.5D 地板立式家具「真实脚底接地投影占地框」（以猫坐标 x, y 计，猫脚在 y+9）：
+     * - 鱼缸(fishTank) 为高大玻璃柜，不可跨跳(jumpable:false)，只允许绕后被遮挡或绕前走过！
+     * - 纸箱/暖炉/猫粮碗/饮水机/猫砂盆 均为低矮地面物件(jumpable:true)，猫路过时会自动优雅绕开或帅气一跃跳过去！
+     */
+    _getFloorObstacles(cat = null) {
+      const obs = [];
+      if (this.furniture.fishTank) {
+        obs.push({ id: 'fishTank', minX: 0, maxX: 23, minY: 125, maxY: 134, jumpable: false });
+      }
+      const goingToBox = cat && (
+        cat.spotId === 'cardboardBox' ||
+        cat.state === 'hide_box' ||
+        cat.state === 'stress' ||
+        (cat.pendingFloorGoal && cat.pendingFloorGoal.spotId === 'cardboardBox')
+      );
+      if (!goingToBox) {
+        obs.push({ id: 'cardboardBox', minX: 4, maxX: 39, minY: 153, maxY: 165, jumpable: true });
+      }
+      if (this.furniture.heater) {
+        obs.push({ id: 'heater', minX: 41, maxX: 63, minY: 169, maxY: 177, jumpable: true });
+      }
+      const usingFood = cat && (
+        cat.state === 'eat' || cat.state === 'bury_food' || cat.state === 'beg' ||
+        (cat.spotId && String(cat.spotId).startsWith('food_')) ||
+        (cat.pendingFloorGoal && cat.pendingFloorGoal.nextState === 'eat')
+      );
+      if (!usingFood) {
+        obs.push({ id: 'foodBowl', minX: 103, maxX: 125, minY: 120, maxY: 126, jumpable: true });
+      }
+      const usingWater = cat && (
+        cat.state === 'drink' ||
+        (cat.spotId && String(cat.spotId).startsWith('water_')) ||
+        (cat.pendingFloorGoal && cat.pendingFloorGoal.nextState === 'drink')
+      );
+      if (!usingWater) {
+        obs.push({ id: 'waterBowl', minX: 103, maxX: 125, minY: 146, maxY: 152, jumpable: true });
+      }
+      const usingLitter = cat && (
+        cat.state === 'poop' || cat.state === 'bury' ||
+        cat.spotId === 'litter_0' || cat.spotId === 'litterBox' ||
+        (cat.pendingFloorGoal && cat.pendingFloorGoal.nextState === 'poop')
+      );
+      if (!usingLitter) {
+        obs.push({ id: 'litterBox', minX: 99, maxX: 133, minY: 167, maxY: 182, jumpable: true });
+      }
+      return obs;
+    }
+
+    /** 判断地板坐标是否撞进实心立式家具脚底占地 */
     _isBlockedByFurniture(x, y, cat = null) {
-      // 1. 发光像素鱼缸占地 (x: 4..25, y: 122..143)
-      if (this.furniture.fishTank && x >= 2 && x <= 25 && y >= 118 && y <= 143) return true;
-      // 2. 复古小太阳暖炉占地 (x: 47..65, y: 174..190)
-      if (this.furniture.heater && x >= 44 && x <= 65 && y >= 172 && y <= 190) return true;
-      // 3. 快递纸箱占地 (x: 11..39, y: 155..174)，除非猫正是要去钻纸箱
-      const goingToBox = cat && (cat.spotId === 'cardboardBox' || cat.state === 'hide_box' || cat.state === 'stress');
-      if (!goingToBox && x >= 8 && x <= 38 && y >= 153 && y <= 174) return true;
+      const obsList = this._getFloorObstacles(cat);
+      for (const o of obsList) {
+        if (x >= o.minX && x <= o.maxX && y >= o.minY && y <= o.maxY) return true;
+      }
       return false;
+    }
+
+    /**
+     * 🐾 真实猫咪遇家具行为：先预判前方是否挡路——
+     * - 低矮家具(纸箱/暖炉/碗盆/猫砂盆)挡在路中间时，有概率敏捷一跃直接「跳过去」并无缝继续赶路；
+     * - 高大家具(鱼缸)或选择贴地走时，平滑切向「绕开」家具边缘，绝不硬撞穿模！
+     */
+    _steerOrVaultFurniture(cat, vx, vy, spd, targetX, targetY) {
+      const vLen = Math.sqrt(vx * vx + vy * vy);
+      if (vLen < 0.1) return { vx, vy, vaulted: false };
+      const ux = vx / vLen;
+      const uy = vy / vLen;
+      const lookX = cat.x + ux * 9;
+      const lookY = cat.y + uy * 9;
+      const obsList = this._getFloorObstacles(cat);
+
+      let outVx = vx;
+      let outVy = vy;
+
+      for (const o of obsList) {
+        const pad = 2;
+        const hitLook = lookX >= o.minX - pad && lookX <= o.maxX + pad && lookY >= o.minY - pad && lookY <= o.maxY + pad;
+        const insideNow = cat.x >= o.minX - 1 && cat.x <= o.maxX + 1 && cat.y >= o.minY - 1 && cat.y <= o.maxY + 1;
+        if (!hitLook && !insideNow) continue;
+
+        // 1) 低矮家具挡路：评估是否帅气一跃「跳过去」！
+        const distToGoal = dist(cat.x, cat.y, targetX, targetY);
+        const canVault = o.jumpable && (cat.vaultCd || 0) <= 0 && cat.state !== 'crab_walk' && distToGoal > 16 && !insideNow;
+        if (canVault) {
+          const vaultProb = (cat.state === 'zoomies' || cat.state === 'chase_mouse' || cat.state === 'flee') ? 0.65 : 0.36;
+          if (Math.random() < vaultProb) {
+            // 沿前进方向寻找跨过该家具对面的安全落脚点
+            let land = null;
+            for (let stepD = 18; stepD <= 36; stepD += 3) {
+              const lx = cat.x + ux * stepD;
+              const ly = cat.y + uy * stepD;
+              if (lx < C.FLOOR_BOUNDS.minX + 2 || lx > C.FLOOR_BOUNDS.maxX - 2 || ly < C.FLOOR_BOUNDS.minY + 2 || ly > C.FLOOR_BOUNDS.maxY - 4) break;
+              if (!this._isBlockedByFurniture(lx, ly, cat)) {
+                land = { x: lx, y: ly, z: 0 };
+                break;
+              }
+            }
+            if (land) {
+              cat.vaultCd = 2.8;
+              this._startJump(cat, land, cat.state, 13, null, {
+                skipPrep: true,
+                forceSuccess: true,
+                vaultResume: {
+                  targetX,
+                  targetY,
+                  stateTimer: Math.max(cat.stateTimer || 3, 2.5),
+                },
+              });
+              return { vx: 0, vy: 0, vaulted: true };
+            }
+          } else {
+            // 本次选择贴地绕开，给个短暂冷却避免每帧连抽跳跃
+            cat.vaultCd = 1.2;
+          }
+        }
+
+        // 2) 平滑切向绕开（像真猫一样拐个优雅弧线从家具边绕过去！）
+        const cx = (o.minX + o.maxX) * 0.5;
+        const cy = (o.minY + o.maxY) * 0.5;
+        const rx = cat.x - cx;
+        const ry = cat.y - cy;
+        const rLen = Math.sqrt(rx * rx + ry * ry) || 1;
+        const rnx = rx / rLen;
+        const rny = ry / rLen;
+
+        // 比较顺时针 / 逆时针两个切向，选更朝向目标且不顶墙的一侧
+        const t1x = -rny, t1y = rnx;
+        const t2x = rny,  t2y = -rnx;
+        const gdx = targetX - cat.x;
+        const gdy = targetY - cat.y;
+        const score1 = t1x * gdx + t1y * gdy;
+        const score2 = t2x * gdx + t2y * gdy;
+        const p1Ok = (cat.x + t1x * 12 >= C.FLOOR_BOUNDS.minX) && (cat.x + t1x * 12 <= C.FLOOR_BOUNDS.maxX) && (cat.y + t1y * 12 >= C.FLOOR_BOUNDS.minY) && (cat.y + t1y * 12 <= C.FLOOR_BOUNDS.maxY);
+        const p2Ok = (cat.x + t2x * 12 >= C.FLOOR_BOUNDS.minX) && (cat.x + t2x * 12 <= C.FLOOR_BOUNDS.maxX) && (cat.y + t2y * 12 >= C.FLOOR_BOUNDS.minY) && (cat.y + t2y * 12 <= C.FLOOR_BOUNDS.maxY);
+        const pick1 = p1Ok && (!p2Ok || score1 >= score2);
+        const tx = pick1 ? t1x : t2x;
+        const ty = pick1 ? t1y : t2y;
+
+        const radialWeight = insideNow ? 1.15 : 0.55;
+        outVx = (tx * 0.95 + rnx * radialWeight) * spd;
+        outVy = (ty * 0.95 + rny * radialWeight) * spd;
+      }
+
+      return { vx: outVx, vy: outVy, vaulted: false };
     }
 
     /** 找到一个既不撞家具、又和其他地板猫保持充足间距的安全地板点 */
@@ -2134,6 +2272,7 @@
       if (freeSlot) {
         cat.queueFor = null;
         cat.stationDir = freeSlot.dir || 1;
+        cat.stationFacing = freeSlot.facing || (cat.stationDir < 0 ? 'left' : 'right');
         this._goToSpot(cat, { id: freeSlot.id, x: freeSlot.x, y: freeSlot.y, z: 0 }, targetState, 12);
         return true;
       }
@@ -2215,8 +2354,9 @@
       catA.pendingJump = null; catA.pendingWalkGoal = null; catA.pendingFloorGoal = null;
       catB.pendingJump = null; catB.pendingWalkGoal = null; catB.pendingFloorGoal = null;
 
-      const midX = clamp((catA.x + catB.x) / 2, 30, 102);
-      const midY = clamp(Math.max(catA.y, catB.y, 126), 120, 174);
+      const pt = this._pickClearFloorPoint(clamp((catA.x + catB.x) / 2, 34, 96), clamp(Math.max(catA.y, catB.y, 126), 120, 168), 16, 12);
+      const midX = clamp(pt.x, 34, 96);
+      const midY = clamp(pt.y, 120, 168);
       catA.x = midX - 11; catA.y = midY; catA.z = 0; catA.jump = null; catA.dir = 1; catA.state = 'standoff';
       catB.x = midX + 8;  catB.y = midY; catB.z = 0; catB.jump = null; catB.dir = -1; catB.state = 'standoff';
       this._setBubble(catA, 'angry', 4.0);
@@ -2314,8 +2454,9 @@
     _startCuddle(catA, catB) {
       this._releaseSpot(catA);
       this._releaseSpot(catB);
-      const midX = clamp((catA.x + catB.x) / 2, 26, 106);
-      const midY = clamp(Math.max(catA.y, catB.y, 126), 120, 174);
+      const pt = this._pickClearFloorPoint(clamp((catA.x + catB.x) / 2, 32, 98), clamp(Math.max(catA.y, catB.y, 126), 120, 168), 16, 12);
+      const midX = clamp(pt.x, 32, 98);
+      const midY = clamp(pt.y, 120, 168);
       catA.x = midX - 7; catA.y = midY; catA.z = 0; catA.jump = null; catA.dir = 1;
       catB.x = midX + 7; catB.y = midY; catB.z = 0; catB.jump = null; catB.dir = -1;
       catA.state = 'cuddle'; catA.stateTimer = rand(4.5, 6.5);
@@ -2336,8 +2477,9 @@
     _startMutualGroom(catA, catB) {
       this._releaseSpot(catA);
       this._releaseSpot(catB);
-      const midX = clamp((catA.x + catB.x) / 2, 26, 106);
-      const midY = clamp(Math.max(catA.y, catB.y, 128), 120, 174);
+      const pt = this._pickClearFloorPoint(clamp((catA.x + catB.x) / 2, 32, 98), clamp(Math.max(catA.y, catB.y, 128), 120, 168), 16, 12);
+      const midX = clamp(pt.x, 32, 98);
+      const midY = clamp(pt.y, 120, 168);
       // 紧挨着坐下（间距 11px），方便探头舔到对方的脸颊和头顶！
       catA.x = midX - 6; catA.y = midY; catA.z = 0; catA.jump = null; catA.dir = 1;
       catB.x = midX + 5; catB.y = midY; catB.z = 0; catB.jump = null; catB.dir = -1;
@@ -2736,6 +2878,7 @@
 
       if (cat.petCd > 0) cat.petCd = Math.max(0, cat.petCd - dt);
       if (cat.wandJumpCd > 0) cat.wandJumpCd = Math.max(0, cat.wandJumpCd - dt);
+      if (cat.vaultCd > 0) cat.vaultCd = Math.max(0, cat.vaultCd - dt);
       if (cat.squash > 0) cat.squash = Math.max(0, cat.squash - dt);
       if (cat.bubbleTimer > 0) {
         cat.bubbleTimer -= dt;
@@ -2910,11 +3053,15 @@
         return;
       }
 
-      // 💫 噗通摔回地板 → 强行挽尊淡定舔毛！
+      // 💫 噗通摔回地板 → 强行挽尊淡定舔毛（平滑过渡 cat.y 绝不第一帧瞬移！）
       if (cat.state === 'jump_fall') {
         cat.fallVz = (cat.fallVz || 20) + 280 * dt;
         cat.z = Math.max(0, cat.z - cat.fallVz * dt);
-        cat.y = clamp(cat.y + 18 * dt, C.FLOOR_BOUNDS.minY + 2, C.FLOOR_BOUNDS.maxY - 6);
+        if (cat.y < C.FLOOR_BOUNDS.minY + 2) {
+          cat.y = Math.min(C.FLOOR_BOUNDS.minY + 2, cat.y + 36 * dt);
+        } else {
+          cat.y = Math.min(C.FLOOR_BOUNDS.maxY - 6, cat.y + 12 * dt);
+        }
         if (cat.z <= 0) {
           cat.z = 0;
           cat.fallVz = 0;
@@ -2947,6 +3094,7 @@
           cat.x = j.tx; cat.y = j.ty; cat.z = j.tz;
           const next = j.nextState;
           const isFailLedge = Boolean(j.failLedge);
+          const vaultResume = j.vaultResume || null;
           cat.jump = null;
 
           if (isFailLedge) {
@@ -2962,6 +3110,15 @@
 
           cat.squash = 0.2;
           this._spawnDust(cat.x + 4, cat.y - cat.z + 7, 3);
+
+          // 跨过矮家具落地后，无缝恢复原本路线继续赶路！
+          if (vaultResume) {
+            cat.state = next;
+            cat.targetX = vaultResume.targetX;
+            cat.targetY = vaultResume.targetY;
+            cat.stateTimer = vaultResume.stateTimer;
+            return;
+          }
 
           if (next === 'eat') {
             this._enterEatOrBeg(cat);
@@ -3105,8 +3262,10 @@
 
         if (dFloor > 6) {
           const spd = 48;
-          cat.x += (dx / dFloor) * spd * dt;
-          cat.y += (dy / dFloor) * spd * dt;
+          const nav = this._steerOrVaultFurniture(cat, (dx / dFloor) * spd, (dy / dFloor) * spd, spd, tx, ty);
+          if (nav.vaulted) return;
+          cat.x = clamp(cat.x + nav.vx * dt, C.FLOOR_BOUNDS.minX, C.FLOOR_BOUNDS.maxX);
+          cat.y = clamp(cat.y + nav.vy * dt, C.FLOOR_BOUNDS.minY, C.FLOOR_BOUNDS.maxY);
           cat.dir = dx >= 0 ? 1 : -1;
           if (Math.random() < 0.14) this._spawnDust(cat.x + 4, cat.y + 7, 1);
         } else {
@@ -3139,8 +3298,10 @@
         if (Math.random() < 0.3) this._spawnDust(cat.x + 4, cat.y + 7, 1);
         if (d > 4 && cat.stateTimer > 0) {
           const spd = 62;
-          cat.x += (dx / d) * spd * dt;
-          cat.y += (dy / d) * spd * dt;
+          const nav = this._steerOrVaultFurniture(cat, (dx / d) * spd, (dy / d) * spd, spd, cat.targetX, cat.targetY);
+          if (nav.vaulted) return;
+          cat.x = clamp(cat.x + nav.vx * dt, C.FLOOR_BOUNDS.minX, C.FLOOR_BOUNDS.maxX);
+          cat.y = clamp(cat.y + nav.vy * dt, C.FLOOR_BOUNDS.minY, C.FLOOR_BOUNDS.maxY);
           cat.dir = dx >= 0 ? 1 : -1;
         } else {
           cat.state = 'loaf';
@@ -3181,8 +3342,10 @@
             }
           }
 
-          cat.x = clamp(cat.x + vx * dt, C.FLOOR_BOUNDS.minX, C.FLOOR_BOUNDS.maxX);
-          cat.y = clamp(cat.y + vy * dt, C.FLOOR_BOUNDS.minY, C.FLOOR_BOUNDS.maxY);
+          const nav = this._steerOrVaultFurniture(cat, vx, vy, spd, cat.targetX, cat.targetY);
+          if (nav.vaulted) return;
+          cat.x = clamp(cat.x + nav.vx * dt, C.FLOOR_BOUNDS.minX, C.FLOOR_BOUNDS.maxX);
+          cat.y = clamp(cat.y + nav.vy * dt, C.FLOOR_BOUNDS.minY, C.FLOOR_BOUNDS.maxY);
           cat.dir = dx >= 0 ? 1 : -1;
         } else {
           cat.intentConflict = null;
@@ -3289,8 +3452,10 @@
 
         if (d > 4 && cat.stateTimer > 0) {
           const spd = 56;
-          cat.x += (dx / d) * spd * dt;
-          cat.y += (dy / d) * spd * dt;
+          const nav = this._steerOrVaultFurniture(cat, (dx / d) * spd, (dy / d) * spd, spd, cat.targetX, cat.targetY);
+          if (nav.vaulted) return;
+          cat.x = clamp(cat.x + nav.vx * dt, C.FLOOR_BOUNDS.minX, C.FLOOR_BOUNDS.maxX);
+          cat.y = clamp(cat.y + nav.vy * dt, C.FLOOR_BOUNDS.minY, C.FLOOR_BOUNDS.maxY);
           cat.dir = dx >= 0 ? 1 : -1;
         } else {
           cat.zoomWaypoints -= 1;
@@ -3315,10 +3480,13 @@
       if (cat.state === 'eat') {
         cat.dir = cat.stationDir || 1;
         if (Math.random() < 0.14) {
+          const f = cat.stationFacing || (cat.dir < 0 ? 'left' : 'right');
+          const pxSpawn = f === 'down' || f === 'up' ? cat.x + 6 : cat.x + (f === 'right' ? 11 : 1);
+          const pySpawn = f === 'down' ? cat.y + 8 : f === 'up' ? cat.y + 1 : cat.y + 4;
           this.particles.push({
             type: 'kibble',
-            x: cat.x + (cat.dir >= 0 ? 11 : 1),
-            y: cat.y + 4,
+            x: pxSpawn,
+            y: pySpawn,
             vx: rand(-8, 10),
             vy: rand(-14, -4),
             life: 0.3,
@@ -3349,8 +3517,10 @@
         if (Math.random() < 0.28) this._spawnDust(cat.x + 5, cat.y + 7, 1);
         if (d > 4 && cat.stateTimer > 0) {
           const spd = 44;
-          cat.x += (dx / d) * spd * dt;
-          cat.y += (dy / d) * spd * dt;
+          const nav = this._steerOrVaultFurniture(cat, (dx / d) * spd, (dy / d) * spd, spd, cat.targetX, cat.targetY);
+          if (nav.vaulted) return;
+          cat.x = clamp(cat.x + nav.vx * dt, C.FLOOR_BOUNDS.minX, C.FLOOR_BOUNDS.maxX);
+          cat.y = clamp(cat.y + nav.vy * dt, C.FLOOR_BOUNDS.minY, C.FLOOR_BOUNDS.maxY);
           cat.dir = dx >= 0 ? 1 : -1;
         } else {
           cat.state = 'sit';
@@ -3387,8 +3557,10 @@
         const isFastHunter = (cat.breedMeta && cat.breedMeta.specialTom) || cat.breedId === 'tabby' || cat.breedId === 'bengal';
         const spd = isFastHunter ? 54 : 42;
         if (d > 7) {
-          cat.x = clamp(cat.x + (dx / d) * spd * dt, C.FLOOR_BOUNDS.minX, C.FLOOR_BOUNDS.maxX);
-          cat.y = clamp(cat.y + (dy / d) * spd * dt, C.FLOOR_BOUNDS.minY, C.FLOOR_BOUNDS.maxY);
+          const nav = this._steerOrVaultFurniture(cat, (dx / d) * spd, (dy / d) * spd, spd, this.rcMouse.x, this.rcMouse.y);
+          if (nav.vaulted) return;
+          cat.x = clamp(cat.x + nav.vx * dt, C.FLOOR_BOUNDS.minX, C.FLOOR_BOUNDS.maxX);
+          cat.y = clamp(cat.y + nav.vy * dt, C.FLOOR_BOUNDS.minY, C.FLOOR_BOUNDS.maxY);
           cat.dir = dx >= 0 ? 1 : -1;
           if (Math.random() < 0.22) this._spawnDust(cat.x + 5, cat.y + 7, 1);
           // 汤姆猫追鼠专属彩蛋：偶尔刹不住车打滑！
@@ -3475,10 +3647,13 @@
         if (cat.drinkPrep > 0) {
           cat.drinkPrep -= dt;
           if (Math.random() < 0.35) {
+            const f = cat.stationFacing || (cat.dir < 0 ? 'left' : 'right');
+            const pxSpawn = f === 'down' || f === 'up' ? cat.x + 6 : cat.x + (f === 'right' ? 12 : 0);
+            const pySpawn = f === 'down' ? cat.y + 8 : f === 'up' ? cat.y + 1 : cat.y + 4;
             this.particles.push({
               type: 'sparkle',
-              x: cat.x + (cat.dir >= 0 ? 12 : 0),
-              y: cat.y + 4,
+              x: pxSpawn,
+              y: pySpawn,
               vx: rand(-10, 10),
               vy: rand(-18, -8),
               life: 0.3,
@@ -3488,10 +3663,13 @@
           return;
         }
         if (Math.random() < 0.14) {
+          const f = cat.stationFacing || (cat.dir < 0 ? 'left' : 'right');
+          const pxSpawn = f === 'down' || f === 'up' ? cat.x + 6 : cat.x + (f === 'right' ? 11 : 1);
+          const pySpawn = f === 'down' ? cat.y + 8 : f === 'up' ? cat.y + 1 : cat.y + 4;
           this.particles.push({
             type: 'sparkle',
-            x: cat.x + (cat.dir >= 0 ? 11 : 1),
-            y: cat.y + 4,
+            x: pxSpawn,
+            y: pySpawn,
             vx: rand(-6, 6),
             vy: rand(-12, -4),
             life: 0.25,
@@ -3526,6 +3704,7 @@
             const nextMap = { food: 'eat', water: 'drink', litter: 'poop' };
             cat.queueFor = null;
             cat.stationDir = freeSlot.dir || 1;
+            cat.stationFacing = freeSlot.facing || (cat.stationDir < 0 ? 'left' : 'right');
             this._goToSpot(cat, { id: freeSlot.id, x: freeSlot.x, y: freeSlot.y, z: 0 }, nextMap[qType] || 'eat', 12);
             return;
           }
@@ -3875,8 +4054,32 @@
               }
             }
             const wobble = Math.sin(performance.now() * 0.012) * 14;
+            const prevMx = m.x;
+            const prevMy = m.y;
             m.x += m.vx * dt;
             m.y += (m.vy + wobble * 0.25) * dt;
+            // 电动小老鼠遇到实心家具脚底占地(鱼缸/纸箱/暖炉/碗盆/猫砂盆)立刻机灵反弹绕开！
+            const mouseObs = [
+              this.furniture.fishTank ? { minX: 4, maxX: 25, minY: 132, maxY: 144 } : null,
+              { minX: 10, maxX: 40, minY: 160, maxY: 176 },
+              this.furniture.heater ? { minX: 47, maxX: 65, minY: 176, maxY: 188 } : null,
+              { minX: 109, maxX: 127, minY: 127, maxY: 137 },
+              { minX: 109, maxX: 127, minY: 153, maxY: 163 },
+              { minX: 105, maxX: 135, minY: 174, maxY: 192 },
+            ];
+            for (const o of mouseObs) {
+              if (!o) continue;
+              if (m.x >= o.minX && m.x <= o.maxX && m.y >= o.minY && m.y <= o.maxY) {
+                m.x = prevMx;
+                m.y = prevMy;
+                const cx = (o.minX + o.maxX) * 0.5;
+                const cy = (o.minY + o.maxY) * 0.5;
+                if (Math.abs(prevMx - cx) > Math.abs(prevMy - cy)) m.vx = -m.vx;
+                else m.vy = -m.vy;
+                m.turnTimer = rand(0.25, 0.7);
+                break;
+              }
+            }
             // 窜到沙发底或大床底镂空区时，有概率钻进去！
             if (m.hideCd <= 0 && m.y <= C.FLOOR_BOUNDS.minY + 6) {
               if (this.furniture.cozyBed && m.x >= 58 && m.x <= 92 && Math.random() < 0.42) {
@@ -4007,14 +4210,23 @@
         this.indoorTemp = targetTemp;
       }
 
-      // 1) 地板猫猫避开实心家具占地（鱼缸、暖炉、纸箱），避免半截身子穿进鱼缸玻璃里！
+      // 1) 兜底防穿模（平时靠 _steerOrVaultFurniture 主动绕开或跨跳，仅当新买家具正好刷在猫脚下时温和滑出最近边缘）
       for (const c of this.cats) {
-        if (c.z >= 1 || c.state === 'jump' || c.state === 'at_vet' || c.state === 'hide_box' || c.state === 'hide_under' || c.state === 'stress') continue;
-        if (this.furniture.fishTank && c.x >= 2 && c.x <= 25 && c.y >= 118 && c.y <= 143) {
-          c.x = Math.min(C.FLOOR_BOUNDS.maxX, c.x + 28 * dt);
-        }
-        if (this.furniture.heater && c.x >= 44 && c.x <= 65 && c.y >= 172 && c.y <= 190) {
-          c.y = Math.max(C.FLOOR_BOUNDS.minY, c.y - 24 * dt);
+        if (c.z >= 1 || c.state === 'jump' || c.state === 'jump_slip' || c.state === 'jump_fall' || c.state === 'at_vet' || c.state === 'hide_box' || c.state === 'hide_under' || c.state === 'stress') continue;
+        const obsList = this._getFloorObstacles(c);
+        for (const o of obsList) {
+          if (c.x >= o.minX && c.x <= o.maxX && c.y >= o.minY && c.y <= o.maxY) {
+            const dL = c.x - o.minX;
+            const dR = o.maxX - c.x;
+            const dT = c.y - o.minY;
+            const dB = o.maxY - c.y;
+            const m = Math.min(dL, dR, dT, dB);
+            const push = 30 * dt;
+            if (m === dR) c.x = Math.min(C.FLOOR_BOUNDS.maxX, c.x + push);
+            else if (m === dL) c.x = Math.max(C.FLOOR_BOUNDS.minX, c.x - push);
+            else if (m === dT) c.y = Math.max(C.FLOOR_BOUNDS.minY, c.y - push);
+            else c.y = Math.min(C.FLOOR_BOUNDS.maxY, c.y + push);
+          }
         }
       }
 
