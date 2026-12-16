@@ -2,7 +2,7 @@
   const PixelCat = (global.PixelCat = global.PixelCat || {});
 
   const Config = {
-    VERSION: 'v0.5.2',
+    VERSION: 'v0.5.3',
     SAVE_VERSION: 2,
 
     // 逻辑像素分辨率（搭配顶部 HUD 和底部操作栏后正好组成标准 9:16 竖屏）
@@ -55,6 +55,8 @@
       heaterSpot1:  { id: 'heaterSpot1',  name: '暖炉左边',   x: 37,  y: 180, z: 0,  elevated: false, warm: true },
       heaterSpot2:  { id: 'heaterSpot2',  name: '暖炉右边',   x: 67,  y: 180, z: 0,  elevated: false, warm: true },
       heaterSpot3:  { id: 'heaterSpot3',  name: '暖炉正前方', x: 52,  y: 166, z: 0,  elevated: false, warm: true },
+      acVentSpot:   { id: 'acVentSpot',   name: '空调出风口下', x: 98, y: 118, z: 0, elevated: false, warm: true, cool: true },
+      waterCoolSpot:{ id: 'waterCoolSpot',name: '水碗纳凉位', x: 92,  y: 156, z: 0,  elevated: false, warm: false, cool: true },
       underSofa:    { id: 'underSofa',    name: '沙发底缝隙', x: 24,  y: 112, z: 0,  elevated: false, warm: true },
       underBed:     { id: 'underBed',     name: '床底缝隙',   x: 70,  y: 114, z: 0,  elevated: false, warm: true },
       scratchSofa:  { id: 'scratchSofa',  name: '沙发边磨爪位', x: 54, y: 109, z: 0, elevated: false, warm: false },
@@ -640,7 +642,10 @@
     // 状态中文映射
     STATE_LABELS: {
       wander:       '闲逛中',
+      jump_prep:    '🦘 半蹲摇尾蓄力!',
       jump:         '飞跃中',
+      jump_slip:    '😱 爪滑抓空!!',
+      jump_fall:    '💫 噗通摔下来!',
       sit:          '发呆卖萌',
       loaf:         '🍞 揣手发呆',
       stand:        '👀 半身站立观望',

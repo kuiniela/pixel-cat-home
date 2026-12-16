@@ -419,21 +419,26 @@
         }
       }
 
-      // === 快递纸箱（有猫钻进去 hide_box 时完全看不见猫，但纸箱会一阵一阵左右晃动！） ===
-      const hasBoxHider = game.cats && game.cats.some((c) => c.state === 'hide_box');
-      const wobBurst = hasBoxHider && (Math.floor(t * 1.4) % 2 === 0);
-      const bxOff = wobBurst ? (Math.floor(t * 20) % 2 === 0 ? -1 : 1) : 0;
+      // === 快递纸箱（有猫钻进去 hide_box 或新领养应激 stress 躲箱内时：看不见猫，但纸箱会左右晃动！） ===
+      const stressInBox = game.cats && game.cats.find((c) => c.state === 'stress' && c.spotId === 'cardboardBox');
+      const hasBoxHider = Boolean(stressInBox) || (game.cats && game.cats.some((c) => c.state === 'hide_box'));
+      const wobBurst = hasBoxHider && (stressInBox ? true : (Math.floor(t * 1.4) % 2 === 0));
+      const bxOff = wobBurst ? (Math.floor(t * (stressInBox ? 16 : 20)) % 2 === 0 ? -1 : 1) : 0;
       this.px(12 + bxOff, 156, 26, 18, '#c68b59');
       this.px(15 + bxOff, 159, 20, 13, '#6f4518');
       this.px(9 + bxOff, 160, 4, 11, '#ddb892');
       this.px(37 + bxOff, 160, 4, 11, '#ddb892');
       if (wobBurst) {
-        // 左右晃动小动感线（提示玩家点纸箱可以把里面的猫赶出来！）
+        // 左右晃动小动感线（提示玩家点纸箱安抚新猫或赶出躲藏猫！）
         this.px(7, 162, 1, 3, '#fff3d6');
         this.px(42, 162, 1, 3, '#fff3d6');
-        this.px(21 + bxOff, 153, 8, 1, '#ffe6a7');
+        this.px(21 + bxOff, 153, 8, 1, stressInBox ? '#72efdd' : '#ffe6a7');
       } else if (game.boxMagicTimer > 0 && Math.floor(t * 4) % 2 === 0) {
         this.px(19, 153, 12, 2, '#ffe6a7');
+      }
+      if (stressInBox) {
+        // 新猫在箱内应激：箱顶冒出蓝色冷汗气泡，提示轻抚纸箱安抚！
+        this.drawBubble(19 + bxOff, 144, 'stress', t);
       }
 
       // === 打翻在地上的水杯（点它捡回 +4💰） ===
@@ -628,11 +633,11 @@
         return;
       }
 
-      // 通用立体萌版蓝胖子（支持发抖吓坏、走路摇摆、开心揣手、烤火红脸、生病、哈气！）
-      const isScared = st === 'shiver' || st === 'stress';
-      const sh = isScared ? (Math.floor(t * 18) % 2 ? 1 : -1) : 0;
+      // 通用立体萌版蓝胖子（支持发抖吓坏、半蹲蓄力、爪滑摔落、走路摇摆、开心揣手、烤火红脸、生病、哈气！）
+      const isScared = st === 'shiver' || st === 'stress' || st === 'jump_slip' || st === 'jump_fall';
+      const sh = isScared ? (Math.floor(t * 18) % 2 ? 1 : -1) : (st === 'jump_prep' ? (Math.floor(t * 14) % 2) : 0);
       const bx = gx + sh;
-      const by = oy + squishY;
+      const by = oy + squishY + (st === 'jump_prep' ? 1 : 0);
 
       // === 1. 身体（圆滚滚蓝胖子 + 大白肚皮 + 四次元百宝袋） ===
       this.px(bx + 2, by + 2, 8, 6 - squishY, blue);
@@ -709,8 +714,13 @@
     }
 
     drawCat(cat, game, t) {
-      // 打架烟雾团、住院不在家(at_vet)、或钻进晃动纸箱(hide_box)时不画整只猫！
-      if (cat.state === 'fight' || cat.state === 'at_vet' || cat.state === 'hide_box') return;
+      // 打架烟雾团、住院不在家(at_vet)、钻进晃动纸箱(hide_box)、或新领养应激躲箱内(stress@cardboardBox)时不画整只猫！
+      if (
+        cat.state === 'fight' ||
+        cat.state === 'at_vet' ||
+        cat.state === 'hide_box' ||
+        (cat.state === 'stress' && cat.spotId === 'cardboardBox')
+      ) return;
 
       const meta = cat.breedMeta || {};
       const indoorTemp = game.getIndoorTemp ? game.getIndoorTemp() : 22;
@@ -778,7 +788,7 @@
 
       const step = Math.floor(t * (cat.state === 'zoomies' || cat.state === 'chase' || cat.state === 'chase_mouse' ? 12 : 4.5)) % 2;
 
-      const inMidAir = cat.state === 'jump';
+      const inMidAir = cat.state === 'jump' || cat.state === 'jump_slip' || cat.state === 'jump_fall';
       const shadowY = inMidAir ? gy + 8 : oy + 8;
       const shadowScale = inMidAir ? Math.max(0.5, 1 - oz / 95) : 1;
       const sw = Math.max(6, Math.round(11 * shadowScale));
@@ -810,7 +820,61 @@
         return;
       }
 
-      if (cat.state === 'hiss') {
+      if (cat.state === 'jump_prep') {
+        // 🦘 经典跳高前蓄力：前身压低贴地 + 后臀微翘扭动校准 + 尾巴左右摇动 + 抬头盯高台！
+        const flip = cat.dir < 0;
+        const wiggle = Math.floor(t * 14) % 2;
+        const tailSw = Math.round(Math.sin(t * 18) * 2);
+        const bx = gx + 1;
+        if (!flip) {
+          // 朝右蓄力：左侧后臀微翘轻晃、右侧前胸压低、低尾快速左右摆！
+          this.px(bx - 3, oy + 5 + Math.round(tailSw * 0.5), 4, 2, stripe); // 摇摆低尾
+          this.px(bx, oy + 2 + wiggle, 5, 5, body);                         // 翘起微晃的后臀
+          this.px(bx + 1, oy + 2 + wiggle, 2, 2, stripe);
+          this.px(bx + 4, oy + 4, 5, 4, body);                              // 压低的前胸
+          this.px(bx + 5, oy + 7, 4, 1, belly);
+          this.px(bx + 1, oy + 7, 2, 2, body);                              // 蓄力后腿
+          this.px(bx + 7, oy + 7, 3, 2, belly);                             // 贴地前爪
+          // 抬头直勾勾仰望目标的脑袋！
+          this.px(bx + 6, oy - 1, 6, 5, body);
+          this.px(bx + 6, oy - 2, 2, 1, cat.breedId === 'siamese' ? stripe : body);
+          this.px(bx + 10, oy - 2, 2, 1, cat.breedId === 'siamese' ? stripe : body);
+          this.px(bx + 10, oy, 1, 2, eye);                                  // 向上盯紧目标！
+          this.px(bx + 11, oy + 1, 1, 1, '#ff9ebb');
+        } else {
+          // 镜像朝左蓄力
+          this.px(bx + 9, oy + 5 + Math.round(tailSw * 0.5), 4, 2, stripe);
+          this.px(bx + 5, oy + 2 + wiggle, 5, 5, body);
+          this.px(bx + 7, oy + 2 + wiggle, 2, 2, stripe);
+          this.px(bx + 1, oy + 4, 5, 4, body);
+          this.px(bx + 1, oy + 7, 4, 1, belly);
+          this.px(bx + 7, oy + 7, 2, 2, body);
+          this.px(bx, oy + 7, 3, 2, belly);
+          this.px(bx - 2, oy - 1, 6, 5, body);
+          this.px(bx - 2, oy - 2, 2, 1, cat.breedId === 'siamese' ? stripe : body);
+          this.px(bx + 2, oy - 2, 2, 1, cat.breedId === 'siamese' ? stripe : body);
+          this.px(bx - 1, oy, 1, 2, eye);
+          this.px(bx - 2, oy + 1, 1, 1, '#ff9ebb');
+        }
+      } else if (cat.state === 'jump_slip') {
+        // 😱 扒住高台边爪滑抓空：两前爪死扒台边，胖身子悬空，后腿绝望狂蹬！
+        const flail = Math.floor(t * 22) % 2;
+        const flip = cat.dir < 0;
+        this.px(gx + (flip ? 0 : 9), oy + 1, 3, 2, belly); // 扒台边前爪
+        this.px(gx + 2, oy + 1, 8, 7, body);
+        this.px(gx + 3, oy + 8 + flail, 2, 3, body);       // 悬空狂蹬后腿1
+        this.px(gx + 7, oy + 8 - flail, 2, 3, body);       // 悬空狂蹬后腿2
+        this.px(gx + 2, oy - 4, 8, 5, body);
+        this.px(gx + 3, oy - 2, 2, 2, '#ffe66d'); this.px(gx + 4, oy - 2, 1, 2, '#111');
+        this.px(gx + 7, oy - 2, 2, 2, '#ffe66d'); this.px(gx + 7, oy - 2, 1, 2, '#111');
+      } else if (cat.state === 'jump_fall') {
+        // 💫 噗通四脚朝天摔下来！
+        this.px(gx + 1, oy + 2, 10, 5, body);
+        this.px(gx + 3, oy + 1, 6, 3, belly);
+        this.px(gx + 2, oy - 1, 2, 2, belly);
+        this.px(gx + 8, oy - 1, 2, 2, belly);
+        this.px(gx + 7, oy + 1, 5, 5, body);
+      } else if (cat.state === 'hiss') {
         // 😾 极度生气哈气：高弓背 + 炸毛背刺 + 压平飞机耳 + 黄瞳竖眼 + 张红嘴露两颗白尖牙 + 白色哈气气流！
         const tr = Math.floor(t * 20) % 2;
         const flip = cat.dir < 0;

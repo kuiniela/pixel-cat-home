@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
-const VERSION = 'v0.5.2';
+const VERSION = 'v0.5.3';
 const ENTRY = path.join(ROOT, 'index.html');
 const DIST_DIR = path.join(ROOT, 'dist');
 

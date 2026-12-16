@@ -647,6 +647,10 @@
           : '';
         const isMale = c.gender !== 'female';
         const genderBadge = `<span class="gender-tag ${isMale ? 'male' : 'female'}">${isMale ? '♂' : '♀'}</span>`;
+        const ageLabels = { kitten: '幼猫', adult: '成年', senior: '老年' };
+        const ageText = ageLabels[c.ageStage] || '成年';
+        const weightVal = Number.isFinite(c.weight) ? c.weight.toFixed(1) : '4.2';
+        const weightNote = (c.weight || 4) >= 6.2 ? `${weightVal}kg(微胖)` : `${weightVal}kg`;
         const temperament = game.isStubborn(c) ? '倔脾气(爱争老大)' : (c.submittedToId ? '已服从老大' : '温顺好说话');
         return `
           <div class="cat-card">
@@ -663,7 +667,7 @@
             </div>
             <div class="cat-quote">“${mi.quote}”</div>
             <div class="cat-perk">✨ ${mi.title} · ${mi.perk}</div>
-            <div class="cat-trait">${c.breed} · ${temperament} · 好感 ♥${Math.round(c.affection)} · 水分 💧${Math.round(c.thirst || 80)}%</div>
+            <div class="cat-trait">${c.breed} · ${ageText} · ⚖️${weightNote} · ${temperament} · 好感 ♥${Math.round(c.affection)}</div>
             <div class="stat-grid">
               <div class="stat-row"><span>饱食</span><div class="bar"><i style="width:${Math.round(c.hunger)}%;background:#f4a261"></i></div></div>
               <div class="stat-row"><span>精力</span><div class="bar"><i style="width:${Math.round(c.energy)}%;background:#72efdd"></i></div></div>
@@ -722,21 +726,30 @@
         </div>
         <div class="card-list">
           <div class="card-item">
-            <div class="card-left"><div class="card-title">📦 躲纸箱 / 👀 钻底 / 🐾 磨爪 / 🐭 鼠钻底</div><div class="card-sub">一键测试 V0.5.2 躲藏摇晃、站立磨爪掉耐久与掏老鼠</div></div>
+            <div class="card-left"><div class="card-title">🦘 蓄力跳 / 🍊 跳失败 / 🥵 酷暑 / ❄️ 下雪</div><div class="card-sub">一键测试半蹲摇尾蓄力、体重摔落挽尊与冷热气温偏好</div></div>
             <div class="pool-actions">
-              <button id="btnTestBoxHide" class="mini-btn primary">晃箱</button>
-              <button id="btnTestUnderHide" class="mini-btn primary">钻底</button>
+              <button id="btnTestJumpOk" class="mini-btn primary">蓄力跳</button>
+              <button id="btnTestJumpFail" class="mini-btn gold-btn">跳摔落</button>
+              <button id="btnTestHot" class="mini-btn">酷暑</button>
+              <button id="btnTestSnow" class="mini-btn">下雪</button>
+            </div>
+          </div>
+          <div class="card-item">
+            <div class="card-left"><div class="card-title">📦 躲纸箱 / 👀 钻底 / 🐾 磨爪 / 🐭 鼠钻底</div><div class="card-sub">一键测试躲藏摇晃、站立磨爪掉耐久与掏老鼠</div></div>
+            <div class="pool-actions">
+              <button id="btnTestBoxHide" class="mini-btn">晃箱</button>
+              <button id="btnTestUnderHide" class="mini-btn">钻底</button>
               <button id="btnTestScratchFurn" class="mini-btn">磨爪</button>
               <button id="btnTestMouseUnder" class="mini-btn">鼠钻底</button>
             </div>
           </div>
           <div class="card-item">
-            <div class="card-left"><div class="card-title">🐭 电动鼠 / ❄️ 下雪 / ☕ 推杯 / 😾 老吴</div><div class="card-sub">快速体验天气、电动老鼠与经典互动事件</div></div>
+            <div class="card-left"><div class="card-title">🐭 电动鼠 / ☕ 推杯 / 😾 老吴 / 🐦 飞鸟</div><div class="card-sub">快速体验电动老鼠、推杯子、老吴打架与窗外飞鸟</div></div>
             <div class="pool-actions">
-              <button id="btnTestMouse" class="mini-btn primary">老鼠</button>
-              <button id="btnTestSnow" class="mini-btn">下雪</button>
+              <button id="btnTestMouse" class="mini-btn">老鼠</button>
               <button id="btnTestCup" class="mini-btn">推杯</button>
               <button id="btnTestFight" class="mini-btn">打架</button>
+              <button id="btnTestBird" class="mini-btn">飞鸟</button>
             </div>
           </div>
           <div class="card-item">
@@ -823,6 +836,12 @@
 
       const btnTestBird = document.getElementById('btnTestBird');
       if (btnTestBird) btnTestBird.onclick = () => { closeModal(); game.spawnWindowBird(); };
+      const btnTestJumpOk = document.getElementById('btnTestJumpOk');
+      if (btnTestJumpOk) btnTestJumpOk.onclick = () => { closeModal(); game.triggerCrouchJump(false); };
+      const btnTestJumpFail = document.getElementById('btnTestJumpFail');
+      if (btnTestJumpFail) btnTestJumpFail.onclick = () => { closeModal(); game.triggerCrouchJump(true); };
+      const btnTestHot = document.getElementById('btnTestHot');
+      if (btnTestHot) btnTestHot.onclick = () => { closeModal(); game.triggerHeatwave(); };
       const btnTestBoxHide = document.getElementById('btnTestBoxHide');
       if (btnTestBoxHide) btnTestBoxHide.onclick = () => { closeModal(); game.triggerHideCorner('box'); };
       const btnTestUnderHide = document.getElementById('btnTestUnderHide');
