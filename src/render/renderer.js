@@ -1538,10 +1538,7 @@
         this.drawDoraemon(cat, gx, oy, squishY, t);
         this.drawCatOutfit(cat, gx, oy, squishY, t);
         if (game.getAlphaCatId && game.getAlphaCatId() === cat.id && cat.state !== 'sleep') {
-          this.px(gx + 4, oy - 9, 5, 2, '#ffd166');
-          this.px(gx + 4, oy - 10, 1, 1, '#ffd166');
-          this.px(gx + 6, oy - 10, 1, 1, '#fff3b0');
-          this.px(gx + 8, oy - 10, 1, 1, '#ffd166');
+          this.drawAlphaCrown(cat, gx, oy, squishY, t);
         }
         this._endCatBuffer(true);
         if (cat.bubble) {
@@ -1556,10 +1553,7 @@
         this.drawPanda(cat, gx, oy, squishY, t);
         this.drawCatOutfit(cat, gx, oy, squishY, t);
         if (game.getAlphaCatId && game.getAlphaCatId() === cat.id && cat.state !== 'sleep') {
-          this.px(gx + 4, oy - 9, 5, 2, '#ffd166');
-          this.px(gx + 4, oy - 10, 1, 1, '#ffd166');
-          this.px(gx + 6, oy - 10, 1, 1, '#fff3b0');
-          this.px(gx + 8, oy - 10, 1, 1, '#ffd166');
+          this.drawAlphaCrown(cat, gx, oy, squishY, t);
         }
         this._endCatBuffer(true);
         if (cat.bubble) {
@@ -1577,11 +1571,7 @@
         this.drawLegendSpecial(cat, gx, oy, squishY, game, t);
         this.drawCatOutfit(cat, gx, oy, squishY, t);
         if (game.getAlphaCatId && game.getAlphaCatId() === cat.id && cat.state !== 'sleep') {
-          const cy = meta.specialTotoro ? oy - 12 : oy - 9;
-          this.px(gx + 4, cy, 5, 2, '#ffd166');
-          this.px(gx + 4, cy - 1, 1, 1, '#ffd166');
-          this.px(gx + 6, cy - 1, 1, 1, '#fff3b0');
-          this.px(gx + 8, cy - 1, 1, 1, '#ffd166');
+          this.drawAlphaCrown(cat, gx, oy, squishY, t);
         }
         this._endCatBuffer(true);
         if (cat.bubble) {
@@ -2472,13 +2462,9 @@
       // 🧣 统一精准全姿态穿戴套装层（自动按当前动作锚点精准贴合头/眼/颈/身！）
       this.drawCatOutfit(cat, gx, oy, squishY, t);
 
-      // 领地老大专属迷你金皇冠 👑
+      // 领地老大专属迷你金皇冠 👑（统一精准锚定在猫头正上方 1px！）
       if (game.getAlphaCatId && game.getAlphaCatId() === cat.id && cat.state !== 'sleep') {
-        const crownY = (cat.state === 'stand' || cat.state === 'watch_bird') ? oy - 9 : oy - 5;
-        this.px(gx + 4, crownY + 1, 5, 2, '#ffd166');
-        this.px(gx + 4, crownY, 1, 1, '#ffd166');
-        this.px(gx + 6, crownY, 1, 1, '#fff3b0');
-        this.px(gx + 8, crownY, 1, 1, '#ffd166');
+        this.drawAlphaCrown(cat, gx, oy, squishY, t);
       }
 
       // 🤧 寒冷打喷嚏时嘴边喷出白色小气团（在黑边外绘制！）
@@ -2582,87 +2568,698 @@
       return { headX: hx, headY: by, headW: 6, eyeY: by + 1, sideView: true, flip, neckX: flip ? gx + 3 : gx + 6, neckY: by + 2, neckW: 3, bodyX: gx + 2, bodyY: by + 2, bodyW: 8, bodyH: 5 - squishY };
     }
 
+    /**
+     * 👑 领地老大专属金皇冠：精准追踪所有品种与全姿态猫头正中心，严格浮于猫头/耳尖正上方 1 像素位置！
+     */
+    drawAlphaCrown(cat, gx, oy, squishY, t) {
+      const st = cat.state;
+      const meta = cat.breedMeta || {};
+      const by = oy + squishY;
+      const flip = cat.dir < 0;
+      const isLying = (st === 'sleep' || st === 'belly_up' || st === 'side_stretch' || st === 'catnip_high' || st === 'grapple');
+      if (meta.specialPanda && (st === 'panda_roll' || st === 'zoomies' || st === 'catnip_high' || st === 'play_chase' || st === 'play_run')) return;
+
+      let cx = gx + 6;
+      let headTopY = by - 2; // 默认坐姿耳尖高度
+
+      if (meta.specialDora) {
+        cx = isLying ? gx + 4 : gx + 6;
+        headTopY = isLying ? oy : by - 6;
+      } else if (meta.specialPanda) {
+        cx = isLying ? gx + 3 : gx + 6;
+        headTopY = isLying ? by : by - 7;
+      } else if (meta.specialTotoro) {
+        cx = isLying ? gx + 3 : gx + 6;
+        headTopY = isLying ? by - 1 : by - 7;
+      } else if (meta.specialGarfield || meta.specialKitty || meta.specialManeki) {
+        cx = isLying ? gx + 3 : gx + 6;
+        headTopY = isLying ? by : by - 7;
+      } else if (meta.specialXiaohei || meta.specialLuna) {
+        cx = isLying ? gx + 3 : gx + 6;
+        headTopY = isLying ? by + 1 : by - 6;
+      } else if (meta.specialChi) {
+        cx = isLying ? gx + 3 : gx + 6;
+        headTopY = isLying ? by + 2 : by - 4;
+      } else if (st === 'stand' || st === 'watch_bird' || st === 'scratch_furn') {
+        const look = (st === 'stand' || st === 'watch_bird') ? (Math.sin(t * 2.2) > 0 ? 0 : (flip ? -1 : 1)) : 0;
+        cx = gx + 6 + look;
+        headTopY = oy - 6;
+      } else if (st === 'loaf' || st === 'shiver' || st === 'warm_heater' || st === 'knead' || st === 'bury') {
+        const sh = st === 'shiver' ? (Math.floor(t * 18) % 2) : 0;
+        const dig = st === 'bury' ? (Math.floor(t * 10) % 2) : 0;
+        cx = gx + 4 + sh;
+        headTopY = by - 2 + dig;
+      } else if (st === 'hiss') {
+        const tr = Math.floor(t * 20) % 2;
+        const bx = gx + tr;
+        const hx = flip ? bx - 2 : bx + 7;
+        cx = hx + 3;
+        headTopY = oy + 1;
+      } else if (st === 'scratch_ear') {
+        const hx = flip ? gx + 1 : gx + 5;
+        cx = hx + 3;
+        headTopY = oy;
+      } else if (st === 'stretch') {
+        cx = gx + 3;
+        headTopY = oy + 1;
+      } else if (st === 'jump_prep') {
+        const bx = gx + 1;
+        const hx = flip ? bx - 2 : bx + 6;
+        cx = hx + 3;
+        headTopY = oy - 2;
+      } else if (st === 'side_stretch') {
+        const ang = cat.stretchAngle || 0;
+        const headLeft = (ang === 0 || ang === 2);
+        const slope = (ang === 2 || ang === 3) ? 1 : 0;
+        const syHead = slope ? -1 : 0;
+        const hx = headLeft ? (gx - 1) : (gx + 8);
+        cx = hx + 3;
+        headTopY = oy + syHead;
+      } else if (st === 'belly_up') {
+        cx = gx + 1;
+        headTopY = oy + 2;
+      } else if (st === 'eat' || st === 'drink') {
+        const f = cat.stationFacing || (flip ? 'left' : 'right');
+        const dip = Math.floor(t * 6) % 2;
+        if (f === 'down') { cx = gx + 6; headTopY = oy + 2 + dip; }
+        else if (f === 'up') { cx = gx + 6; headTopY = oy - 2 + dip; }
+        else {
+          const bx = f === 'left' ? gx + 3 : gx;
+          const hx = f === 'left' ? bx - 4 : bx + 7;
+          cx = hx + 3;
+          headTopY = oy + dip;
+        }
+      } else if (
+        st === 'sit' || st === 'wait_queue' || st === 'beg' || st === 'poop' || st === 'cuddle' ||
+        st === 'sniff_greet' || st === 'play_perch' || st === 'watch_tv' || st === 'play_piano' ||
+        st === 'eat_grass' || st === 'mouse_release' || st === 'groom' || st === 'chew_pause'
+      ) {
+        cx = gx + 6;
+        headTopY = meta.specialTom ? (by - 4) : (by - 2);
+      } else {
+        // 走路 / 跑酷 / 飞跃 / 追逐侧身猫头
+        const hx = flip ? gx - 1 : gx + 7;
+        cx = hx + 3;
+        headTopY = by - 1;
+      }
+
+      // 若佩戴星空巫师帽，皇冠轻巧上移避让帽尖，否则严格悬停在猫头正上方 1 像素处！
+      const hatShift = (cat.outfitId === 'wizard_hat' && st !== 'belly_up') ? 4 : 0;
+      const baseY = headTopY - 3 - hatShift; // 底边在 headTopY - 2，与猫头顶留出清晰 1 格间隙！
+      const leftX = Math.round(cx) - 2;
+      this.px(leftX,     baseY,     5, 2, '#ffd166');
+      this.px(leftX,     baseY - 1, 1, 1, '#ffd166');
+      this.px(leftX + 2, baseY - 1, 1, 1, '#fff3b0');
+      this.px(leftX + 4, baseY - 1, 1, 1, '#ffd166');
+    }
+
     drawCatOutfit(cat, gx, oy, squishY, t) {
       if (!cat.outfitId) return;
-      const a = this._getOutfitAnchor(cat, gx, oy, squishY, t);
-      if (!a || a.hidden) return;
       const oid = cat.outfitId;
+      const st = cat.state;
+      const meta = cat.breedMeta || {};
+      const by = oy + squishY;
+      const flip = cat.dir < 0;
 
-      if (a.lying) {
-        // 躺倒/蜷睡状态：毛衣/披风/围巾贴合横卧身体，帽子与墨镜自动收起绝不浮空错位！
-        if (oid === 'stripe_sweater') {
-          this.px(a.bodyX + 1, a.bodyY + 1, Math.max(4, a.bodyW - 2), Math.max(3, a.bodyH - 2), '#e07a5f');
-          this.px(a.bodyX + 1, a.bodyY + 2, Math.max(4, a.bodyW - 2), 1, '#fff3d6');
-        } else if (oid === 'berry_cape') {
-          this.px(a.bodyX + 1, a.bodyY + 1, Math.max(4, a.bodyW - 2), Math.max(3, a.bodyH - 2), '#e63946');
-          this.px(a.bodyX + 2, a.bodyY + 2, 1, 1, '#ffe6a7');
-          this.px(a.bodyX + 5, a.bodyY + 2, 1, 1, '#ffe6a7');
-        } else if (oid === 'red_scarf') {
-          const sx = a.verticalNeck ? a.neckX : a.bodyX;
-          this.px(sx, a.bodyY, 2, a.bodyH, '#e63946');
-          this.px(sx, a.bodyY + 1, 2, 1, '#ffffff');
-          this.px(sx, a.bodyY + 3, 2, 1, '#ffffff');
+      const drawWizardHatAt = (cx, brimY, maxBrimW = 10) => {
+        const brimW = Math.min(10, maxBrimW);
+        const bx = Math.round(cx - brimW * 0.5);
+        this.px(bx, brimY, brimW, 1, '#5a189a');
+        this.px(Math.round(cx) - 2, brimY - 2, 4, 2, '#7b2cbf');
+        this.px(Math.round(cx) - 1, brimY - 4, 2, 2, '#5a189a');
+        this.px(Math.round(cx) - 1, brimY - 1, 2, 1, '#ffd166');
+      };
+      const drawSideShadesAt = (headX, headW, eyeY, isFlip) => {
+        const sx = isFlip ? headX : headX + headW - 4;
+        this.px(sx, eyeY, 4, 2, '#111111');
+        this.px(sx + (isFlip ? 1 : 2), eyeY, 1, 1, '#90e0ef');
+      };
+      const drawFrontShadesAt = (cx, eyeY, w = 6) => {
+        const sx = Math.round(cx - w * 0.5);
+        this.px(sx, eyeY, w, 2, '#111111');
+        this.px(sx + 1, eyeY, 1, 1, '#90e0ef');
+        this.px(sx + w - 2, eyeY, 1, 1, '#90e0ef');
+      };
+
+      const drawDefaultFromAnchor = () => {
+        const a = this._getOutfitAnchor(cat, gx, oy, squishY, t);
+        if (!a || a.hidden) return;
+        if (a.lying) {
+          if (oid === 'stripe_sweater') {
+            this.px(a.bodyX + 1, a.bodyY + 1, Math.max(4, a.bodyW - 2), Math.max(3, a.bodyH - 2), '#e07a5f');
+            this.px(a.bodyX + 1, a.bodyY + 2, Math.max(4, a.bodyW - 2), 1, '#fff3d6');
+          } else if (oid === 'berry_cape') {
+            this.px(a.bodyX + 1, a.bodyY + 1, Math.max(4, a.bodyW - 2), Math.max(3, a.bodyH - 2), '#e63946');
+            this.px(a.bodyX + 2, a.bodyY + 2, 1, 1, '#ffe6a7');
+            this.px(a.bodyX + 5, a.bodyY + 2, 1, 1, '#ffe6a7');
+          } else if (oid === 'red_scarf') {
+            const sx = a.verticalNeck ? a.neckX : a.bodyX;
+            this.px(sx, a.bodyY, 2, a.bodyH, '#e63946');
+            this.px(sx, a.bodyY + 1, 2, 1, '#ffffff');
+            this.px(sx, a.bodyY + 3, 2, 1, '#ffffff');
+          } else if (oid === 'bowtie') {
+            const sx = a.verticalNeck ? a.neckX : a.bodyX + 1;
+            this.px(sx, a.bodyY + 1, 2, 3, '#e63946');
+            this.px(sx, a.bodyY + 2, 2, 1, '#ff8fa3');
+          }
+          return;
+        }
+        const cx = Math.round(a.headX + a.headW * 0.5);
+        if (oid === 'red_scarf') {
+          if (a.sideView) {
+            this.px(a.neckX, a.neckY, 3, 4, '#e63946');
+            this.px(a.neckX, a.neckY + 1, 3, 1, '#ffffff');
+            this.px(a.flip ? a.neckX + 2 : a.neckX - 1, a.neckY + 3, 2, 2, '#e63946');
+          } else {
+            this.px(a.neckX, a.neckY, a.neckW, 2, '#e63946');
+            this.px(a.neckX + 1, a.neckY, 2, 1, '#ffffff');
+            this.px(a.neckX + a.neckW - 3, a.neckY, 2, 1, '#ffffff');
+            this.px(a.neckX + a.neckW - 2, a.neckY + 2, 2, 2, '#e63946');
+          }
         } else if (oid === 'bowtie') {
-          const sx = a.verticalNeck ? a.neckX : a.bodyX + 1;
-          this.px(sx, a.bodyY + 1, 2, 3, '#e63946');
-          this.px(sx, a.bodyY + 2, 2, 1, '#ff8fa3');
+          if (a.sideView) {
+            this.px(a.neckX, a.neckY + 1, 3, 2, '#e63946');
+            this.px(a.neckX + 1, a.neckY + 1, 1, 2, '#ff8fa3');
+          } else {
+            const bx = Math.round(a.neckX + a.neckW * 0.5) - 3;
+            this.px(bx, a.neckY, 2, 2, '#e63946');
+            this.px(bx + 4, a.neckY, 2, 2, '#e63946');
+            this.px(bx + 2, a.neckY, 2, 2, '#ff8fa3');
+          }
+        } else if (oid === 'berry_cape') {
+          this.px(a.bodyX, a.bodyY, a.bodyW, 2, '#52b788');
+          this.px(a.bodyX, a.bodyY + 1, a.bodyW, Math.max(3, a.bodyH - 1), '#e63946');
+          this.px(a.bodyX + 1, a.bodyY + 2, 1, 1, '#ffe6a7');
+          this.px(a.bodyX + Math.floor(a.bodyW / 2), a.bodyY + 3, 1, 1, '#ffe6a7');
+          this.px(a.bodyX + a.bodyW - 2, a.bodyY + 2, 1, 1, '#ffe6a7');
+        } else if (oid === 'stripe_sweater') {
+          this.px(a.bodyX, a.bodyY, a.bodyW, Math.max(3, a.bodyH), '#e07a5f');
+          this.px(a.bodyX, a.bodyY + 1, a.bodyW, 1, '#fff3d6');
+          if (a.bodyH >= 4) this.px(a.bodyX, a.bodyY + 3, a.bodyW, 1, '#f4a261');
+        } else if (oid === 'cool_shades' && !a.backView) {
+          if (a.sideView) drawSideShadesAt(a.headX, a.headW, a.eyeY, a.flip);
+          else drawFrontShadesAt(cx, a.eyeY, Math.min(8, a.headW - 2));
+        } else if (oid === 'wizard_hat') {
+          drawWizardHatAt(cx, a.headY - 1, a.headW + 2);
+        }
+      };
+
+      // === 隐藏款专属分支（补齐躺卧墨镜/巫师帽 + 坐姿正面披风仅露绿系绳！） ===
+      const isSpecial = meta.specialDora || meta.specialPanda || meta.specialTotoro ||
+        meta.specialGarfield || meta.specialKitty || meta.specialManeki ||
+        meta.specialXiaohei || meta.specialLuna || meta.specialChi;
+      if (isSpecial) {
+        if (meta.specialPanda && (st === 'panda_roll' || st === 'zoomies' || st === 'catnip_high' || st === 'play_chase' || st === 'play_run')) return;
+        const isLying = (st === 'sleep' || st === 'belly_up' || st === 'side_stretch' || st === 'catnip_high' || st === 'grapple');
+        const a = this._getOutfitAnchor(cat, gx, oy, squishY, t);
+        if (!a || a.hidden) return;
+        if (isLying) {
+          if (oid === 'cool_shades') {
+            if (meta.specialDora) {
+              this.px(gx + 2, oy + 2, 4, 2, '#111111'); this.px(gx + 3, oy + 2, 1, 1, '#90e0ef');
+            } else {
+              this.px(gx + 1, by + 2, 4, 2, '#111111'); this.px(gx + 2, by + 2, 1, 1, '#90e0ef');
+            }
+            return;
+          }
+          if (oid === 'wizard_hat') {
+            drawWizardHatAt(meta.specialDora ? gx + 4 : gx + 3, meta.specialDora ? oy - 1 : by, 8);
+            return;
+          }
+          drawDefaultFromAnchor();
+          return;
+        }
+        if (oid === 'berry_cape' && !a.sideView) {
+          this.px(a.neckX, a.neckY, a.neckW, 1, '#52b788');
+          const mid = Math.round(a.neckX + a.neckW * 0.5) - 1;
+          this.px(mid, a.neckY + 1, 2, 1, '#40916c');
+          return;
+        }
+        drawDefaultFromAnchor();
+        return;
+      }
+
+      // === 1. 坐姿 (正面面对镜头：草莓披风仅露脖前绿条系绳 + 小系结，红披风垂在身后！) ===
+      if (
+        st === 'sit' || st === 'wait_queue' || st === 'beg' || st === 'poop' || st === 'cuddle' ||
+        st === 'sniff_greet' || st === 'play_perch' || st === 'watch_tv' || st === 'play_piano' ||
+        st === 'eat_grass' || st === 'mouse_release' || st === 'groom' || st === 'chew_pause'
+      ) {
+        if (oid === 'berry_cape') {
+          this.px(gx + 2, by + 3, 8, 1, '#52b788');
+          this.px(gx + 5, by + 4, 2, 1, '#40916c');
+          return;
+        }
+        drawDefaultFromAnchor();
+        return;
+      }
+
+      // === 2. 吃饭 / 喝水 (侧身参考走路披风样式，正面吃露绿系绳，背对吃显完整红披风) ===
+      if (st === 'eat' || st === 'drink') {
+        const f = cat.stationFacing || (flip ? 'left' : 'right');
+        if (oid === 'berry_cape') {
+          if (f === 'down') {
+            this.px(gx + 2, oy + 2, 8, 1, '#52b788');
+            this.px(gx + 5, oy + 3, 2, 1, '#40916c');
+          } else if (f === 'up') {
+            this.px(gx + 2, oy + 2, 8, 1, '#52b788');
+            this.px(gx + 2, oy + 3, 8, 5, '#e63946');
+            this.px(gx + 3, oy + 4, 1, 1, '#ffe6a7');
+            this.px(gx + 6, oy + 6, 1, 1, '#ffe6a7');
+            this.px(gx + 8, oy + 4, 1, 1, '#ffe6a7');
+          } else {
+            const isLeft = f === 'left';
+            const bx = isLeft ? gx + 3 : gx;
+            this.px(isLeft ? bx : bx + 6, oy + 2, 2, 4, '#52b788');
+            this.px(isLeft ? bx + 1 : bx, oy + 2, 7, 4, '#e63946');
+            this.px(isLeft ? bx + 3 : bx + 1, oy + 3, 1, 1, '#ffe6a7');
+            this.px(isLeft ? bx + 6 : bx + 4, oy + 4, 1, 1, '#ffe6a7');
+          }
+          return;
+        }
+        drawDefaultFromAnchor();
+        return;
+      }
+
+      // === 3. 侧卧睡 (sleep) ===
+      if (st === 'sleep') {
+        if (oid === 'red_scarf') {
+          this.px(gx + 1, oy + 7, 6, 2, '#e63946');
+          this.px(gx + 2, oy + 7, 1, 1, '#ffffff');
+          this.px(gx + 5, oy + 7, 1, 1, '#ffffff');
+        } else if (oid === 'bowtie') {
+          this.px(gx + 2, oy + 8, 2, 2, '#e63946');
+          this.px(gx + 4, oy + 8, 1, 2, '#ff8fa3');
+          this.px(gx + 5, oy + 8, 2, 2, '#e63946');
+        } else if (oid === 'berry_cape') {
+          this.px(gx + 6, by + 2, 4, 1, '#e63946');
+          this.px(gx + 6, by + 3, 5, 4, '#e63946');
+          this.px(gx + 7, by + 7, 3, 2, '#e63946');
+          this.px(gx + 6, by + 3, 1, 5, '#52b788');
+          this.px(gx + 8, by + 4, 1, 1, '#ffe6a7');
+          this.px(gx + 9, by + 6, 1, 1, '#ffe6a7');
+          this.px(gx + 7, by + 7, 1, 1, '#ffe6a7');
+        } else if (oid === 'stripe_sweater') {
+          this.px(gx + 7, by + 3, 4, 4, '#e07a5f');
+          this.px(gx + 7, by + 7, 3, 2, '#e07a5f');
+          this.px(gx + 8, by + 3, 1, 6, '#fff3d6');
+          this.px(gx + 10, by + 4, 1, 3, '#f4a261');
+        } else if (oid === 'cool_shades') {
+          this.px(gx + 2, oy + 5, 5, 2, '#111111');
+          this.px(gx + 2, oy + 5, 1, 1, '#90e0ef');
+          this.px(gx + 5, oy + 5, 1, 1, '#90e0ef');
+        } else if (oid === 'wizard_hat') {
+          drawWizardHatAt(gx + 3.5, by + 1, 8);
         }
         return;
       }
 
-      const cx = Math.round(a.headX + a.headW * 0.5);
-      if (oid === 'red_scarf') {
-        if (a.sideView) {
-          this.px(a.neckX, a.neckY, 3, 4, '#e63946');
-          this.px(a.neckX, a.neckY + 1, 3, 1, '#ffffff');
-          this.px(a.flip ? a.neckX + 2 : a.neckX - 1, a.neckY + 3, 2, 2, '#e63946');
-        } else {
-          this.px(a.neckX, a.neckY, a.neckW, 2, '#e63946');
-          this.px(a.neckX + 1, a.neckY, 2, 1, '#ffffff');
-          this.px(a.neckX + a.neckW - 3, a.neckY, 2, 1, '#ffffff');
-          this.px(a.neckX + a.neckW - 2, a.neckY + 2, 2, 2, '#e63946');
+      // === 4. 露肚皮 (belly_up) ===
+      if (st === 'belly_up') {
+        const br = Math.floor(t * 1.5) % 2;
+        if (oid === 'red_scarf') {
+          this.px(gx + 3, oy + 3, 2, 6, '#e63946');
+          this.px(gx + 3, oy + 4, 2, 1, '#ffffff');
+          this.px(gx + 3, oy + 6, 2, 1, '#ffffff');
+          this.px(gx + 4, oy + 8, 2, 1, '#e63946');
+        } else if (oid === 'bowtie') {
+          this.px(gx + 3, oy + 2, 2, 2, '#e63946');
+          this.px(gx + 3, oy + 4, 2, 1, '#ff8fa3');
+          this.px(gx + 3, oy + 5, 2, 2, '#e63946');
+        } else if (oid === 'berry_cape') {
+          this.px(gx + 4, oy + 3, 1, 6, '#52b788');
+          this.px(gx + 5, oy + 6, 9, 3, '#e63946');
+          this.px(gx + 6, oy + 7, 1, 1, '#ffe6a7');
+          this.px(gx + 9, oy + 7, 1, 1, '#ffe6a7');
+          this.px(gx + 12, oy + 7, 1, 1, '#ffe6a7');
+        } else if (oid === 'stripe_sweater') {
+          this.px(gx + 5, oy + 3 - br, 8, 6 + br, '#e07a5f');
+          this.px(gx + 7, oy + 3 - br, 1, 6 + br, '#fff3d6');
+          this.px(gx + 10, oy + 3 - br, 1, 6 + br, '#f4a261');
+          this.px(gx + 5, oy + 3 - br, 1, 5 + br, '#fff3d6');
+        } else if (oid === 'cool_shades') {
+          this.px(gx + 1, oy + 3, 2, 3, '#111111');
+          this.px(gx + 1, oy + 3, 1, 1, '#90e0ef');
+        } else if (oid === 'wizard_hat') {
+          this.px(gx - 2, oy + 2, 1, 8, '#5a189a');
+          this.px(gx - 4, oy + 4, 2, 4, '#7b2cbf');
+          this.px(gx - 6, oy + 5, 2, 2, '#5a189a');
+          this.px(gx - 3, oy + 5, 1, 2, '#ffd166');
         }
-      } else if (oid === 'bowtie') {
-        if (a.sideView) {
-          this.px(a.neckX, a.neckY + 1, 3, 2, '#e63946');
-          this.px(a.neckX + 1, a.neckY + 1, 1, 2, '#ff8fa3');
-        } else {
-          const bx = Math.round(a.neckX + a.neckW * 0.5) - 3;
-          this.px(bx, a.neckY, 2, 2, '#e63946');
-          this.px(bx + 4, a.neckY, 2, 2, '#e63946');
-          this.px(bx + 2, a.neckY, 2, 2, '#ff8fa3');
-        }
-      } else if (oid === 'berry_cape') {
-        this.px(a.bodyX, a.bodyY, a.bodyW, 2, '#52b788');
-        this.px(a.bodyX, a.bodyY + 1, a.bodyW, Math.max(3, a.bodyH - 1), '#e63946');
-        this.px(a.bodyX + 1, a.bodyY + 2, 1, 1, '#ffe6a7');
-        this.px(a.bodyX + Math.floor(a.bodyW / 2), a.bodyY + 3, 1, 1, '#ffe6a7');
-        this.px(a.bodyX + a.bodyW - 2, a.bodyY + 2, 1, 1, '#ffe6a7');
-      } else if (oid === 'stripe_sweater') {
-        this.px(a.bodyX, a.bodyY, a.bodyW, Math.max(3, a.bodyH), '#e07a5f');
-        this.px(a.bodyX, a.bodyY + 1, a.bodyW, 1, '#fff3d6');
-        if (a.bodyH >= 4) this.px(a.bodyX, a.bodyY + 3, a.bodyW, 1, '#f4a261');
-      } else if (oid === 'cool_shades' && !a.backView) {
-        if (a.sideView) {
-          const sx = a.flip ? a.headX : a.headX + a.headW - 4;
-          this.px(sx, a.eyeY, 4, 2, '#111111');
-          this.px(sx + (a.flip ? 1 : 2), a.eyeY, 1, 1, '#90e0ef');
-        } else {
-          const sw = Math.min(8, a.headW - 2);
-          const sx = Math.round(cx - sw * 0.5);
-          this.px(sx, a.eyeY, sw, 2, '#111111');
-          this.px(sx + 1, a.eyeY, 1, 1, '#90e0ef');
-          this.px(sx + sw - 2, a.eyeY, 1, 1, '#90e0ef');
-        }
-      } else if (oid === 'wizard_hat') {
-        const brimW = Math.min(10, a.headW + 2);
-        const bx = Math.round(cx - brimW * 0.5);
-        const hy = a.headY - 1;
-        this.px(bx, hy, brimW, 1, '#5a189a');
-        this.px(cx - 2, hy - 2, 4, 2, '#7b2cbf');
-        this.px(cx - 1, hy - 4, 2, 2, '#5a189a');
-        this.px(cx - 1, hy - 1, 2, 1, '#ffd166');
+        return;
       }
+
+      // === 5. 侧躺伸懒腰 (side_stretch) ===
+      if (st === 'side_stretch') {
+        const ang = cat.stretchAngle || 0;
+        const headLeft = (ang === 0 || ang === 2);
+        const slope = (ang === 2 || ang === 3) ? 1 : 0;
+        const syHead = slope ? -1 : 0;
+        const syRear = slope ? 1 : 0;
+        const hx = headLeft ? (gx - 1) : (gx + 8);
+        const hy = oy + 1 + syHead;
+        if (oid === 'red_scarf') {
+          const sx = headLeft ? gx + 4 : gx + 7;
+          this.px(sx, oy + 2 + syHead, 2, 5, '#e63946');
+          this.px(sx, oy + 3 + syHead, 2, 1, '#ffffff');
+          this.px(sx, oy + 5 + syHead, 2, 1, '#ffffff');
+          this.px(headLeft ? sx + 2 : sx - 2, oy + 5 + syHead, 2, 1, '#e63946');
+        } else if (oid === 'bowtie') {
+          const bx = headLeft ? gx + 2 : gx + 8;
+          this.px(bx, oy + 5 + syHead, 3, 2, '#e63946');
+          this.px(bx + 1, oy + 5 + syHead, 1, 2, '#ff8fa3');
+        } else if (oid === 'berry_cape') {
+          if (headLeft) {
+            this.px(gx + 4, oy + 3 + syHead, 2, 4, '#52b788');
+            this.px(gx + 5, oy + 3, 5, 4, '#e63946');
+            this.px(gx + 9, oy + 3 + syRear, 4, 4, '#e63946');
+            this.px(gx + 6, oy + 4, 1, 1, '#ffe6a7');
+            this.px(gx + 8, oy + 5, 1, 1, '#ffe6a7');
+            this.px(gx + 11, oy + 4 + syRear, 1, 1, '#ffe6a7');
+          } else {
+            this.px(gx + 7, oy + 3 + syHead, 2, 4, '#52b788');
+            this.px(gx + 3, oy + 3, 5, 4, '#e63946');
+            this.px(gx,     oy + 3 + syRear, 4, 4, '#e63946');
+            this.px(gx + 6, oy + 4, 1, 1, '#ffe6a7');
+            this.px(gx + 4, oy + 5, 1, 1, '#ffe6a7');
+            this.px(gx + 1, oy + 4 + syRear, 1, 1, '#ffe6a7');
+          }
+        } else if (oid === 'stripe_sweater') {
+          const sx = headLeft ? gx + 5 : gx + 2;
+          this.px(sx, oy + 3, 6, 4, '#e07a5f');
+          this.px(sx + 1, oy + 3, 1, 4, '#fff3d6');
+          this.px(sx + 4, oy + 3, 1, 4, '#f4a261');
+          if (slope) this.px(headLeft ? sx + 4 : sx, oy + 3 + syRear, 2, 4, '#e07a5f');
+        } else if (oid === 'cool_shades') {
+          drawSideShadesAt(hx, 6, hy + 2, headLeft);
+        } else if (oid === 'wizard_hat') {
+          drawWizardHatAt(hx + 3, hy - 1, 8);
+        }
+        return;
+      }
+
+      // === 6. 踹手 (loaf / shiver / warm_heater / knead / bury) ===
+      if (st === 'loaf' || st === 'shiver' || st === 'warm_heater' || st === 'knead' || st === 'bury') {
+        const sh = st === 'shiver' ? (Math.floor(t * 18) % 2) : 0;
+        const dig = st === 'bury' ? (Math.floor(t * 10) % 2) : 0;
+        const lx = gx + sh;
+        if (oid === 'red_scarf') {
+          this.px(lx + 1, by + 4, 7, 2, '#e63946');
+          this.px(lx + 2, by + 4, 2, 1, '#ffffff');
+          this.px(lx + 5, by + 4, 2, 1, '#ffffff');
+          this.px(lx + 6, by + 6, 2, 2, '#e63946');
+        } else if (oid === 'bowtie') {
+          this.px(lx + 2, by + 4, 2, 2, '#e63946');
+          this.px(lx + 4, by + 4, 1, 2, '#ff8fa3');
+          this.px(lx + 5, by + 4, 2, 2, '#e63946');
+        } else if (oid === 'berry_cape') {
+          this.px(lx + 1, by + 4, 6, 1, '#52b788');
+          this.px(lx + 7, by + 2, 3, 1, '#e63946');
+          this.px(lx + 8, by + 3, 3, 1, '#e63946');
+          this.px(lx + 7, by + 3, 1, 2, '#52b788');
+          this.px(lx + 6, by + 4, 5, 4, '#e63946');
+          this.px(lx + 5, by + 5, 1, 3, '#e63946');
+          this.px(lx + 8, by + 3, 1, 1, '#ffe6a7');
+          this.px(lx + 7, by + 5, 1, 1, '#ffe6a7');
+          this.px(lx + 9, by + 6, 1, 1, '#ffe6a7');
+        } else if (oid === 'stripe_sweater') {
+          this.px(lx + 2, by + 4, 9, 4, '#e07a5f');
+          this.px(lx + 2, by + 5, 9, 1, '#fff3d6');
+          this.px(lx + 2, by + 7, 9, 1, '#f4a261');
+        } else if (oid === 'cool_shades') {
+          drawFrontShadesAt(lx + 4.5, by + 1 + dig, 6);
+        } else if (oid === 'wizard_hat') {
+          drawWizardHatAt(lx + 4.5, by - 2 + dig, 9);
+        }
+        return;
+      }
+
+      // === 7. 站立 (stand / watch_bird / scratch_furn) ===
+      if (st === 'stand' || st === 'watch_bird' || st === 'scratch_furn') {
+        const look = (st === 'stand' || st === 'watch_bird') ? (Math.sin(t * 2.2) > 0 ? 0 : (flip ? -1 : 1)) : 0;
+        const hx = gx + 3 + look;
+        if (oid === 'cool_shades') {
+          drawSideShadesAt(hx, 6, oy - 3, flip);
+        } else if (oid === 'wizard_hat') {
+          drawWizardHatAt(hx + 3, oy - 6, 8);
+        } else if (oid === 'red_scarf') {
+          this.px(gx + 3, oy, 6, 2, '#e63946');
+          this.px(gx + 4, oy, 1, 1, '#ffffff');
+          this.px(gx + 7, oy, 1, 1, '#ffffff');
+          this.px(gx + 7, oy + 2, 2, 2, '#e63946');
+        } else if (oid === 'bowtie') {
+          this.px(gx + 3, oy + 1, 2, 2, '#e63946');
+          this.px(gx + 5, oy + 1, 2, 2, '#ff8fa3');
+          this.px(gx + 7, oy + 1, 2, 2, '#e63946');
+        } else if (oid === 'berry_cape') {
+          this.px(gx + 3, oy, 6, 1, '#52b788');
+          this.px(gx + 5, oy + 1, 2, 1, '#40916c');
+          if (!flip) {
+            this.px(gx + 1, oy, 2, 2, '#52b788');
+            this.px(gx,     oy + 1, 3, 5, '#e63946');
+            this.px(gx - 1, oy + 4, 2, 3, '#e63946');
+            this.px(gx + 1, oy + 3, 1, 1, '#ffe6a7');
+            this.px(gx,     oy + 5, 1, 1, '#ffe6a7');
+          } else {
+            this.px(gx + 9, oy, 2, 2, '#52b788');
+            this.px(gx + 9, oy + 1, 3, 5, '#e63946');
+            this.px(gx + 11, oy + 4, 2, 3, '#e63946');
+            this.px(gx + 10, oy + 3, 1, 1, '#ffe6a7');
+            this.px(gx + 11, oy + 5, 1, 1, '#ffe6a7');
+          }
+        } else if (oid === 'stripe_sweater') {
+          this.px(gx + 3, oy + 1, 6, 6, '#e07a5f');
+          this.px(gx + 3, oy + 2, 6, 1, '#fff3d6');
+          this.px(gx + 3, oy + 4, 6, 1, '#f4a261');
+        }
+        return;
+      }
+
+      // === 8. 挠头 (scratch_ear)：围巾与披风下移 1px 贴合脖颈(oy+5)，不压歪着的下巴！ ===
+      if (st === 'scratch_ear') {
+        const kick = Math.floor(t * 14) % 2;
+        const hx = flip ? gx + 1 : gx + 5;
+        if (oid === 'red_scarf') {
+          const sx = flip ? gx + 2 : gx + 6;
+          this.px(sx, oy + 5, 4, 2, '#e63946');
+          this.px(sx + 1, oy + 5, 1, 1, '#ffffff');
+          this.px(sx + 3, oy + 5, 1, 1, '#ffffff');
+          this.px(flip ? gx + 1 : gx + 9, oy + 6, 2, 2, '#e63946');
+        } else if (oid === 'bowtie') {
+          const bx = flip ? gx + 2 : gx + 7;
+          this.px(bx, oy + 5, 3, 2, '#e63946');
+          this.px(bx + 1, oy + 5, 1, 2, '#ff8fa3');
+        } else if (oid === 'berry_cape') {
+          if (!flip) {
+            this.px(gx + 5, oy + 5, 5, 1, '#52b788');
+            this.px(gx + 1, oy + 5, 5, 3, '#e63946');
+            this.px(gx + 5, oy + 6, 5, 2, '#e63946');
+            this.px(gx + 3, oy + 6, 1, 1, '#ffe6a7');
+            this.px(gx + 7, oy + 7, 1, 1, '#ffe6a7');
+            this.px(gx + 2, oy + 7, 1, 1, '#ffe6a7');
+            this.px(gx + 2, oy + 4 - kick, 2, 3, cat.palette.body);
+            this.px(gx + 4, oy + 2 - kick, 2, 2, cat.palette.belly);
+          } else {
+            this.px(gx + 2, oy + 5, 5, 1, '#52b788');
+            this.px(gx + 6, oy + 5, 5, 3, '#e63946');
+            this.px(gx + 2, oy + 6, 5, 2, '#e63946');
+            this.px(gx + 8, oy + 6, 1, 1, '#ffe6a7');
+            this.px(gx + 4, oy + 7, 1, 1, '#ffe6a7');
+            this.px(gx + 9, oy + 7, 1, 1, '#ffe6a7');
+            this.px(gx + 8, oy + 4 - kick, 2, 3, cat.palette.body);
+            this.px(gx + 6, oy + 2 - kick, 2, 2, cat.palette.belly);
+          }
+        } else if (oid === 'stripe_sweater') {
+          if (!flip) {
+            this.px(gx + 6, oy + 5, 4, 3, '#e07a5f');
+            this.px(gx + 4, oy + 5, 2, 3, '#e07a5f');
+            this.px(gx + 4, oy + 6, 6, 1, '#fff3d6');
+            this.px(gx + 5, oy + 7, 5, 1, '#f4a261');
+          } else {
+            this.px(gx + 2, oy + 5, 4, 3, '#e07a5f');
+            this.px(gx + 6, oy + 5, 2, 3, '#e07a5f');
+            this.px(gx + 2, oy + 6, 6, 1, '#fff3d6');
+            this.px(gx + 2, oy + 7, 5, 1, '#f4a261');
+          }
+        } else if (oid === 'cool_shades') {
+          drawSideShadesAt(hx, 6, oy + 2, flip);
+        } else if (oid === 'wizard_hat') {
+          drawWizardHatAt(hx + 3, oy, 8);
+        }
+        return;
+      }
+
+      // === 9. 抬屁股伸腰 (stretch) ===
+      if (st === 'stretch') {
+        const s = Math.sin(t * 2.5) > 0 ? 1 : 0;
+        if (oid === 'red_scarf') {
+          this.px(gx + 4, oy + 4, 2, 3, '#e63946');
+          this.px(gx + 3, oy + 5, 3, 2, '#e63946');
+          this.px(gx + 4, oy + 5, 1, 1, '#ffffff');
+          this.px(gx + 5, oy + 6, 2, 1, '#e63946');
+        } else if (oid === 'bowtie') {
+          this.px(gx + 2, oy + 6, 3, 2, '#e63946');
+          this.px(gx + 3, oy + 6, 1, 2, '#ff8fa3');
+        } else if (oid === 'berry_cape') {
+          this.px(gx + 3, oy + 4, 2, 3, '#52b788');
+          this.px(gx + 4, oy + 4, 4, 4, '#e63946');
+          this.px(gx + 7, oy + 1 - s, 5, 6, '#e63946');
+          this.px(gx + 5, oy + 5, 1, 1, '#ffe6a7');
+          this.px(gx + 8, oy + 3 - s, 1, 1, '#ffe6a7');
+          this.px(gx + 10, oy + 5 - s, 1, 1, '#ffe6a7');
+        } else if (oid === 'stripe_sweater') {
+          this.px(gx + 4, oy + 4, 4, 3, '#e07a5f');
+          this.px(gx + 7, oy + 2 - s, 4, 4, '#e07a5f');
+          this.px(gx + 5, oy + 5, 2, 1, '#fff3d6');
+          this.px(gx + 7, oy + 3 - s, 4, 1, '#fff3d6');
+          this.px(gx + 7, oy + 5 - s, 4, 1, '#f4a261');
+        } else if (oid === 'cool_shades') {
+          drawSideShadesAt(gx + 1, 5, oy + 3, true);
+        } else if (oid === 'wizard_hat') {
+          drawWizardHatAt(gx + 3.5, oy + 1, 7);
+        }
+        return;
+      }
+
+      // === 10. 哈气 (hiss) ===
+      if (st === 'hiss') {
+        const tr = Math.floor(t * 20) % 2;
+        const bx = gx + tr;
+        const hx = flip ? bx - 2 : bx + 7;
+        const hy = oy + 1;
+        if (oid === 'red_scarf') {
+          const sx = flip ? bx + 3 : bx + 6;
+          this.px(sx, oy + 4, 3, 2, '#e63946');
+          this.px(sx + 1, oy + 4, 1, 1, '#ffffff');
+          this.px(flip ? sx + 2 : sx - 1, oy + 5, 2, 2, '#e63946');
+        } else if (oid === 'bowtie') {
+          const btx = flip ? bx + 3 : bx + 6;
+          this.px(btx, oy + 5, 3, 2, '#e63946');
+          this.px(btx + 1, oy + 5, 1, 2, '#ff8fa3');
+        } else if (oid === 'berry_cape') {
+          this.px(bx + 3, oy - 1, 5, 2, '#e63946');
+          if (!flip) {
+            this.px(bx + 1, oy + 1, 6, 5, '#e63946');
+            this.px(bx + 6, oy + 1, 1, 5, '#52b788');
+            this.px(bx + 4, oy, 1, 1, '#ffe6a7');
+            this.px(bx + 2, oy + 3, 1, 1, '#ffe6a7');
+            this.px(bx + 5, oy + 4, 1, 1, '#ffe6a7');
+          } else {
+            this.px(bx + 5, oy + 1, 5, 5, '#e63946');
+            this.px(bx + 5, oy + 1, 1, 5, '#52b788');
+            this.px(bx + 5, oy, 1, 1, '#ffe6a7');
+            this.px(bx + 8, oy + 3, 1, 1, '#ffe6a7');
+            this.px(bx + 6, oy + 4, 1, 1, '#ffe6a7');
+          }
+        } else if (oid === 'stripe_sweater') {
+          this.px(bx + 3, oy, 5, 1, '#e07a5f');
+          this.px(flip ? bx + 5 : bx + 1, oy + 1, flip ? 5 : 6, 5, '#e07a5f');
+          this.px(flip ? bx + 5 : bx + 1, oy + 2, flip ? 5 : 6, 1, '#fff3d6');
+          this.px(flip ? bx + 5 : bx + 1, oy + 4, flip ? 5 : 6, 1, '#f4a261');
+        } else if (oid === 'cool_shades') {
+          this.px(hx + 1, hy + 1, 5, 2, '#111111');
+          this.px(hx + 1, hy + 1, 1, 1, '#90e0ef');
+          this.px(hx + 4, hy + 1, 1, 1, '#90e0ef');
+        } else if (oid === 'wizard_hat') {
+          drawWizardHatAt(hx + 3.5, hy - 1, 9);
+        }
+        return;
+      }
+
+      // === 11. 蓄力起跳 (jump_prep) ===
+      if (st === 'jump_prep') {
+        const wiggle = Math.floor(t * 14) % 2;
+        const bx = gx + 1;
+        const hx = flip ? bx - 2 : bx + 6;
+        if (oid === 'red_scarf') {
+          const sx = flip ? bx + 2 : bx + 5;
+          this.px(sx, oy + 3, 3, 2, '#e63946');
+          this.px(sx + 1, oy + 3, 1, 1, '#ffffff');
+          this.px(flip ? sx + 2 : sx - 1, oy + 4, 2, 2, '#e63946');
+        } else if (oid === 'bowtie') {
+          const btx = flip ? bx + 1 : bx + 6;
+          this.px(btx, oy + 5, 3, 2, '#e63946');
+          this.px(btx + 1, oy + 5, 1, 2, '#ff8fa3');
+        } else if (oid === 'berry_cape') {
+          if (!flip) {
+            this.px(bx + 5, oy + 3, 2, 2, '#52b788');
+            this.px(bx + 4, oy + 4, 4, 3, '#e63946');
+            this.px(bx, oy + 2 + wiggle, 5, 5, '#e63946');
+            this.px(bx + 2, oy + 3 + wiggle, 1, 1, '#ffe6a7');
+            this.px(bx + 5, oy + 5, 1, 1, '#ffe6a7');
+          } else {
+            this.px(bx + 3, oy + 3, 2, 2, '#52b788');
+            this.px(bx + 2, oy + 4, 4, 3, '#e63946');
+            this.px(bx + 5, oy + 2 + wiggle, 5, 5, '#e63946');
+            this.px(bx + 7, oy + 3 + wiggle, 1, 1, '#ffe6a7');
+            this.px(bx + 4, oy + 5, 1, 1, '#ffe6a7');
+          }
+        } else if (oid === 'stripe_sweater') {
+          if (!flip) {
+            this.px(bx + 4, oy + 4, 4, 3, '#e07a5f');
+            this.px(bx + 1, oy + 2 + wiggle, 4, 4, '#e07a5f');
+            this.px(bx + 1, oy + 3 + wiggle, 4, 1, '#fff3d6');
+            this.px(bx + 4, oy + 5, 4, 1, '#fff3d6');
+            this.px(bx + 1, oy + 5 + wiggle, 3, 1, '#f4a261');
+          } else {
+            this.px(bx + 2, oy + 4, 4, 3, '#e07a5f');
+            this.px(bx + 5, oy + 2 + wiggle, 4, 4, '#e07a5f');
+            this.px(bx + 5, oy + 3 + wiggle, 4, 1, '#fff3d6');
+            this.px(bx + 2, oy + 5, 4, 1, '#fff3d6');
+            this.px(bx + 6, oy + 5 + wiggle, 3, 1, '#f4a261');
+          }
+        } else if (oid === 'cool_shades') {
+          drawSideShadesAt(hx, 6, oy, flip);
+        } else if (oid === 'wizard_hat') {
+          drawWizardHatAt(hx + 3, oy - 2, 8);
+        }
+        return;
+      }
+
+      // === 12. 走路 / 跑酷 / 飞跃 / 追逐默认侧身姿势 ===
+      const isOther = (st === 'stress' || st === 'sick' || st === 'standoff' || st === 'crab_walk' || st === 'catnip_high' || st === 'grapple');
+      if (!isOther) {
+        const hx = flip ? gx - 1 : gx + 7;
+        if (oid === 'red_scarf') {
+          if (!flip) {
+            this.px(gx + 7, by + 3, 2, 3, '#e63946');
+            this.px(gx + 8, by + 4, 3, 2, '#e63946');
+            this.px(gx + 8, by + 4, 1, 1, '#ffffff');
+            this.px(gx + 10, by + 4, 1, 1, '#ffffff');
+            this.px(gx + 5, by + 4, 2, 1, '#e63946');
+            this.px(gx + 4, by + 5, 2, 1, '#e63946');
+          } else {
+            this.px(gx + 3, by + 3, 2, 3, '#e63946');
+            this.px(gx + 1, by + 4, 3, 2, '#e63946');
+            this.px(gx + 3, by + 4, 1, 1, '#ffffff');
+            this.px(gx + 1, by + 4, 1, 1, '#ffffff');
+            this.px(gx + 5, by + 4, 2, 1, '#e63946');
+            this.px(gx + 6, by + 5, 2, 1, '#e63946');
+          }
+        } else if (oid === 'bowtie') {
+          const btx = flip ? gx : gx + 9;
+          this.px(btx, by + 5, 3, 2, '#e63946');
+          this.px(btx + 1, by + 5, 1, 2, '#ff8fa3');
+        } else if (oid === 'berry_cape') {
+          const cx0 = flip ? gx + 4 : gx + 1;
+          this.px(flip ? gx + 4 : gx + 6, by + 2, 2, 4, '#52b788');
+          this.px(cx0, by + 2, 6, 4 - squishY, '#e63946');
+          this.px(cx0 + 1, by + 3, 1, 1, '#ffe6a7');
+          this.px(cx0 + 4, by + 4, 1, 1, '#ffe6a7');
+        } else if (oid === 'stripe_sweater') {
+          const sx0 = flip ? gx + 4 : gx + 2;
+          this.px(sx0, by + 2, 6, 5 - squishY, '#e07a5f');
+          this.px(sx0, by + 3, 6, 1, '#fff3d6');
+          this.px(sx0, by + 5, 6, 1, '#f4a261');
+        } else if (oid === 'cool_shades') {
+          drawSideShadesAt(hx, 6, by + 1, flip);
+        } else if (oid === 'wizard_hat') {
+          drawWizardHatAt(hx + 3, by - 1, 8);
+        }
+        return;
+      }
+
+      drawDefaultFromAnchor();
     }
 
     drawFightCloud(fight, t) {
