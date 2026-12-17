@@ -3433,13 +3433,12 @@
         const insideNow = cat.x >= o.minX - 1 && cat.x <= o.maxX + 1 && cat.y >= o.minY - 1 && cat.y <= o.maxY + 1;
         if (!hitLook && !insideNow) continue;
 
-        // 1) 低矮家具挡路：评估是否帅气一跃「跳过去」！
+        // 1) 低矮家具挡路：日常走路一律优雅贴地绕开！仅在发疯跑酷(zoomies)/逃跑(flee)时极低概率跨跳，告别动不动就满地乱跳！
         const distToGoal = dist(cat.x, cat.y, targetX, targetY);
-        const canVault = o.jumpable && (cat.vaultCd || 0) <= 0 && cat.state !== 'crab_walk' && distToGoal > 16 && !insideNow;
+        const isFrantic = cat.state === 'zoomies' || cat.state === 'flee';
+        const canVault = isFrantic && o.jumpable && (cat.vaultCd || 0) <= 0 && distToGoal > 18 && !insideNow;
         if (canVault) {
-          const vaultProb = (cat.state === 'zoomies' || cat.state === 'chase_mouse' || cat.state === 'flee') ? 0.65 : 0.36;
-          if (Math.random() < vaultProb) {
-            // 沿前进方向寻找跨过该家具对面的安全落脚点
+          if (Math.random() < 0.14) {
             let land = null;
             for (let stepD = 18; stepD <= 36; stepD += 3) {
               const lx = cat.x + ux * stepD;
@@ -3451,8 +3450,8 @@
               }
             }
             if (land) {
-              cat.vaultCd = 2.8;
-              this._startJump(cat, land, cat.state, 13, null, {
+              cat.vaultCd = 6.5;
+              this._startJump(cat, land, cat.state, 12, null, {
                 skipPrep: true,
                 forceSuccess: true,
                 vaultResume: {
@@ -3464,8 +3463,7 @@
               return { vx: 0, vy: 0, vaulted: true };
             }
           } else {
-            // 本次选择贴地绕开，给个短暂冷却避免每帧连抽跳跃
-            cat.vaultCd = 1.2;
+            cat.vaultCd = 3.5;
           }
         }
 
@@ -4596,8 +4594,8 @@
         return;
       }
 
-      // 7. 根据 I/E 与大床/天气偏好决定是否前往全屋任意高台/纸箱（覆盖所有加购沙发/大床/猫爬架/新厅大窗与空中长猫道！）
-      if (Math.random() < (isCold ? 0.64 : isHot ? 0.32 : mod.soloPerchChance)) {
+      // 7. 根据 I/E 与大床/天气偏好决定是否前往全屋任意高台/纸箱（温和克制跳高频率，只在真想上高台时才起跳！）
+      if (Math.random() < (isCold ? 0.42 : isHot ? 0.16 : mod.soloPerchChance * 0.52)) {
         const perchSpots = mod.isE
           ? [...this._getSpotIdsByRole('sofa'), ...this._getSpotIdsByRole('treeMid'), ...this._getSpotIdsByRole('treeTop'), ...(isCold ? [] : ['windowSill'])]
           : [...this._getSpotIdsByRole('box'), ...this._getSpotIdsByRole('treeTop'), ...this._getSpotIdsByRole('treeMid'), ...this._getSpotIdsByRole('sofa'), ...(isCold ? [] : ['wallShelf', 'windowSill'])];
@@ -4719,36 +4717,48 @@
         }
       }
 
-      // 🧭 V0.7.0 防卡死自动脱困检测：地板移动状态若连续 1.3s 几乎原地卡死 (<2.5px)，自动轻跳/重选空旷落点脱困！
+      // 🧭 V0.7.0 修正版防卡死脱困检测：按 1.6 秒真实总位移判定（彻底修复高刷新率逐帧误判导致猫咪动不动原地起跳的 BUG！脱困改用平滑重选步行目标，绝不乱跳！）
       const movingFloorStates = (
         cat.state === 'wander' || cat.state === 'zoomies' ||
         cat.state === 'play_run' || cat.state === 'play_chase' ||
         cat.state === 'chase_mouse' || cat.state === 'crab_walk'
       );
       if (movingFloorStates && cat.z < 1 && !cat.jump) {
-        const moved = dist(cat.x, cat.y, cat._lastPosX || cat.x, cat._lastPosY || cat.y);
-        if (moved < 0.15) {
-          cat._stuckTimer = (cat._stuckTimer || 0) + dt;
-          if (cat._stuckTimer >= 1.3) {
-            cat._stuckTimer = 0;
-            const freePt = this._pickClearFloorPoint(
-              clamp(cat.x + rand(-24, 24), C.FLOOR_BOUNDS.minX + 4, C.FLOOR_BOUNDS.maxX - 4),
-              clamp(cat.y + rand(-18, 18), C.FLOOR_BOUNDS.minY + 4, C.FLOOR_BOUNDS.maxY - 6),
-              16, 12, cat.id
-            );
-            this._startJump(cat, freePt, cat.state === 'wander' ? 'wander' : 'sit', 10, null, { skipPrep: true, forceSuccess: true });
-            cat.targetX = freePt.x;
-            cat.targetY = freePt.y;
-            return;
-          }
-        } else {
+        if (!Number.isFinite(cat._stuckSampleX)) {
+          cat._stuckSampleX = cat.x;
+          cat._stuckSampleY = cat.y;
           cat._stuckTimer = 0;
+        }
+        cat._stuckTimer = (cat._stuckTimer || 0) + dt;
+        if (cat._stuckTimer >= 1.6) {
+          const totalMoved = dist(cat.x, cat.y, cat._stuckSampleX, cat._stuckSampleY);
+          cat._stuckSampleX = cat.x;
+          cat._stuckSampleY = cat.y;
+          cat._stuckTimer = 0;
+          if (totalMoved < 2.8) {
+            // 确实原地被家具或同伴死死顶住了 → 平滑换一个空旷步行目标或坐下休息（绝不乱起跳！）
+            if (cat.state === 'wander' && !cat.pendingJump && !cat.pendingFloorGoal) {
+              const freePt = this._pickClearFloorPoint(
+                clamp(cat.x + rand(-28, 28), C.FLOOR_BOUNDS.minX + 4, C.FLOOR_BOUNDS.maxX - 4),
+                clamp(cat.y + rand(-20, 20), C.FLOOR_BOUNDS.minY + 4, C.FLOOR_BOUNDS.maxY - 6),
+                16, 12, cat.id
+              );
+              cat.targetX = freePt.x;
+              cat.targetY = freePt.y;
+              cat.stateTimer = Math.max(cat.stateTimer || 4, 4);
+            } else {
+              cat.pendingFloorGoal = null;
+              cat.pendingJump = null;
+              cat.state = 'sit';
+              cat.stateTimer = rand(3.5, 6.0);
+            }
+          }
         }
       } else {
         cat._stuckTimer = 0;
+        cat._stuckSampleX = cat.x;
+        cat._stuckSampleY = cat.y;
       }
-      cat._lastPosX = cat.x;
-      cat._lastPosY = cat.y;
 
       // 生理数值自然变化（更加佛系舒缓的养猫节奏，减少频繁吃喝拉屎！）
       const isDoraCat = Boolean(cat.breedMeta && cat.breedMeta.specialDora);

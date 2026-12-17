@@ -115,17 +115,27 @@
 
       btnWand.classList.toggle('active', game.wandMode || (game.rcMouse && game.rcMouse.active));
 
-      // 🏡 横向全景滑屏按钮 & 🛠️ 装修模式状态同步
+      // 🏡 横向全景滑屏按钮 & 🛠️ 装修模式状态同步（左上角上emoji下文字竖排图标栏！）
       if (btnEditLayout) {
         btnEditLayout.classList.toggle('active', Boolean(game.editMode));
-        btnEditLayout.innerHTML = game.editMode ? '<span>✅ 装修中</span><span>✓</span>' : '<span>🛠️ 装修</span><span>›</span>';
+        btnEditLayout.innerHTML = game.editMode
+          ? '<span class="li-ico">✅</span><span class="li-txt">装修中</span>'
+          : '<span class="li-ico">🛠️</span><span class="li-txt">装修</span>';
       }
       if (btnHospital) {
         const sickCnt = game.cats.filter((c) => c.sick && c.state !== 'at_vet').length;
         const vetCnt = game.cats.filter((c) => c.state === 'at_vet').length;
         btnHospital.classList.toggle('sick-alert', sickCnt > 0);
         if (hospitalBadge) {
-          hospitalBadge.textContent = sickCnt > 0 ? `!${sickCnt}` : (vetCnt > 0 ? `${vetCnt}住` : '›');
+          if (sickCnt > 0) {
+            hospitalBadge.style.display = 'flex';
+            hospitalBadge.textContent = `!${sickCnt}`;
+          } else if (vetCnt > 0) {
+            hospitalBadge.style.display = 'flex';
+            hospitalBadge.textContent = `${vetCnt}住`;
+          } else {
+            hospitalBadge.style.display = 'none';
+          }
         }
       }
       if (editToolbar) {
@@ -144,19 +154,20 @@
         btnWeatherQuick.classList.toggle('hot', indoor >= 30 || Boolean(game.furniture.heater && game.heaterOn));
       }
       if (btnHeaterQuick) {
-        btnHeaterQuick.style.display = game.furniture.heater ? 'inline-flex' : 'none';
-        btnHeaterQuick.textContent = game.heaterOn ? '🔥 暖炉开' : '🔥 暖炉关';
+        btnHeaterQuick.style.display = game.furniture.heater ? 'flex' : 'none';
+        btnHeaterQuick.innerHTML = `<span class="li-ico">🔥</span><span class="li-txt">${game.heaterOn ? '暖炉开' : '暖炉关'}</span>`;
         btnHeaterQuick.classList.toggle('hot', Boolean(game.heaterOn));
       }
       if (btnAirConQuick) {
-        btnAirConQuick.style.display = game.furniture.airCon ? 'inline-flex' : 'none';
+        btnAirConQuick.style.display = game.furniture.airCon ? 'flex' : 'none';
         const rawMode = game.airConMode || 'off';
         const effMode = game.getAirConMode ? game.getAirConMode() : rawMode;
-        btnAirConQuick.textContent =
-          rawMode === 'cool' ? '❄️ 制冷22°'
-            : rawMode === 'heat' ? '☀️ 制热25°'
-              : rawMode === 'auto' ? (effMode === 'heat' ? '🍃 自动制热' : effMode === 'cool' ? '🍃 自动制冷' : '🍃 恒温24°')
-                : '❄️ 空调关';
+        const acIco = rawMode === 'heat' ? '☀️' : (rawMode === 'auto' ? '🍃' : '❄️');
+        const acTxt = rawMode === 'cool' ? '制冷22°'
+          : rawMode === 'heat' ? '制热25°'
+            : rawMode === 'auto' ? (effMode === 'heat' ? '自制热' : effMode === 'cool' ? '自制冷' : '恒温24°')
+              : '空调关';
+        btnAirConQuick.innerHTML = `<span class="li-ico">${acIco}</span><span class="li-txt">${acTxt}</span>`;
         btnAirConQuick.classList.toggle('active', rawMode === 'cool' || (rawMode === 'auto' && effMode !== 'heat'));
         btnAirConQuick.classList.toggle('hot', rawMode === 'heat' || (rawMode === 'auto' && effMode === 'heat'));
       }

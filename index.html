@@ -741,55 +741,59 @@
     .stage-left-dock {
       position: absolute;
       top: 8px;
-      left: 8px;
+      left: 7px;
       z-index: 6;
       display: flex;
       flex-direction: column;
-      align-items: flex-start;
-      gap: 5px;
-      max-width: 72%;
-    }
-    .stage-left-row {
-      display: flex;
       align-items: center;
-      gap: 4px;
-      flex-wrap: wrap;
+      gap: 5px;
     }
-    .left-drawer {
+    .left-icon-btn {
+      position: relative;
+      width: 44px;
+      height: 40px;
+      padding: 2px 2px 3px;
+      border-radius: 10px;
+      border: 1.5px solid rgba(255, 230, 167, 0.45);
+      background: rgba(54, 36, 28, 0.86);
+      color: #fff3d6;
+      cursor: pointer;
       display: flex;
       flex-direction: column;
-      align-items: flex-start;
-      gap: 4px;
-      padding: 5px;
-      border-radius: 12px;
-      background: rgba(38, 24, 19, 0.84);
-      border: 1px solid rgba(255, 230, 167, 0.35);
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.32);
-    }
-    .left-drawer.collapsed { display: none; }
-    .drawer-btn {
-      min-width: 74px;
-      height: 26px;
-      padding: 0 9px;
-      border-radius: 8px;
-      border: 1px solid rgba(255, 230, 167, 0.42);
-      background: #4e3429;
-      color: #fff3d6;
-      font-size: 11px;
-      font-weight: 700;
-      cursor: pointer;
-      display: inline-flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 5px;
+      justify-content: center;
+      gap: 1px;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+      transition: transform 0.08s, background 0.15s;
     }
-    .drawer-btn:active { transform: scale(0.95); }
-    .drawer-btn.work { background: #b87e24; }
-    .drawer-btn.shop { background: #2f6c92; }
-    .drawer-btn.decor { background: #5a4a3f; }
-    .drawer-btn.decor.active { background: #2a9d8f; border-color: #72efdd; }
-    .drawer-btn.hospital { background: #2d7a64; }
-    .drawer-btn.sick-alert { background: #c1121f; border-color: #ffccd5; }
+    .left-icon-btn:active { transform: scale(0.94); }
+    .left-icon-btn .li-ico { font-size: 16px; line-height: 1.05; }
+    .left-icon-btn .li-txt { font-size: 9.5px; font-weight: 700; line-height: 1; white-space: nowrap; }
+    .left-icon-btn.work { background: rgba(184, 126, 36, 0.9); }
+    .left-icon-btn.shop { background: rgba(47, 108, 146, 0.9); }
+    .left-icon-btn.decor { background: rgba(90, 74, 63, 0.88); }
+    .left-icon-btn.decor.active { background: #2a9d8f; border-color: #72efdd; }
+    .left-icon-btn.hospital { background: rgba(45, 122, 100, 0.9); }
+    .left-icon-btn.sick-alert { background: #c1121f; border-color: #ffccd5; }
+    .left-icon-btn.hot { background: rgba(217, 93, 57, 0.92); border-color: #ffd166; }
+    .left-icon-btn.active { background: rgba(42, 157, 143, 0.92); border-color: #72efdd; }
+    .left-badge {
+      position: absolute;
+      top: -4px;
+      right: -4px;
+      min-width: 15px;
+      height: 15px;
+      padding: 0 3px;
+      border-radius: 99px;
+      background: #e63946;
+      color: #fff;
+      font-size: 9px;
+      font-weight: 800;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid #261813;
+    }
 
     /* V0.7.0 商店多栏标签 + 子分类胶囊 + 顶部金色镇店精选卡片 */
     .shop-tab-bar {
@@ -1004,18 +1008,32 @@
       <canvas id="gameCanvas" width="144" height="204"></canvas>
       <div id="fxLayer" class="fx-layer"></div>
       <div class="stage-left-dock">
-        <div class="stage-left-row">
-          <button id="btnDrawerToggle" class="stage-chip" title="展开/收起左侧功能菜单">📂 菜单 ▾</button>
-          <button id="vetStatusChip" class="stage-chip active" style="display:none" title="查看宠物医院住院进度">🏥 住院中</button>
-        </div>
-        <div id="leftDrawer" class="left-drawer">
-          <button id="btnWork" class="drawer-btn work"><span>💼 打工</span><span>›</span></button>
-          <button id="btnShop" class="drawer-btn shop"><span>🛍️ 商店</span><span>›</span></button>
-          <button id="btnEditLayout" class="drawer-btn decor"><span>🛠️ 装修</span><span>›</span></button>
-          <button id="btnHospital" class="drawer-btn hospital"><span>🏥 医院</span><span id="hospitalBadge">›</span></button>
-          <button id="btnHeaterQuick" class="drawer-btn" style="display:none"><span>🔥 暖炉</span><span></span></button>
-          <button id="btnAirConQuick" class="drawer-btn" style="display:none"><span>❄️ 空调</span><span></span></button>
-        </div>
+        <button id="btnWork" class="left-icon-btn work" title="外出打工赚猫币">
+          <span class="li-ico">💼</span>
+          <span class="li-txt">打工</span>
+        </button>
+        <button id="btnShop" class="left-icon-btn shop" title="逛像素猫窝商店">
+          <span class="li-ico">🛍️</span>
+          <span class="li-txt">商店</span>
+        </button>
+        <button id="btnEditLayout" class="left-icon-btn decor" title="自由拖拽摆放与长按删除家具">
+          <span class="li-ico">🛠️</span>
+          <span class="li-txt">装修</span>
+        </button>
+        <button id="btnHospital" class="left-icon-btn hospital" title="像素宠物医院与健康体检">
+          <span id="hospitalBadge" class="left-badge"></span>
+          <span class="li-ico">🏥</span>
+          <span class="li-txt">医院</span>
+        </button>
+        <button id="btnHeaterQuick" class="left-icon-btn" style="display:none" title="开关小太阳电暖炉">
+          <span class="li-ico">🔥</span>
+          <span class="li-txt">暖炉关</span>
+        </button>
+        <button id="btnAirConQuick" class="left-icon-btn" style="display:none" title="切换壁挂变频空调模式">
+          <span class="li-ico">❄️</span>
+          <span class="li-txt">空调关</span>
+        </button>
+        <button id="vetStatusChip" class="stage-chip active" style="display:none" title="查看宠物医院住院进度">🏥 住院</button>
       </div>
       <button id="btnPanLeft" class="pan-arrow-btn left" title="向左滑动看主房间">◀</button>
       <button id="btnPanRight" class="pan-arrow-btn right" title="向右滑动看扩建新房间">▶</button>
