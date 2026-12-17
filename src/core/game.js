@@ -879,6 +879,8 @@
         outfitId: (saved && saved.outfitId) ? saved.outfitId : null,
         winkTimer: 0,
         winkCd: rand(10, 20),
+        sneezeAnim: 0,
+        sneezeCd: rand(6, 13),
         _stuckTimer: 0,
         _lastPosX: x,
         _lastPosY: y,
@@ -4550,6 +4552,39 @@
       if (cat.bubbleTimer > 0) {
         cat.bubbleTimer -= dt;
         if (cat.bubbleTimer <= 0) cat.bubble = null;
+      }
+      if ((cat.sneezeAnim || 0) > 0) {
+        cat.sneezeAnim = Math.max(0, cat.sneezeAnim - dt);
+      }
+      // 🤧 寒冷打喷嚏机制：室温偏低且没保暖时，猫猫会缩着身子时不时“阿嚏!”打喷嚏并喷出小白气！
+      if (
+        !cat.sick &&
+        !(cat.breedMeta && cat.breedMeta.specialDora) &&
+        this.isColdForCat(cat) &&
+        cat.state !== 'at_vet' && cat.state !== 'fight' && cat.state !== 'jump' &&
+        cat.state !== 'hide_box' && cat.state !== 'stress' && cat.state !== 'warm_heater'
+      ) {
+        const rate = cat.state === 'shiver' ? 2.1 : 1.0;
+        cat.sneezeCd = (cat.sneezeCd ?? rand(6, 12)) - dt * rate;
+        if (cat.sneezeCd <= 0) {
+          cat.sneezeCd = rand(9, 17);
+          cat.sneezeAnim = 0.65;
+          cat.squash = 0.25;
+          Audio.sneeze();
+          this._setBubble(cat, 'cold', 3.0);
+          const dir = cat.dir >= 0 ? 1 : -1;
+          for (let i = 0; i < 3; i++) {
+            this.particles.push({
+              type: 'dust',
+              x: cat.x + (dir > 0 ? 11 : 1),
+              y: cat.y - cat.z + 2,
+              vx: dir * rand(14, 26),
+              vy: rand(-8, 4),
+              life: 0.35,
+            });
+          }
+          this.spawnFloatingText(cat.x + 6, cat.y - cat.z - 12, '🤧 阿嚏! 好冷喵~', '#90e0ef');
+        }
       }
       // 😉 凯蒂猫专属定时抛 Wink 媚眼（附星光叮铃声 + 粉色小星星！）
       if (cat.breedMeta && cat.breedMeta.specialKitty) {

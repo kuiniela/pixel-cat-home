@@ -2520,6 +2520,16 @@
         this.px(gx + 8, crownY, 1, 1, '#ffd166');
       }
 
+      // 🤧 寒冷打喷嚏时嘴边喷出白色小气团（在黑边外绘制！）
+      if ((cat.sneezeAnim || 0) > 0) {
+        const puffX = cat.dir >= 0 ? gx + 12 : gx - 4;
+        const puffY = oy + 1;
+        this._deferredEffects.push(() => {
+          this.px(puffX, puffY, 3, 1, '#ffffff');
+          this.px(puffX + (cat.dir >= 0 ? 1 : -1), puffY + 2, 2, 1, '#caf0f8');
+        });
+      }
+
       // 刷出 1px 经典像素黑边 + 猫咪本体（以及延迟的 Zzz / 绿十字特效）
       this._endCatBuffer(!nightStealthActive);
 
