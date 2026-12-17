@@ -772,6 +772,7 @@
     .left-icon-btn.work { background: rgba(184, 126, 36, 0.9); }
     .left-icon-btn.shop { background: rgba(47, 108, 146, 0.9); }
     .left-icon-btn.bag { background: rgba(126, 87, 146, 0.9); }
+    .left-icon-btn.wardrobe { background: rgba(176, 82, 122, 0.92); }
     .left-icon-btn.decor { background: rgba(90, 74, 63, 0.88); }
     .left-icon-btn.decor.active { background: #2a9d8f; border-color: #72efdd; }
     .left-icon-btn.hospital { background: rgba(45, 122, 100, 0.9); }
@@ -1175,9 +1176,13 @@
           <span class="li-ico">🛍️</span>
           <span class="li-txt">商店</span>
         </button>
-        <button id="btnBag" class="left-icon-btn bag" title="打开背包查看已购家具、玩具、药品日用与套装">
+        <button id="btnBag" class="left-icon-btn bag" title="打开背包查看并使用已购家具、玩具、药品、日用与套装">
           <span class="li-ico">🎒</span>
           <span class="li-txt">背包</span>
+        </button>
+        <button id="btnWardrobe" class="left-icon-btn wardrobe" title="打开专属猫猫换装衣橱">
+          <span class="li-ico">👗</span>
+          <span class="li-txt">换装</span>
         </button>
         <button id="btnEditLayout" class="left-icon-btn decor" title="自由拖拽摆放与长按收回家具">
           <span class="li-ico">🛠️</span>
@@ -1247,6 +1252,7 @@
         <span>逗猫</span>
       </button>
       <button id="btnCats" class="act-btn cats">
+        <span id="badgeCats" class="badge">!</span>
         <span class="act-ico">🐾</span>
         <span>猫舍</span>
       </button>

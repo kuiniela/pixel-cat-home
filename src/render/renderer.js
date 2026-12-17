@@ -358,6 +358,62 @@
         this.px(wx + 2, 32, 42, 2, '#8d6e63');
         this.px(wx + 22, 35, 2, 3, '#e9ecef');
       }
+
+      // 🛡️ 高清隐形封窗纱网（零遮暗！100% 保留窗外美景与阳光通透度！）
+      const wScreen = game.windowScreen || 'none';
+      if (wScreen === 'steel' || wScreen === 'nylon') {
+        const sx0 = windowOpen ? (wx + 8) : (wx + 2);
+        const sw0 = windowOpen ? 30 : 42;
+        const sy0 = 16;
+        const sh0 = 34;
+        const isTorn = wScreen === 'nylon' && game.isNylonScreenTorn && game.isNylonScreenTorn();
+        if (wScreen === 'steel') {
+          // 超清隐形金刚网：极细腻微透银丝 + 精致钛银边与四角亮银铆钉（完全不挡光线！）
+          for (let gx0 = sx0 + 3; gx0 < sx0 + sw0 - 1; gx0 += 4) {
+            this.px(gx0, sy0 + 1, 1, sh0 - 2, 'rgba(232, 245, 255, 0.16)');
+          }
+          for (let gy0 = sy0 + 3; gy0 < sy0 + sh0 - 1; gy0 += 4) {
+            this.px(sx0 + 1, gy0, sw0 - 2, 1, 'rgba(232, 245, 255, 0.14)');
+          }
+          this.px(sx0, sy0, sw0, 1, 'rgba(218, 232, 244, 0.62)');
+          this.px(sx0, sy0 + sh0 - 1, sw0, 1, 'rgba(218, 232, 244, 0.62)');
+          this.px(sx0, sy0, 1, sh0, 'rgba(218, 232, 244, 0.62)');
+          this.px(sx0 + sw0 - 1, sy0, 1, sh0, 'rgba(218, 232, 244, 0.62)');
+          this.px(sx0, sy0, 2, 2, '#f8f9fa');
+          this.px(sx0 + sw0 - 2, sy0, 2, 2, '#f8f9fa');
+          this.px(sx0, sy0 + sh0 - 2, 2, 2, '#f8f9fa');
+          this.px(sx0 + sw0 - 2, sy0 + sh0 - 2, 2, 2, '#f8f9fa');
+          // 顶部轻微阳光高光点
+          this.px(sx0 + 4, sy0, 4, 1, 'rgba(255, 255, 255, 0.85)');
+        } else {
+          // 轻薄高透普通防蚊纱窗：柔和极细奶白网格（不挡光不灰暗！）
+          for (let gx0 = sx0 + 4; gx0 < sx0 + sw0 - 1; gx0 += 5) {
+            this.px(gx0, sy0 + 1, 1, sh0 - 2, 'rgba(255, 255, 255, 0.15)');
+          }
+          for (let gy0 = sy0 + 4; gy0 < sy0 + sh0 - 1; gy0 += 5) {
+            this.px(sx0 + 1, gy0, sw0 - 2, 1, 'rgba(255, 255, 255, 0.13)');
+          }
+          this.px(sx0, sy0, sw0, 1, 'rgba(255, 250, 240, 0.48)');
+          this.px(sx0, sy0 + sh0 - 1, sw0, 1, 'rgba(255, 250, 240, 0.48)');
+          this.px(sx0, sy0, 1, sh0, 'rgba(255, 250, 240, 0.48)');
+          this.px(sx0 + sw0 - 1, sy0, 1, sh0, 'rgba(255, 250, 240, 0.48)');
+          if (isTorn) {
+            // 抓破锯齿裂口 + 翻卷白纱须 + 顶部闪烁红 ! 修补提示
+            const hx = wx + 18;
+            this.px(hx, 30, 1, 7, 'rgba(255, 255, 255, 0.85)');
+            this.px(hx + 10, 29, 1, 8, 'rgba(255, 255, 255, 0.85)');
+            this.px(hx + 1, 29, 3, 1, '#ffffff');
+            this.px(hx + 6, 28, 3, 1, '#ffffff');
+            this.px(hx + 2, 37, 3, 1, '#ffffff');
+            this.px(hx + 7, 36, 3, 1, '#ffffff');
+            if (!curtainClosed && Math.floor(t * 3.2) % 2 === 0) {
+              this.px(wx + 21, 6, 3, 6, '#e63946');
+              this.px(wx + 22, 7, 1, 4, '#ffd166');
+              this.px(wx + 21, 13, 3, 2, '#e63946');
+            }
+          }
+        }
+      }
       // 窗台
       this.px(wx - 3, 52, 52, 4, '#c89b6e');
       this.px(wx - 3, 56, 52, 2, '#8d5b3e');
@@ -976,7 +1032,7 @@
       this.px(bx + 5, by - 5, 1, 3, '#ced4da');
 
       // 眼睛表情
-      const happyClosed = st === 'loaf' || st === 'warm_heater' || st === 'knead';
+      const happyClosed = st === 'loaf' || st === 'warm_heater' || st === 'knead' || st === 'window_breeze';
       const blink = (Math.floor(t * 2) % 9) === 0;
       if (happyClosed || (blink && !isScared)) {
         this.px(bx + 3, by - 4, 2, 1, dark);
@@ -1192,7 +1248,7 @@
       // 5) 通用立体圆滚滚国宝大熊猫（走路摇晃迈短腿 / 端坐卖萌 / 烤火 / 蓄力！）
       const isMoving = st === 'wander' || st === 'chase' || st === 'chase_mouse' || st === 'flee';
       const step = Math.floor(t * 5) % 2;
-      const blink = (Math.floor(t * 2) % 9) === 0 || st === 'loaf' || st === 'warm_heater';
+      const blink = (Math.floor(t * 2) % 9) === 0 || st === 'loaf' || st === 'warm_heater' || st === 'window_breeze';
       this.px(bx + 2, by + 2, 9, 7 - squishY, w);
       this.px(bx + 1, by + 2, 11, 2, bk);
       this.px(bx + 1, by + 4, 2, 3, bk);
@@ -1544,10 +1600,11 @@
     }
 
     drawCat(cat, game, t) {
-      // 打架烟雾团、住院不在家(at_vet)、钻进晃动纸箱(hide_box)、新领养应激躲箱内、或正在智能猫砂机舱内上厕所时不画整只猫！
+      // 打架烟雾团、住院不在家(at_vet)、溜去一楼绿化带(escaped)、钻进晃动纸箱(hide_box)、新领养应激躲箱内、或正在智能猫砂机舱内上厕所时不画整只猫！
       if (
         cat.state === 'fight' ||
         cat.state === 'at_vet' ||
+        cat.state === 'escaped' ||
         cat.state === 'hide_box' ||
         ((cat.state === 'poop' || cat.state === 'bury') && cat.inSmartLitterId) ||
         (cat.state === 'stress' && cat.spotId === 'cardboardBox')
@@ -1681,7 +1738,7 @@
         eye = '#ffe600';
       }
 
-      const gx = Math.round(cat.x);
+      const gx = Math.round(cat.x) + (cat.state === 'window_danger' ? Math.round(Math.sin(t * 14)) : 0);
       const gy = Math.round(cat.y);
       const oz = Math.round(cat.z);
       const oy = gy - oz;
@@ -2058,7 +2115,7 @@
         this.px(gx + 10, oy + 7, 2, 1, stripe);
         const zy = Math.floor((t * 1.6) % 7);
         this.drawZ(gx + 9, oy - 3 - zy);
-      } else if (cat.state === 'loaf') {
+      } else if (cat.state === 'loaf' || cat.state === 'window_breeze') {
         // 🍞 农民揣（揣手）：圆润吐司面包造型，两只前爪收进胸口！
         const br = Math.floor(t * 1.5) % 2;
         this.px(gx + 1, oy + 3 + squishY, 10, 6 - squishY, body);
@@ -2079,7 +2136,7 @@
         this.px(gx + 5, oy + 2 + squishY, 2, 1, '#2b211e');
         this.px(gx + 4, oy + 3 + squishY, 1, 1, '#ff9ebb');
         this.drawMoodTail(gx + 10, oy + 7, cat, t, 1);
-      } else if (cat.state === 'stand' || cat.state === 'watch_bird') {
+      } else if (cat.state === 'stand' || cat.state === 'watch_bird' || cat.state === 'window_danger') {
         // 👀 半身站立观望（狐獴站立）：后腿撑地、前爪垂胸前，尾巴自然贴地从背后伸出保持平衡！
         const facingLeft = cat.dir < 0;
         const look = Math.sin(t * 2.2) > 0 ? 0 : (facingLeft ? -1 : 1);
@@ -2645,6 +2702,21 @@
         this.drawAlphaCrown(cat, gx, oy, squishY, t);
       }
 
+      // 🌬️ 窗台眯眼吹风微风丝 + ⚠️ 未封窗惊险探头急闪红感叹号（绘制在黑边外层！）
+      if (cat.state === 'window_breeze') {
+        const w1 = Math.floor(t * 12) % 10;
+        this._deferredEffects.push(() => {
+          this.px(gx - 3 + w1, oy + 1, 5, 1, 'rgba(255,255,255,0.82)');
+          this.px(gx + ((w1 + 5) % 10), oy + 5, 4, 1, 'rgba(202,240,248,0.75)');
+        });
+      } else if (cat.state === 'window_danger' && Math.floor(t * 5) % 2 === 0) {
+        this._deferredEffects.push(() => {
+          this.px(gx + 5, oy - 14, 3, 6, '#e63946');
+          this.px(gx + 6, oy - 13, 1, 4, '#fff3b0');
+          this.px(gx + 5, oy - 7, 3, 2, '#e63946');
+        });
+      }
+
       // 🤧 寒冷打喷嚏时嘴边喷出白色小气团（在黑边外绘制！）
       if ((cat.sneezeAnim || 0) > 0) {
         const puffX = cat.dir >= 0 ? gx + 12 : gx - 4;
@@ -2708,13 +2780,13 @@
       if (isLying) {
         return { lying: true, bodyX: gx + 2, bodyY: oy + 3, bodyW: 9, bodyH: 5 };
       }
-      if (st === 'stand' || st === 'watch_bird' || st === 'scratch_furn') {
+      if (st === 'stand' || st === 'watch_bird' || st === 'scratch_furn' || st === 'window_danger') {
         return { headX: gx + 3, headY: oy - 5, headW: 6, eyeY: oy - 3, neckX: gx + 3, neckY: oy, neckW: 6, bodyX: gx + 3, bodyY: oy, bodyW: 6, bodyH: 7 };
       }
       if (st === 'sit' || st === 'wait_queue' || st === 'beg' || st === 'poop' || st === 'cuddle' || st === 'sniff_greet' || st === 'play_perch' || st === 'watch_tv' || st === 'play_piano' || st === 'eat_grass' || st === 'mouse_release' || st === 'groom' || st === 'chew_pause') {
         return { headX: gx + 2, headY: by - 1, headW: 8, eyeY: by + 1, neckX: gx + 2, neckY: by + 3, neckW: 8, bodyX: gx + 2, bodyY: by + 3, bodyW: 8, bodyH: 5 - squishY };
       }
-      if (st === 'loaf' || st === 'shiver' || st === 'warm_heater' || st === 'knead' || st === 'bury' || st === 'stress' || st === 'sick') {
+      if (st === 'loaf' || st === 'shiver' || st === 'warm_heater' || st === 'knead' || st === 'bury' || st === 'stress' || st === 'sick' || st === 'window_breeze') {
         return { headX: gx + 1, headY: oy - 1, headW: 7, eyeY: oy + 1, neckX: gx + 2, neckY: oy + 3, neckW: 8, bodyX: gx + 1, bodyY: oy + 3, bodyW: 10, bodyH: 5 };
       }
       if (st === 'eat' || st === 'drink') {
@@ -2808,11 +2880,11 @@
         const hop = isMoving ? (step ? -2 : 0) : 0;
         cx = isSleeping ? gx + 5.5 : gx + 6;
         headTopY = isSleeping ? (by + 4 + br) : (by - 4 + hop);
-      } else if (st === 'stand' || st === 'watch_bird' || st === 'scratch_furn') {
+      } else if (st === 'stand' || st === 'watch_bird' || st === 'scratch_furn' || st === 'window_danger') {
         const look = (st === 'stand' || st === 'watch_bird') ? (Math.sin(t * 2.2) > 0 ? 0 : (flip ? -1 : 1)) : 0;
         cx = gx + 6 + look;
         headTopY = oy - 6;
-      } else if (st === 'loaf' || st === 'shiver' || st === 'warm_heater' || st === 'knead' || st === 'bury') {
+      } else if (st === 'loaf' || st === 'shiver' || st === 'warm_heater' || st === 'knead' || st === 'bury' || st === 'window_breeze') {
         const sh = st === 'shiver' ? (Math.floor(t * 18) % 2) : 0;
         const dig = st === 'bury' ? (Math.floor(t * 10) % 2) : 0;
         cx = gx + 4 + sh;
@@ -3539,7 +3611,7 @@
       }
 
       // === 6. 踹手 (loaf / shiver / warm_heater / knead / bury) ===
-      if (st === 'loaf' || st === 'shiver' || st === 'warm_heater' || st === 'knead' || st === 'bury') {
+      if (st === 'loaf' || st === 'shiver' || st === 'warm_heater' || st === 'knead' || st === 'bury' || st === 'window_breeze') {
         const sh = st === 'shiver' ? (Math.floor(t * 18) % 2) : 0;
         const dig = st === 'bury' ? (Math.floor(t * 10) % 2) : 0;
         const lx = gx + sh;
@@ -3575,7 +3647,7 @@
       }
 
       // === 7. 站立 (stand / watch_bird / scratch_furn) ===
-      if (st === 'stand' || st === 'watch_bird' || st === 'scratch_furn') {
+      if (st === 'stand' || st === 'watch_bird' || st === 'scratch_furn' || st === 'window_danger') {
         const look = (st === 'stand' || st === 'watch_bird') ? (Math.sin(t * 2.2) > 0 ? 0 : (flip ? -1 : 1)) : 0;
         const hx = gx + 3 + look;
         if (oid === 'cool_shades') {
@@ -5082,6 +5154,17 @@
       p(5, 25, 10, 2, a); p(17, 25, 10, 2, a);
       if (iconKey === 'curtain_starry') { p(7, 11, 2, 2, a); p(21, 13, 2, 2, a); p(10, 21, 2, 2, t2); }
       if (iconKey === 'curtain_plaid') { p(5, 12, 10, 1, t2); p(17, 12, 10, 1, t2); p(5, 21, 10, 1, t2); p(17, 21, 10, 1, t2); }
+    } else if (iconKey === 'screen_nylon' || iconKey === 'screen_steel') {
+      const isSteel = iconKey === 'screen_steel';
+      p(4, 5, 24, 22, isSteel ? '#8d99ae' : '#c89b6e');
+      p(6, 7, 20, 18, '#9ad1f5');
+      p(9, 10, 7, 2, '#fffdf7');
+      for (let x = 8; x < 26; x += isSteel ? 3 : 4) p(x, 7, 1, 18, isSteel ? 'rgba(235,245,255,0.45)' : 'rgba(255,255,255,0.38)');
+      for (let y = 9; y < 25; y += isSteel ? 3 : 4) p(6, y, 20, 1, isSteel ? 'rgba(235,245,255,0.40)' : 'rgba(255,255,255,0.34)');
+      if (isSteel) {
+        p(5, 6, 3, 3, '#edf2f4'); p(24, 6, 3, 3, '#edf2f4');
+        p(5, 23, 3, 3, '#edf2f4'); p(24, 23, 3, 3, '#edf2f4');
+      }
     }
   };
 

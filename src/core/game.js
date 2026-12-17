@@ -27,7 +27,7 @@
     constructor() {
       this.coins = C.INITIAL_COINS;
       this.goldFish = C.INITIAL_GOLDFISH;
-      this.inventory = { renameCards: 0, litterBags: 0 };
+      this.inventory = { renameCards: 0, litterBags: 0, catnip: 0, catnipBall: 0, hairballGel: 0, catMeds: 0, freezeDried: 0, catSlotCards: 0 };
       this.furniture = {
         fishTank: false,
         castleTree: false,
@@ -63,7 +63,7 @@
       this.airConOn = false;
       this.airConMode = 'off'; // 'off' | 'auto' | 'cool' | 'heat'
       // 家具耐久度（猫在沙发/猫爬架磨爪会慢慢消耗，破损后可花猫币修补）
-      this.durability = { sofa: 100, tree: 100, bed: 100 };
+      this.durability = { sofa: 100, tree: 100, bed: 100, screen: 100 };
 
       // IP 实时天气与气温系统（带平滑温控室内气温模拟：暖炉恒温上限 23°C，空调自动制冷/制热恒温 24°C！）
       this.weatherMode = 'auto'; // 'auto' | 'sunny' | 'hot' | 'rain' | 'snow' | 'storm'
@@ -155,10 +155,12 @@
       this._dynamicSpotIds = [];
       this.furnitureLayout = this._makeDefaultLayout();
 
-      // 🪟 V0.7.0 窗户开关 + 窗帘拉合与换装 + 屋内新风系统 + 飞鸟/飞虫/爬虫互动
+      // 🪟 V0.7.0 窗户开关 + 窗帘拉合与换装 + 两档封窗纱网 + 屋内新风系统 + 飞鸟/飞虫/爬虫互动
       this.curtainClosed = false;
       this.curtainStyle = 'linen_cream';
       this.ownedCurtains = ['linen_cream'];
+      this.windowScreen = 'none'; // 'none' | 'nylon' | 'steel'
+      this.ownedScreens = [];
       this.windowOpen = false;
       this.freshAir = 92;
       this.indoorCritters = [];
@@ -1110,6 +1112,7 @@
         this.outfitInventory[oid] = Math.max(2, this.outfitInventory[oid] || 0);
       }
       this.ownedCurtains = Object.keys(C.CURTAIN_STYLES || { linen_cream: 1 });
+      this.ownedScreens = ['nylon', 'steel'];
       this.syncOutfitInventory();
       this.water = C.WATER_MAX;
       this.airConMode = 'auto';
@@ -1297,7 +1300,10 @@
       if (save && Array.isArray(save.cats) && save.cats.length > 0) {
         this.coins = typeof save.coins === 'number' ? save.coins : C.INITIAL_COINS;
         this.goldFish = typeof save.goldFish === 'number' ? save.goldFish : C.INITIAL_GOLDFISH;
-        this.inventory = Object.assign({ renameCards: 0, litterBags: 0 }, save.inventory || {});
+        this.inventory = Object.assign(
+          { renameCards: 0, litterBags: 0, catnip: 0, catnipBall: 0, hairballGel: 0, catMeds: 0, freezeDried: 0, catSlotCards: 0 },
+          save.inventory || {}
+        );
         this.furniture = Object.assign(
           {
             fishTank: false, castleTree: false, waterFountain: false,
@@ -1315,7 +1321,7 @@
         this.airConOn = Boolean(save.airConOn && this.furniture.airCon);
         this.airConMode = this.furniture.airCon ? (save.airConMode || (this.airConOn ? 'auto' : 'off')) : 'off';
         this.airConOn = this.airConMode !== 'off';
-        this.durability = Object.assign({ sofa: 100, tree: 100, bed: 100 }, save.durability || {});
+        this.durability = Object.assign({ sofa: 100, tree: 100, bed: 100, screen: 100 }, save.durability || {});
         this.weatherMode = save.weatherMode || 'auto';
         if (this.weatherMode !== 'auto') {
           this._applyManualWeather(this.weatherMode);
@@ -1354,6 +1360,8 @@
         this.curtainStyle = (save.curtainStyle && C.CURTAIN_STYLES && C.CURTAIN_STYLES[save.curtainStyle])
           ? save.curtainStyle
           : 'linen_cream';
+        this.ownedScreens = Array.isArray(save.ownedScreens) ? Array.from(new Set(save.ownedScreens)) : [];
+        this.windowScreen = (save.windowScreen === 'steel' || save.windowScreen === 'nylon') ? save.windowScreen : 'none';
         this.windowOpen = Boolean(save.windowOpen);
         this.freshAir = typeof save.freshAir === 'number' ? clamp(save.freshAir, 0, 100) : 92;
         this.indoorCritters = [];
@@ -1421,6 +1429,7 @@
           sofa: Math.round(this.durability.sofa),
           tree: Math.round(this.durability.tree),
           bed: Math.round(this.durability.bed),
+          screen: Math.round(typeof this.durability.screen === 'number' ? this.durability.screen : 100),
         },
         weatherMode: this.weatherMode,
         food: Math.round(this.food),
@@ -1439,6 +1448,8 @@
         curtainClosed: Boolean(this.curtainClosed),
         curtainStyle: this.curtainStyle || 'linen_cream',
         ownedCurtains: this.ownedCurtains || ['linen_cream'],
+        windowScreen: this.windowScreen || 'none',
+        ownedScreens: this.ownedScreens || [],
         windowOpen: Boolean(this.windowOpen),
         freshAir: Math.round(Number.isFinite(this.freshAir) ? this.freshAir : 92),
         timeMode: this.timeMode,
@@ -1504,7 +1515,7 @@
       Platform.clearSave();
       this.coins = C.INITIAL_COINS;
       this.goldFish = C.INITIAL_GOLDFISH;
-      this.inventory = { renameCards: 0, litterBags: 0 };
+      this.inventory = { renameCards: 0, litterBags: 0, catnip: 0, catnipBall: 0, hairballGel: 0, catMeds: 0, freezeDried: 0, catSlotCards: 0 };
       this.furniture = {
         fishTank: false, castleTree: false, waterFountain: false,
         petBrush: false, creamSofa: false, starLamp: false,
@@ -1518,7 +1529,7 @@
       this.heaterOn = false;
       this.airConOn = false;
       this.airConMode = 'off';
-      this.durability = { sofa: 100, tree: 100, bed: 100 };
+      this.durability = { sofa: 100, tree: 100, bed: 100, screen: 100 };
       this.weatherMode = 'auto';
       this.rcMouse.active = false;
       this.shelfCup.fallen = false;
@@ -1545,6 +1556,8 @@
       this.curtainClosed = false;
       this.curtainStyle = 'linen_cream';
       this.ownedCurtains = ['linen_cream'];
+      this.windowScreen = 'none';
+      this.ownedScreens = [];
       this.windowOpen = false;
       this.freshAir = 92;
       this.indoorCritters = [];
@@ -1791,7 +1804,11 @@
         return false;
       }
       if (item.curtainId && Array.isArray(this.ownedCurtains) && this.ownedCurtains.includes(item.curtainId)) {
-        this.equipCurtain(item.curtainId);
+        this.toast(`${item.name} 已在背包里啦，去「🎒 背包 → 🏠 家具」随时切换！`);
+        return false;
+      }
+      if (item.screenId && Array.isArray(this.ownedScreens) && this.ownedScreens.includes(item.screenId)) {
+        this.toast(`${item.name} 已在背包里啦，去「🎒 背包 → 🏠 家具」随时安装！`);
         return false;
       }
       if (item.id === 'cat_slot_expand' && this.getMaxCats() >= (C.ABS_MAX_CATS || 30)) {
@@ -1855,11 +1872,8 @@
           },
         };
       } else if (item.id === 'cat_slot_expand') {
-        this.catSlotExpands = (this.catSlotExpands || 0) + 1;
-        Audio.boxOpen();
-        this._spawnSparkles(this.cameraX + 72, 118, 10);
-        this.spawnFloatingText(this.cameraX + 72, 108, `🪪 猫窝扩容! 上限 ${this.getMaxCats()} 只!`, '#72efdd');
-        this.toast(`🪪 猫窝扩容成功！收容上限已提升至 ${this.getMaxCats()} 只猫猫！`);
+        this.inventory.catSlotCards = (this.inventory.catSlotCards || 0) + 1;
+        this.toast(`🪪 已购入「猫窝扩容许可」×1 并放入 🎒 背包「🧴 日用」（当前持有 ${this.inventory.catSlotCards} 张）！`);
       } else if (item.id === 'house_expand') {
         this.houseLevel = Math.min(C.HOUSE_LEVELS.length - 1, (this.houseLevel || 0) + 1);
         this.syncFurnitureLayout();
@@ -1868,10 +1882,9 @@
         const lvInfo = C.HOUSE_LEVELS[this.houseLevel];
         this._spawnSparkles(this.cameraX + 72, 112, 14);
         this.spawnFloatingText(this.cameraX + 72, 98, `🏗️ 升级「${lvInfo.name}」!`, '#ffd166');
-        // 🏡 新厅刚建好，派 2~3 只闲着的猫立刻兴冲冲走过去巡视新房间！
         const newMinX = this.houseLevel === 1 ? 156 : 252;
         const newMaxX = this.getWorldWidth() - 26;
-        const scouts = this.cats.filter((c) => c.state !== 'at_vet' && c.state !== 'fight' && c.state !== 'stress' && !c.sick).slice(0, 3);
+        const scouts = this.cats.filter((c) => c.state !== 'at_vet' && c.state !== 'escaped' && c.state !== 'fight' && c.state !== 'stress' && !c.sick).slice(0, 3);
         scouts.forEach((sc, idx) => {
           const destX = clamp(newMinX + idx * 24 + rand(-6, 8), newMinX, newMaxX);
           const destY = rand(122, 174);
@@ -1882,128 +1895,46 @@
       } else if (item.curtainId) {
         if (!Array.isArray(this.ownedCurtains)) this.ownedCurtains = ['linen_cream'];
         if (!this.ownedCurtains.includes(item.curtainId)) this.ownedCurtains.push(item.curtainId);
-        this.curtainStyle = item.curtainId;
-        if (Audio.furnPlace) Audio.furnPlace();
-        this._spawnSparkles(72, 34, 12);
-        this.spawnFloatingText(72, 26, `${item.icon} 换上「${item.name}」!`, '#ffe6a7');
-        this.toast(`${item.icon} 已购入并换上「${item.name}」！直接点击窗户两侧窗帘即可拉合/拉开~`);
+        this.toast(`${item.icon} 已购入「${item.name}」并放入 🎒 背包「🏠 家具」，前往背包即可换上！`);
+      } else if (item.screenId) {
+        if (!Array.isArray(this.ownedScreens)) this.ownedScreens = [];
+        if (!this.ownedScreens.includes(item.screenId)) this.ownedScreens.push(item.screenId);
+        if (item.screenId === 'nylon') this.durability.screen = 100;
+        this.toast(`${item.icon} 已购入「${item.name}」并放入 🎒 背包「🏠 家具」，前往背包即可安装封窗！`);
       } else if (item.outfitId) {
         if (!this.outfitInventory) this.outfitInventory = {};
         this.outfitInventory[item.outfitId] = (this.outfitInventory[item.outfitId] || 0) + 1;
         this.syncOutfitInventory();
         const cnt = this.getOutfitOwnedCount(item.outfitId);
         if (Audio.equipOutfit) Audio.equipOutfit();
-        this._spawnSparkles(this.cameraX + 72, 118, 12);
-        this.spawnFloatingText(this.cameraX + 72, 108, `${item.icon} 购入「${item.name}」×1`, '#ffd166');
-        this.toast(`${item.icon} 已购入「${item.name}」×1（当前共 ${cnt} 件，去猫舍点猫猫或背包换装吧！）`);
+        this.toast(`${item.icon} 已购入「${item.name}」×1（当前共 ${cnt} 件），点左侧「👗 换装」给主子穿吧！`);
       } else if (item.id === 'catnip_ball') {
-        Audio.purr();
-        for (const c of this.cats) {
-          if (c.state === 'at_vet') continue;
-          c.mood = clamp(c.mood + 18, 0, 100);
-          c.energy = clamp(c.energy + 15, 0, 100);
-          this._setBubble(c, 'heart', 2.8);
-          this._spawnHearts(c.x + 6, c.y - c.z - 4, 2);
-        }
-        this.spawnFloatingText(this.cameraX + 72, 118, '🍡 木天蓼棒! 全屋元气 +15!', '#72efdd');
-        this.toast('🍡 猫猫们抱着木天蓼磨牙棒啃得超开心！全屋心情 +18、精力 +15！');
+        this.inventory.catnipBall = (this.inventory.catnipBall || 0) + 1;
+        this.toast(`🍡 已购入「木天蓼磨牙棒」×1 并放入 🎒 背包「🧸 玩具」（当前持有 ${this.inventory.catnipBall} 个）！`);
       } else if (item.id === 'hairball_gel') {
-        if (Audio.vetHeal) Audio.vetHeal();
-        else Audio.purr();
-        const healed = [];
-        for (const c of this.cats) {
-          if (c.sick === 'hairball') {
-            c.sick = null;
-            c.state = 'sit';
-            c.stateTimer = 4;
-            c.mood = clamp(c.mood + 20, 0, 100);
-            c.affection = clamp(c.affection + 8, 0, 100);
-            this._spawnSparkles(c.x + 6, c.y - c.z - 4, 8);
-            this.spawnFloatingText(c.x + 6, c.y - c.z - 12, `🌿 ${c.name} 毛球症痊愈!`, '#72efdd');
-            healed.push(c.name);
-          } else {
-            c.mood = clamp(c.mood + 8, 0, 100);
-            c.affection = clamp(c.affection + 2, 0, 100);
-          }
-        }
-        this.toast(healed.length ? `🌿 喂完化毛膏，${healed.join('、')} 恢复健康啦！` : '🌿 大家舔了香甜的化毛膏，预防毛球症 + 心情变好！');
+        this.inventory.hairballGel = (this.inventory.hairballGel || 0) + 1;
+        this.toast(`🌿 已购入「草本化毛膏」×1 并放入 🎒 背包「💊 药品」（当前持有 ${this.inventory.hairballGel} 支）！`);
       } else if (item.id === 'cat_meds') {
-        if (Audio.vetHeal) Audio.vetHeal();
-        else Audio.purr();
-        const healed = [];
-        for (const c of this.cats) {
-          if (c.sick) {
-            c.sick = null;
-            c.state = 'sit';
-            c.stateTimer = 4;
-            c.energy = clamp(c.energy + 22, 0, 100);
-            c.mood = clamp(c.mood + 18, 0, 100);
-            this._spawnSparkles(c.x + 6, c.y - c.z - 4, 8);
-            this.spawnFloatingText(c.x + 6, c.y - c.z - 12, `💊 ${c.name} 病好啦!`, '#72efdd');
-            healed.push(c.name);
-          } else {
-            c.energy = clamp(c.energy + 12, 0, 100);
-          }
-        }
-        this.toast(healed.length ? `💊 喂完猫咪感冒药，${healed.join('、')} 满血复活！` : '💊 喂了宠物营养补充，猫猫们元气满满！');
+        this.inventory.catMeds = (this.inventory.catMeds || 0) + 1;
+        this.toast(`💊 已购入「猫咪常备药」×1 并放入 🎒 背包「💊 药品」（当前持有 ${this.inventory.catMeds} 盒）！`);
       } else if (item.id === 'rc_mouse') {
         this.furniture.rcMouse = true;
-        this.toggleRcMouse(true);
-        this.toast('🐭 买到了电动小老鼠！已放到地板上，快看猫猫们的反应！');
+        this.toast('🐭 已购入「电动小老鼠」并放入 🎒 背包「🧸 玩具」，去背包或逗猫菜单放出吧！');
       } else if (item.id === 'sphynx_sweater') {
         this.furniture.sphynxSweater = true;
-        for (const c of this.cats) {
-          if (c.breedMeta && c.breedMeta.hairless) {
-            c.mood = 100;
-            this._spawnHearts(c.x + 6, c.y - c.z - 6, 5);
-            this.spawnFloatingText(c.x + 6, c.y - c.z - 12, '🧥 穿上暖绒小毛衣!', '#ff8fab');
-          }
-        }
-        this.toast('🧥 已给无毛猫备好暖绒小毛衣，天冷也不怕冻着啦！');
+        this.toast('🧥 已购入「无毛猫暖绒毛衣」并存入 🎒 背包「🧴 日用」，天冷自动护暖无毛猫！');
       } else if (item.id === 'rename_card') {
         this.inventory.renameCards = (this.inventory.renameCards || 0) + 1;
-        this.toast(`🏷️ 获得猫咪改名卡 ×1（当前持有 ${this.inventory.renameCards} 张）`);
+        this.toast(`🏷️ 已购入「猫咪改名卡」×1 并放入 🎒 背包「🧴 日用」（当前持有 ${this.inventory.renameCards} 张）！`);
       } else if (item.id === 'freeze_dried') {
-        this.food = C.FOOD_MAX;
-        Audio.kibble();
-        for (const c of this.cats) c.mood = clamp(c.mood + 15, 0, 100);
-        const fd = (this.furnitureLayout && this.furnitureLayout.foodBowl) || { x: 110, y: 127 };
-        this.spawnFloatingText(fd.x + 8, fd.y - 5, '🍗 冻干豪华满碗!', '#ffe6a7');
-        this.toast('🍗 倒满冻干双拼粮，全屋猫猫心情 +15！');
+        this.inventory.freezeDried = (this.inventory.freezeDried || 0) + 1;
+        this.toast(`🍗 已购入「冻干双拼粮」×1 并放入 🎒 背包「🧴 日用」（当前持有 ${this.inventory.freezeDried} 袋）！`);
       } else if (item.id === 'cat_litter') {
-        if ((this.litter || 0) <= 15 && (this.inventory.litterBags || 0) === 0) {
-          this.refillAllLitterBoxes();
-          if (Audio.litterPour) Audio.litterPour();
-          else Audio.kibble();
-          const lb = C.SPOTS.litterBox;
-          this._spawnSparkles(lb.x + 6, lb.y + 4, 8);
-          for (const c of this.cats) c.mood = clamp(c.mood + 6, 0, 100);
-          this.spawnFloatingText(lb.x + 6, lb.y - 10, '🪨 已买并倒满新猫砂!', '#72efdd');
-          this.toast('🪨 已购买「除臭豆腐猫砂」并直接倒满空盆（100%）！');
-        } else {
-          this.inventory.litterBags = (this.inventory.litterBags || 0) + 1;
-          this.toast(`🪨 购入除臭豆腐猫砂 ×1 袋（当前囤货 ${this.inventory.litterBags} 袋，点猫砂盆或「铲屎」随时添砂！）`);
-        }
+        this.inventory.litterBags = (this.inventory.litterBags || 0) + 1;
+        this.toast(`🪨 已购入「除臭豆腐猫砂」×1 袋并放入 🎒 背包「🧴 日用」（当前持有 ${this.inventory.litterBags} 袋）！`);
       } else if (item.id === 'catnip') {
-        Audio.purr();
-        for (const c of this.cats) {
-          if (c.state === 'at_vet') continue;
-          c.mood = 100;
-          c.affection = clamp(c.affection + 8, 0, 100);
-          // 机器猫是机器人，对猫薄荷免疫（只是开心笑一笑！）
-          if (c.breedMeta && c.breedMeta.specialDora) {
-            this._setBubble(c, 'heart', 3.5);
-            continue;
-          }
-          this._setBubble(c, 'catnip', 12);
-          this._spawnHearts(c.x + 6, c.y - c.z - 5, 4);
-          if (c.state !== 'jump' && c.state !== 'fight' && c.state !== 'standoff') {
-            c.state = 'catnip_high';
-            c.stateTimer = 12;
-          }
-        }
-        this.spawnFloatingText(72, 120, '🌿 猫薄荷吸嗨! 瞳孔放大打滚!', '#72efdd');
-        this.toast('🌿 猫薄荷生效！全屋猫吸嗨瞳孔放大、满地打滚 12 秒！');
+        this.inventory.catnip = (this.inventory.catnip || 0) + 1;
+        this.toast(`🌿 已购入「梦幻猫薄荷」×1 并放入 🎒 背包「🧸 玩具」（当前持有 ${this.inventory.catnip} 包）！`);
       } else if (item.id === 'pet_brush') {
         this.furniture.petBrush = true;
         Audio.brush();
@@ -2077,6 +2008,240 @@
 
     _sendCatToFishTank(cat) {
       this._goToSpot(cat, C.SPOTS.fishTankView, 'stand', 12);
+    }
+
+    /** 🎒 从背包消耗并使用物品（严格实现「购买 ≠ 使用」，全部消耗品在背包里按需使用！） */
+    useInventoryItem(invKey) {
+      if (!this.inventory) return false;
+      const count = this.inventory[invKey] || 0;
+      if (count < 1) {
+        this.toast('背包里这件物品用完啦，去商店补点货吧！');
+        return false;
+      }
+
+      if (invKey === 'catnip') {
+        this.inventory.catnip -= 1;
+        Audio.purr();
+        for (const c of this.cats) {
+          if (c.state === 'at_vet' || c.state === 'escaped') continue;
+          c.mood = 100;
+          c.affection = clamp(c.affection + 8, 0, 100);
+          if (c.breedMeta && c.breedMeta.specialDora) {
+            this._setBubble(c, 'heart', 3.5);
+            continue;
+          }
+          this._setBubble(c, 'catnip', 12);
+          this._spawnHearts(c.x + 6, c.y - c.z - 5, 4);
+          if (c.state !== 'jump' && c.state !== 'fight' && c.state !== 'standoff') {
+            c.state = 'catnip_high';
+            c.stateTimer = 12;
+          }
+        }
+        this.spawnFloatingText(this.cameraX + 72, 120, '🌿 猫薄荷吸嗨! 瞳孔放大打滚!', '#72efdd');
+        this.toast('🌿 已使用背包里的梦幻猫薄荷！全屋猫吸嗨打滚 12 秒！');
+      } else if (invKey === 'catnipBall') {
+        this.inventory.catnipBall -= 1;
+        Audio.purr();
+        for (const c of this.cats) {
+          if (c.state === 'at_vet' || c.state === 'escaped') continue;
+          c.mood = clamp(c.mood + 18, 0, 100);
+          c.energy = clamp(c.energy + 15, 0, 100);
+          this._setBubble(c, 'heart', 2.8);
+          this._spawnHearts(c.x + 6, c.y - c.z - 4, 2);
+        }
+        this.spawnFloatingText(this.cameraX + 72, 118, '🍡 木天蓼棒! 全屋元气 +15!', '#72efdd');
+        this.toast('🍡 猫猫们抱着木天蓼磨牙棒啃得超开心！全屋心情 +18、精力 +15！');
+      } else if (invKey === 'hairballGel') {
+        this.inventory.hairballGel -= 1;
+        if (Audio.vetHeal) Audio.vetHeal();
+        else Audio.purr();
+        const healed = [];
+        for (const c of this.cats) {
+          if (c.state === 'at_vet' || c.state === 'escaped') continue;
+          if (c.sick === 'hairball') {
+            c.sick = null;
+            c.state = 'sit';
+            c.stateTimer = 4;
+            c.mood = clamp(c.mood + 20, 0, 100);
+            c.affection = clamp(c.affection + 8, 0, 100);
+            this._spawnSparkles(c.x + 6, c.y - c.z - 4, 8);
+            this.spawnFloatingText(c.x + 6, c.y - c.z - 12, `🌿 ${c.name} 毛球症痊愈!`, '#72efdd');
+            healed.push(c.name);
+          } else {
+            c.mood = clamp(c.mood + 8, 0, 100);
+            c.affection = clamp(c.affection + 2, 0, 100);
+          }
+        }
+        this.toast(healed.length ? `🌿 喂完化毛膏，${healed.join('、')} 毛球症痊愈啦！` : '🌿 大家舔了香甜的化毛膏，预防毛球症 + 心情变好！');
+      } else if (invKey === 'catMeds') {
+        this.inventory.catMeds -= 1;
+        if (Audio.vetHeal) Audio.vetHeal();
+        else Audio.purr();
+        const healed = [];
+        for (const c of this.cats) {
+          if (c.state === 'at_vet' || c.state === 'escaped') continue;
+          if (c.sick) {
+            c.sick = null;
+            c.state = 'sit';
+            c.stateTimer = 4;
+            c.energy = clamp(c.energy + 22, 0, 100);
+            c.mood = clamp(c.mood + 18, 0, 100);
+            this._spawnSparkles(c.x + 6, c.y - c.z - 4, 8);
+            this.spawnFloatingText(c.x + 6, c.y - c.z - 12, `💊 ${c.name} 病好啦!`, '#72efdd');
+            healed.push(c.name);
+          } else {
+            c.energy = clamp(c.energy + 12, 0, 100);
+          }
+        }
+        this.toast(healed.length ? `💊 喂完常备药，${healed.join('、')} 满血复活！` : '💊 喂了宠物营养补充，猫猫们元气满满！');
+      } else if (invKey === 'freezeDried') {
+        this.inventory.freezeDried -= 1;
+        this.food = C.FOOD_MAX;
+        Audio.kibble();
+        for (const c of this.cats) {
+          if (c.state !== 'at_vet' && c.state !== 'escaped') c.mood = clamp(c.mood + 15, 0, 100);
+        }
+        const fd = (this.furnitureLayout && this.furnitureLayout.foodBowl) || { x: 110, y: 127 };
+        this.spawnFloatingText(fd.x + 8, fd.y - 5, '🍗 冻干豪华满碗!', '#ffe6a7');
+        this.toast('🍗 已倒入冻干双拼粮，全屋猫猫心情 +15！');
+      } else if (invKey === 'catSlotCards') {
+        if (this.getMaxCats() >= (C.ABS_MAX_CATS || 30)) {
+          this.toast(`猫窝收容上限已达最高 ${C.ABS_MAX_CATS || 30} 只啦！`);
+          return false;
+        }
+        this.inventory.catSlotCards -= 1;
+        this.catSlotExpands = (this.catSlotExpands || 0) + 1;
+        Audio.boxOpen();
+        this._spawnSparkles(this.cameraX + 72, 118, 10);
+        this.spawnFloatingText(this.cameraX + 72, 108, `🪪 猫窝扩容! 上限 ${this.getMaxCats()} 只!`, '#72efdd');
+        this.toast(`🪪 猫窝扩容许可生效！收容上限已提升至 ${this.getMaxCats()} 只猫猫！`);
+      } else if (invKey === 'litterBags') {
+        return this.pourLitter();
+      } else {
+        return false;
+      }
+
+      this.save();
+      this._notifyUI();
+      return true;
+    }
+
+    /** 🛡️ 两档高透封窗纱网状态判断（普通纱窗耐久 >20% 或 高清隐形金刚网 均视为安全封窗！） */
+    isWindowScreenSafe() {
+      if (this.windowScreen === 'steel') return true;
+      if (this.windowScreen === 'nylon') {
+        const d = (this.durability && typeof this.durability.screen === 'number') ? this.durability.screen : 100;
+        return d > 20;
+      }
+      return false;
+    }
+
+    isNylonScreenTorn() {
+      if (this.windowScreen !== 'nylon') return false;
+      const d = (this.durability && typeof this.durability.screen === 'number') ? this.durability.screen : 100;
+      return d <= 20;
+    }
+
+    /** 从背包安装 / 切换封窗纱网（'none' | 'nylon' | 'steel'） */
+    equipWindowScreen(screenId) {
+      if (screenId !== 'none') {
+        if (!Array.isArray(this.ownedScreens) || !this.ownedScreens.includes(screenId)) {
+          this.toast('还没有购买这款纱窗，去商店「🏠 家具」看看吧！');
+          return false;
+        }
+      }
+      this.windowScreen = screenId;
+      if (screenId === 'steel') {
+        this.durability.screen = 100;
+      }
+      if (Audio.furnPlace) Audio.furnPlace();
+      else Audio.click();
+      this._spawnSparkles(this.cameraX + 72, 34, 10);
+      const info = (C.WINDOW_SCREENS && C.WINDOW_SCREENS[screenId]) || { name: '纱窗', icon: '🛡️' };
+      if (screenId === 'steel') {
+        this.toast('🛡️ 已安装「高清隐形金刚网」！完全不挡风景采光，猫爪永不破，开窗吹风 100% 安全！');
+      } else if (screenId === 'nylon') {
+        this.toast('🕸️ 已安装「普通防蚊纱窗」！高透防鸟虫且解锁窗台吹风，注意调皮猫磨爪会损耐久哦~');
+      } else {
+        this.toast('⚠️ 已拆下封窗纱网，开窗时请留意好奇猫不要探头溜出去哦~');
+      }
+      this.save();
+      this._notifyUI();
+      return true;
+    }
+
+    /** 😮‍💨 及时抱回未封窗惊险探头的猫猫！ */
+    rescueDangerCat(cat) {
+      if (!cat || cat.state !== 'window_danger') return false;
+      this._releaseSpot(cat);
+      const land = { x: clamp(cat.x, C.FLOOR_BOUNDS.minX + 12, C.FLOOR_BOUNDS.maxX - 12), y: 124, z: 0 };
+      this._startJump(cat, land, 'sit', 12, null, { skipPrep: true, forceSuccess: true });
+      cat.affection = clamp(cat.affection + 5, 0, 100);
+      Audio.meow(cat.pitch, 'happy');
+      this._spawnHearts(cat.x + 6, cat.y - cat.z - 6, 4);
+      this.spawnFloatingText(cat.x + 6, cat.y - cat.z - 12, `😮‍💨 好险！抱回 ${cat.name}!`, '#72efdd');
+      this.toast(`😮‍💨 好险！及时把探出窗台的 ${cat.name} 抱回屋里了！快去商店买纱窗封窗吧~`);
+      this._notifyUI();
+      return true;
+    }
+
+    /** 🌿 去一楼绿化带平安抱回溜出去冒险的猫猫（温暖科普，绝不刀猫！） */
+    rescueEscapedCat(catId) {
+      const cat = this.cats.find((c) => c.id === catId && c.state === 'escaped');
+      if (!cat) return false;
+      cat.state = 'sit';
+      cat.stateTimer = 6;
+      cat.spotId = null;
+      cat.x = clamp(this.cameraX + rand(48, 96), C.FLOOR_BOUNDS.minX + 8, C.FLOOR_BOUNDS.maxX - 8);
+      cat.y = 148;
+      cat.z = 0;
+      cat.mood = clamp(cat.mood + 10, 45, 100);
+      cat.stressLevel = Math.min(35, (cat.stressLevel || 0) + 18);
+      Audio.meow(cat.pitch, 'happy');
+      this._spawnHearts(cat.x + 6, cat.y - 6, 6);
+      this.spawnFloatingText(cat.x + 6, cat.y - 12, `🌿 ${cat.name} 平安回家啦!`, '#72efdd');
+      this.toast(`🌿 在一楼绿化带找到并抱回了 ${cat.name}！它有点受惊，摸摸安抚并记得给窗户装上纱窗哦~`);
+      this.save();
+      this._notifyUI();
+      return true;
+    }
+
+    /** 🌬️ 测试快捷：让一只猫上窗台体验「眯眼吹风」 */
+    triggerWindowBreezeDemo() {
+      this.windowOpen = true;
+      this.curtainClosed = false;
+      if (!this.isWindowScreenSafe()) {
+        if (!Array.isArray(this.ownedScreens)) this.ownedScreens = [];
+        if (!this.ownedScreens.includes('steel')) this.ownedScreens.push('steel');
+        this.windowScreen = 'steel';
+      }
+      const cat = this.cats.find((c) => c.state !== 'at_vet' && c.state !== 'escaped' && c.state !== 'fight');
+      if (cat && C.SPOTS.windowSill) {
+        this._goToSpot(cat, C.SPOTS.windowSill, 'window_breeze', 18);
+        this.toast(`🌬️ 已开窗封窗，${cat.name} 正奔向窗台眯眼吹小风~`);
+      }
+      this._notifyUI();
+    }
+
+    /** ⚠️ 测试快捷：演示未封窗开窗的「惊险探头」小插曲 */
+    triggerWindowDangerDemo() {
+      this.windowOpen = true;
+      this.curtainClosed = false;
+      this.windowScreen = 'none';
+      const cat = this.cats.find((c) => c.state !== 'at_vet' && c.state !== 'escaped' && c.state !== 'fight' && !(c.breedMeta && c.breedMeta.specialDora));
+      if (cat && C.SPOTS.windowSill) {
+        this._releaseSpot(cat);
+        cat.spotId = 'windowSill';
+        cat.x = C.SPOTS.windowSill.x;
+        cat.y = C.SPOTS.windowSill.y;
+        cat.z = C.SPOTS.windowSill.z;
+        cat.state = 'window_danger';
+        cat.stateTimer = 12;
+        Audio.meow(cat.pitch * 1.15, 'stress');
+        this.spawnFloatingText(cat.x + 6, cat.y - cat.z - 12, `⚠️ ${cat.name} 探出窗外啦! 快点我!`, '#ff5e7e');
+        this.toast(`⚠️ 危险！未封窗开窗，${cat.name} 探出窗台快滑下去啦！12 秒内快点它抱回屋里！`);
+      }
+      this._notifyUI();
     }
 
     /** 获取当前全部窗户左上角 X 坐标（随全景扩建 1/2/3 扇窗自动扩展！） */
@@ -2581,16 +2746,20 @@
       return true;
     }
 
-    /** 修补被猫抓坏的家具耐久度（💰15 修补回 100%） */
+    /** 修补被猫抓坏的家具与普通纱窗耐久度（💰15~18 修补回 100%） */
     repairFurniture(key) {
-      const names = { sofa: '沙发', tree: '猫爬架', bed: '大床' };
+      const names = { sofa: '沙发', tree: '猫爬架', bed: '大床', screen: '普通防蚊纱窗' };
       if (!names[key]) return false;
+      if (key === 'screen' && this.windowScreen !== 'nylon') {
+        this.toast('当前未安装普通防蚊纱窗，不需要修补哦~');
+        return false;
+      }
       const curDur = (this.durability && typeof this.durability[key] === 'number' && Number.isFinite(this.durability[key])) ? this.durability[key] : 100;
       if (curDur >= 98) {
         this.toast(`${names[key]}还完好无损，不需要修补哦~`);
         return false;
       }
-      const cost = 15;
+      const cost = key === 'screen' ? 18 : 15;
       if (this.coins < cost) {
         this.toast(`猫币不足（修补${names[key]}需要 💰${cost}）`);
         return false;
@@ -2598,8 +2767,10 @@
       this.coins -= cost;
       this.durability[key] = 100;
       Audio.coin();
-      this._spawnSparkles(key === 'sofa' ? 30 : 112, 95, 10);
-      this.spawnFloatingText(key === 'sofa' ? 30 : 112, 86, `🧵 ${names[key]}翻新 100%!`, '#72efdd');
+      const fxX = key === 'screen' ? 72 : (key === 'sofa' ? 30 : 112);
+      const fxY = key === 'screen' ? 36 : 95;
+      this._spawnSparkles(fxX, fxY, 10);
+      this.spawnFloatingText(fxX, fxY - 9, `🧵 ${names[key]}翻新 100%!`, '#72efdd');
       this.toast(`🧵 已将「${names[key]}」修补翻新如初（耐久 100%）！`);
       this.save();
       this._notifyUI();
@@ -3612,13 +3783,17 @@
         }
       }
 
-      // 2. 检查是否点到猫猫（按 2.5D 前景→后景、高台→低台严格排序，跳过住院不在家或藏进暗处的猫）
+      // 2. 检查是否点到猫猫（按 2.5D 前景→后景、高台→低台严格排序，跳过住院/溜走不在家或藏进暗处的猫）
       const sorted = [...this.cats].sort((a, b) => (b.y - a.y) || ((b.z || 0) - (a.z || 0)));
       for (const cat of sorted) {
-        if (cat.state === 'at_vet' || cat.state === 'hide_box' || cat.state === 'hide_under' || cat.state === 'peek_behind' || (cat.state === 'stress' && cat.spotId === 'cardboardBox')) continue;
+        if (cat.state === 'at_vet' || cat.state === 'escaped' || cat.state === 'hide_box' || cat.state === 'hide_under' || cat.state === 'peek_behind' || (cat.state === 'stress' && cat.spotId === 'cardboardBox')) continue;
         const cy = cat.y - cat.z;
         if (pxX >= cat.x - 4 && pxX <= cat.x + 16 && pxY >= cy - 5 && pxY <= cy + 12) {
-          this._petCat(cat);
+          if (cat.state === 'window_danger') {
+            this.rescueDangerCat(cat);
+          } else {
+            this._petCat(cat);
+          }
           return;
         }
       }
@@ -3637,22 +3812,31 @@
         return;
       }
 
-      // 3.3 检查是否点到任意窗户或窗帘（点击窗帘拉开/关闭；点击玻璃推开/关闭窗户！）
+      // 3.3 检查是否点到任意窗户或窗帘（点击破洞纱窗进修补；点击窗帘拉开/关闭；点击玻璃推开/关闭窗户！）
       const winXs = this.getWindowXs();
       for (const wx of winXs) {
+        // 普通纱窗抓破冒红 ! 时，点破洞感叹号直接进「商店 - 🔧 修补」！
+        if (this.isNylonScreenTorn() && pxX >= wx + 10 && pxX <= wx + 36 && pxY >= 4 && pxY <= 22) {
+          if (Audio.click) Audio.click();
+          if (typeof this.onOpenShopTab === 'function') this.onOpenShopTab('repair');
+          return;
+        }
         if (pxX >= wx - 7 && pxX <= wx + 53 && pxY >= 10 && pxY <= 58) {
           if (!this.curtainClosed) {
-            // 窗帘拉开态：点左右帘布拉合窗帘，点中间玻璃开关窗户！
             if (pxX <= wx + 7 || pxX >= wx + 39) {
               this.toggleCurtain();
               return;
             }
             if (pxY >= 14 && pxY <= 52) {
+              if (this.isNylonScreenTorn() && typeof this.onOpenShopTab === 'function') {
+                if (Audio.click) Audio.click();
+                this.onOpenShopTab('repair');
+                return;
+              }
               this.toggleWindow();
               return;
             }
           } else {
-            // 窗帘拉合态：点底边窗台可单独推开/关上窗户，点窗帘主体拉开窗帘！
             if (pxY >= 51 && pxY <= 58) {
               this.toggleWindow();
               return;
@@ -5248,6 +5432,24 @@
         }
       }
 
+      // 3.65 🌬️ 开窗 + 拉开窗帘 + 已安全封窗时，猫咪超爱主动跳上窗台眯眼吹小风！
+      if (this.windowOpen && !this.curtainClosed && !isCold && Math.random() < (this.isWindowScreenSafe() ? 0.24 : 0.08)) {
+        const wSpots = ['windowSill'];
+        if (this.houseLevel >= 1 && C.SPOTS.windowSill2) wSpots.push('windowSill2');
+        if (this.houseLevel >= 2 && C.SPOTS.windowSill3) wSpots.push('windowSill3');
+        const freeW = wSpots.filter((id) => C.SPOTS[id] && !this._isSpotOccupied(id, cat.id));
+        if (freeW.length > 0) {
+          const targetW = C.SPOTS[pick(freeW)];
+          if (this.isWindowScreenSafe()) {
+            this._goToSpot(cat, targetW, 'window_breeze', 16);
+            return;
+          } else if (!(cat.breedMeta && cat.breedMeta.specialDora) && Math.random() < 0.45) {
+            this._goToSpot(cat, targetW, 'window_danger', 16);
+            return;
+          }
+        }
+      }
+
       // 3.6 白天/黄昏偶尔专门走去阳光光斑里揣手晒太阳（含侧厅新阳光斑！）
       if ((this.timeOfDay === 'day' || this.timeOfDay === 'sunset') && Math.random() < 0.16) {
         const sunCandidates = ['sunbeam'];
@@ -5394,6 +5596,9 @@
     }
 
     _updateCat(cat, dt) {
+      // 🌿 未封窗溜去一楼绿化带冒险中：暂时不在屋内，等主人一键抱回家（绝不永久丢失！）
+      if (cat.state === 'escaped') return;
+
       // 🏥 住院治疗中：真的不在家，倒计时结束后痊愈出院回家！
       if (cat.state === 'at_vet') {
         cat.vetTimer = Math.max(0, (cat.vetTimer || 0) - dt);
@@ -6507,6 +6712,59 @@
           cat.x = clamp(cat.x + nav.vx * dt, C.FLOOR_BOUNDS.minX, C.FLOOR_BOUNDS.maxX);
           cat.y = clamp(cat.y + nav.vy * dt, C.FLOOR_BOUNDS.minY, C.FLOOR_BOUNDS.maxY);
           cat.dir = nav.vx >= 0 ? 1 : -1;
+        }
+        return;
+      }
+
+      if (cat.state === 'window_breeze') {
+        cat.stateTimer -= dt;
+        cat.mood = clamp(cat.mood + 2.0 * dt, 0, 100);
+        cat.affection = clamp(cat.affection + 0.35 * dt, 0, 100);
+        if (Math.random() < 0.06) {
+          this.particles.push({
+            type: 'heart',
+            x: cat.x + rand(2, 10),
+            y: cat.y - cat.z - 6,
+            vx: rand(-5, 6),
+            vy: rand(-14, -7),
+            life: 0.75,
+          });
+        }
+        // 普通防蚊纱窗：调皮猫在窗台吹风时偶尔会手痒抓几下纱窗，消耗耐久！
+        if (this.windowScreen === 'nylon' && !(cat.breedMeta && cat.breedMeta.specialDora) && Math.random() < 0.008) {
+          const cur = (this.durability && typeof this.durability.screen === 'number') ? this.durability.screen : 100;
+          const nextDur = Math.max(0, Math.round(cur - rand(14, 24)));
+          this.durability.screen = nextDur;
+          if (Audio.scratch) Audio.scratch();
+          if (nextDur <= 20 && cur > 20) {
+            this.spawnFloatingText(cat.x + 6, cat.y - cat.z - 12, '🕳️ 糟糕！普通纱窗被抓破了!', '#ff5e7e');
+            this.toast(`🕳️ ${cat.name} 把普通防蚊纱窗抓出破洞啦！点窗户可修补，或去商店升级「🛡️ 高清隐形金刚网」永不破！`);
+            this._notifyUI();
+          }
+        }
+        if (!this.windowOpen || this.curtainClosed || !this.isWindowScreenSafe() || cat.stateTimer <= 0) {
+          this._chooseNextAction(cat);
+        }
+        return;
+      }
+
+      if (cat.state === 'window_danger') {
+        if (!cat.stateTimer || cat.stateTimer > 13) cat.stateTimer = 12;
+        cat.stateTimer -= dt;
+        if (!this.windowOpen || this.curtainClosed || this.isWindowScreenSafe()) {
+          cat.state = 'sit';
+          cat.stateTimer = 4;
+          return;
+        }
+        if (cat.stateTimer <= 0) {
+          this._releaseSpot(cat);
+          cat.state = 'escaped';
+          cat.spotId = null;
+          Audio.meow(cat.pitch * 1.15, 'stress');
+          this.spawnFloatingText(cat.x + 6, cat.y - cat.z - 10, `🌿 ${cat.name} 溜去绿化带啦!`, '#ffd166');
+          this.toast(`🌿 哎呀！未封窗开窗，${cat.name} 溜去一楼绿化带冒险啦！去「🐾 猫舍」一键平安抱回它吧，记得装纱窗哦~`);
+          this.save();
+          this._notifyUI();
         }
         return;
       }
@@ -8080,11 +8338,22 @@
       this.critterSpawnTimer = (Number.isFinite(this.critterSpawnTimer) ? this.critterSpawnTimer : 28) - dt;
       if (this.critterSpawnTimer <= 0) {
         if (this.windowOpen) {
-          this.critterSpawnTimer = this.curtainClosed ? rand(55, 95) : rand(30, 58);
-          if ((this.indoorCritters ? this.indoorCritters.length : 0) < 3 && Math.random() < (this.curtainClosed ? 0.35 : 0.62)) {
-            const isDay = this.timeOfDay === 'day' || this.timeOfDay === 'sunset';
-            const kind = (isDay && !this.curtainClosed && Math.random() < 0.44) ? 'bird' : 'bug';
-            this.spawnIndoorCritter(kind, 'window');
+          if (this.windowScreen === 'steel') {
+            // 高清隐形金刚网：100% 阻挡窗外飞鸟与飞虫！
+            this.critterSpawnTimer = rand(45, 75);
+          } else if (this.windowScreen === 'nylon' && this.isWindowScreenSafe()) {
+            // 完好普通防蚊纱窗：挡住全部飞鸟与 85% 飞虫！
+            this.critterSpawnTimer = rand(55, 90);
+            if ((this.indoorCritters ? this.indoorCritters.length : 0) < 2 && Math.random() < 0.14) {
+              this.spawnIndoorCritter('bug', 'window');
+            }
+          } else {
+            this.critterSpawnTimer = this.curtainClosed ? rand(55, 95) : rand(30, 58);
+            if ((this.indoorCritters ? this.indoorCritters.length : 0) < 3 && Math.random() < (this.curtainClosed ? 0.35 : 0.62)) {
+              const isDay = this.timeOfDay === 'day' || this.timeOfDay === 'sunset';
+              const kind = (isDay && !this.curtainClosed && Math.random() < 0.44) ? 'bird' : 'bug';
+              this.spawnIndoorCritter(kind, 'window');
+            }
           }
         } else if (this.freshAir <= 20) {
           // 新风 20 以下才开始滋生虫子，且新风越低生虫概率逐步加大！
