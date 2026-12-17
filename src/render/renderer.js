@@ -225,33 +225,45 @@
       };
 
       this.px(wx, 14, 46, 38, '#8d6e63');
-      let daySky = '#9ad1f5';
-      let nightSky = '#1d2d44';
-      if (weather === 'hot') { daySky = '#ffcf70'; nightSky = '#242c44'; }
-      else if (weather === 'cloudy') { daySky = '#9db4c4'; nightSky = '#253245'; }
-      else if (weather === 'rain') { daySky = '#7a94a8'; nightSky = '#1c2838'; }
-      else if (weather === 'snow') { daySky = '#b8d0e4'; nightSky = '#2b3d54'; }
-      else if (weather === 'storm') { daySky = '#3b4659'; nightSky = '#1e2533'; }
-      let skyTop = this._lerpColor(daySky, nightSky, dl.nightFactor);
-      let skyMid = skyTop;
-      let skyLow = skyTop;
-      if (dl.sunsetFactor > 0.04 && (weather === 'sunny' || weather === 'hot' || weather === 'cloudy')) {
-        const sf = Math.min(1, dl.sunsetFactor);
-        skyTop = this._lerpColor(skyTop, '#5e548e', sf * 0.55);
-        skyMid = this._lerpColor(skyTop, '#e07a5f', sf * 0.72);
-        skyLow = this._lerpColor(skyMid, '#f6bd60', sf * 0.78);
-        if (dl.nightFactor > 0.35) {
-          const nf = (dl.nightFactor - 0.35) / 0.65;
-          skyTop = this._lerpColor(skyTop, nightSky, nf * 0.85);
-          skyMid = this._lerpColor(skyMid, nightSky, nf * 0.72);
-          skyLow = this._lerpColor(skyLow, '#3d3456', nf * 0.65);
-        }
+      // 🌅 6 层细腻像素渐变天空（彻底告别三色死板色块！晴朗蓝天 / 吉卜力暖橙金黄昏 / 璀璨星空夜！）
+      let dayBands = ['#76c2f0', '#8fd2f7', '#a8defb', '#c2ebff', '#d6f2ff', '#e5f7ff'];
+      let nightBands = ['#111a30', '#182542', '#203156', '#283d68', '#314978', '#3a5485'];
+      if (weather === 'hot') {
+        dayBands = ['#f5b452', '#fbc466', '#ffd27d', '#ffe099', '#ffebb5', '#fff4cf'];
+        nightBands = ['#1d2238', '#252c47', '#2f3757', '#3a4266', '#454d73', '#505880'];
+      } else if (weather === 'cloudy') {
+        dayBands = ['#8fa5b5', '#9cb1c0', '#a9bdcb', '#b8cad6', '#c7d6e0', '#d5e1e9'];
+        nightBands = ['#1b2536', '#222f43', '#293950', '#31435d', '#3a4d6a', '#435776'];
+      } else if (weather === 'rain') {
+        dayBands = ['#667e92', '#738c9f', '#8099ac', '#8ea6b9', '#9cb3c5', '#aabfd0'];
+        nightBands = ['#141d2b', '#1b2638', '#223045', '#2a3a52', '#32445e', '#3a4e6b'];
+      } else if (weather === 'snow') {
+        dayBands = ['#a8c3d9', '#b6cfe3', '#c5dbed', '#d3e6f5', '#e1f0fa', '#eef7ff'];
+        nightBands = ['#1e2c40', '#26374f', '#2f435e', '#384f6e', '#425b7d', '#4c678c'];
+      } else if (weather === 'storm') {
+        dayBands = ['#313b4d', '#3a465b', '#445269', '#4f5e77', '#5a6a85', '#657692'];
+        nightBands = ['#131824', '#192030', '#20293d', '#27324a', '#2e3b56', '#364463'];
       }
-      this.px(wx + 2, 16, 42, 14, skyTop);
-      this.px(wx + 2, 30, 42, 11, skyMid);
-      this.px(wx + 2, 41, 42, 9, skyLow);
+      const sunsetBands = ['#d85d4d', '#ea7b52', '#f49959', '#f9b965', '#ffd478', '#ffe9a8'];
+      const bandYs = [16, 22, 28, 34, 40, 45];
+      const bandHs = [6, 6, 6, 6, 5, 5];
+      const computedSky = [];
+      for (let bi = 0; bi < 6; bi++) {
+        let c = this._lerpColor(dayBands[bi], nightBands[bi], dl.nightFactor);
+        if (dl.sunsetFactor > 0.04 && (weather === 'sunny' || weather === 'hot' || weather === 'cloudy')) {
+          const sf = Math.min(1, dl.sunsetFactor);
+          const duskFade = dl.nightFactor > 0.42 ? Math.min(1, (dl.nightFactor - 0.42) / 0.58) : 0;
+          const sunsetMix = sf * (1 - duskFade * 0.85) * (weather === 'cloudy' ? 0.65 : 0.96);
+          c = this._lerpColor(c, sunsetBands[bi], sunsetMix);
+        }
+        computedSky.push(c);
+        this.px(wx + 2, bandYs[bi], 42, bandHs[bi], c);
+      }
+      const skyTop = computedSky[0];
+      const skyMid = computedSky[2];
+      const skyLow = computedSky[4];
 
-      // 🌞🌙 自然规律全屋单一日月轨迹（绝不三窗同时出三个太阳/月亮！从东边左窗升起→正午/午夜中天→西边右窗缓缓落下！）
+      // 🌞🌙 自然规律全屋单一日月轨迹（绝不三窗同时出三个太阳/月亮！手动预览黄昏时把唯一夕阳温柔落在当前视野窗！）
       const spanLeft = 52;
       const spanRight = worldW >= 336 ? 306 : (worldW >= 240 ? 210 : 90);
       const spanW = Math.max(24, spanRight - spanLeft);
@@ -262,15 +274,32 @@
       this.ctx.rect(wx + 2, 16, 42, 34);
       this.ctx.clip();
 
-      // 单一太阳（06:00 东升 ~ 12:15 中天 ~ 18:30 西落）
+      // 单一太阳（06:00 东升 ~ 12:15 中天 ~ 18:30 西落；黄昏带温柔金光晕！）
       if (clearForAstro && hour >= 6.0 && hour <= 18.5) {
         const sp = Math.max(0, Math.min(1, (hour - 6.0) / 12.5));
-        const sunX = Math.round(spanLeft + sp * (spanW - 8));
-        const sunY = Math.round(41 - Math.sin(sp * Math.PI) * 23);
-        if (sunX >= wx - 8 && sunX <= wx + 46) {
-          const isLowSun = sp < 0.14 || sp > 0.84;
-          const outerC = weather === 'hot' ? '#ff7b00' : (isLowSun ? '#f77f00' : (weather === 'cloudy' ? 'rgba(255,240,190,0.65)' : '#ffb703'));
-          const innerC = weather === 'hot' ? '#ffe600' : (isLowSun ? '#ffd166' : (weather === 'cloudy' ? 'rgba(255,250,225,0.72)' : '#fff3b0'));
+        let sunX = Math.round(spanLeft + sp * (spanW - 8));
+        let sunY = Math.round(41 - Math.sin(sp * Math.PI) * 23);
+        // 手动预览「黄昏」时，让全屋唯一夕阳正好悬在当前镜头所望窗户的地平线树梢上方！
+        if (game.timeMode === 'sunset') {
+          const winsAll = game.getWindowXs ? game.getWindowXs() : [50];
+          const camMid = (game.cameraX || 0) + 72;
+          let focusWx = winsAll[0];
+          let bestD = 1e9;
+          for (const w0 of winsAll) {
+            const d0 = Math.abs((w0 + 23) - camMid);
+            if (d0 < bestD) { bestD = d0; focusWx = w0; }
+          }
+          sunX = focusWx + 19;
+          sunY = 36;
+        }
+        if (sunX >= wx - 10 && sunX <= wx + 46) {
+          const isLowSun = sp < 0.14 || sp > 0.80 || game.timeMode === 'sunset';
+          if (isLowSun) {
+            this.px(sunX - 2, sunY - 1, 12, 10, 'rgba(255, 198, 102, 0.32)');
+            this.px(sunX - 1, sunY, 10, 8, 'rgba(255, 166, 66, 0.55)');
+          }
+          const outerC = weather === 'hot' ? '#ff7b00' : (isLowSun ? '#ff9f1c' : (weather === 'cloudy' ? 'rgba(255,240,190,0.68)' : '#ffb703'));
+          const innerC = weather === 'hot' ? '#ffe600' : (isLowSun ? '#ffe680' : (weather === 'cloudy' ? 'rgba(255,250,225,0.75)' : '#fff3b0'));
           this.px(sunX, sunY, 8, 8, outerC);
           this.px(sunX + 1, sunY + 1, 6, 6, innerC);
         }
@@ -292,7 +321,7 @@
           const moonX = Math.round(spanLeft + mp * (spanW - 6));
           const moonY = Math.round(40 - Math.sin(mp * Math.PI) * 21);
           if (moonX >= wx - 8 && moonX <= wx + 46) {
-            const moonBg = moonY < 30 ? skyTop : (moonY < 41 ? skyMid : skyLow);
+            const moonBg = moonY < 28 ? skyTop : (moonY < 39 ? skyMid : skyLow);
             this.px(moonX, moonY, 6, 6, '#ffe6a7');
             this.px(moonX + 2, moonY, 4, 4, moonBg);
           }
@@ -306,18 +335,55 @@
         this.px(wx + 19, 27, 2, 9, '#fff7cc');
       }
 
+      // ☁️ 蓬松像素双层云朵（黄昏镀上蜜桃金边！）
       if (dl.nightFactor < 0.58 || weather !== 'sunny') {
         const cx = wx + 4 + ((t * (weather === 'storm' ? 6 : 3) + wx * 0.1) % 28);
         let cloudC = (weather === 'rain' || weather === 'storm') ? '#5d6d7e' : weather === 'cloudy' ? '#d9e2ec' : '#fffdf7';
+        let cloudRim = '#ffffff';
         if (dl.sunsetFactor > 0.08 && weather !== 'rain' && weather !== 'storm') {
-          cloudC = this._lerpColor(cloudC, '#ffd6a5', Math.min(1, dl.sunsetFactor) * 0.68);
+          const sm = Math.min(1, dl.sunsetFactor);
+          cloudC = this._lerpColor(cloudC, '#ffcaa0', sm * 0.82);
+          cloudRim = '#fff1c9';
         }
-        if (dl.nightFactor > 0.25) {
-          cloudC = this._lerpColor(cloudC, '#6c7a96', dl.nightFactor * 0.6);
+        if (dl.nightFactor > 0.38) {
+          cloudC = this._lerpColor(cloudC, '#6c7a96', (dl.nightFactor - 0.38) * 0.9);
+          cloudRim = cloudC;
         }
         this.px(cx, 21, 11, 3, cloudC);
         this.px(cx + 2, 19, 6, 2, cloudC);
+        if (dl.sunsetFactor > 0.12 && weather !== 'rain' && weather !== 'storm') {
+          this.px(cx + 1, 23, 9, 1, cloudRim);
+        }
+        // 第二朵远景小云
+        const cx2 = wx + 22 - ((t * 1.8 + wx * 0.05) % 18);
+        this.px(cx2, 31, 7, 2, cloudC);
       }
+
+      // 🌳 窗外远景像素树冠剪影（白天翠绿 / 黄昏暖棕背光+金边 / 夜晚深蓝松林 / 下雪银白雪坡！）
+      if (weather === 'snow') {
+        this.px(wx + 2, 46, 42, 4, '#e2f1ff');
+        this.px(wx + 5, 44, 10, 3, '#f1f8ff');
+        this.px(wx + 29, 44, 11, 3, '#cbe2f5');
+      } else {
+        const isSunsetScene = dl.sunsetFactor > 0.25 && dl.nightFactor < 0.65;
+        let treeBase = dl.nightFactor >= 0.65 ? '#16243b' : (isSunsetScene ? '#6f4538' : '#52b788');
+        let treeTop = dl.nightFactor >= 0.65 ? '#1e3150' : (isSunsetScene ? '#8a5642' : '#40916c');
+        if (weather === 'rain' || weather === 'storm') {
+          treeBase = dl.nightFactor >= 0.6 ? '#142030' : '#3d6e5c';
+          treeTop = dl.nightFactor >= 0.6 ? '#1b2a3d' : '#2f5748';
+        }
+        this.px(wx + 2, 46, 42, 4, treeBase);
+        this.px(wx + 5, 43, 9, 4, treeTop);
+        this.px(wx + 7, 42, 5, 2, treeTop);
+        this.px(wx + 17, 45, 7, 2, treeBase);
+        this.px(wx + 29, 44, 10, 3, treeTop);
+        this.px(wx + 31, 43, 6, 2, treeTop);
+        if (isSunsetScene && weather !== 'rain' && weather !== 'storm') {
+          this.px(wx + 7, 42, 5, 1, '#f4a261');
+          this.px(wx + 31, 43, 6, 1, '#f4a261');
+        }
+      }
+
       if (weather === 'rain' || weather === 'storm') {
         const dropCount = weather === 'storm' ? 14 : 9;
         for (let i = 0; i < dropCount; i++) {
@@ -331,7 +397,6 @@
           const sy = 17 + ((i * 7 + Math.floor(t * 11)) % 31);
           this.px(sx, sy, 1, 1, '#ffffff');
         }
-        this.px(wx + 2, 47, 42, 3, '#f1f8ff');
       }
       if (hasBird && !curtainClosed && game.windowBird) {
         const b = game.windowBird;
@@ -359,71 +424,120 @@
         this.px(wx + 22, 35, 2, 3, '#e9ecef');
       }
 
-      // 🛡️ 超清隐形封窗纱网（极细亚像素丝网，98% 还原窗外美景与光线通透度！）
-      const wScreen = game.windowScreen || 'none';
-      if (wScreen === 'steel' || wScreen === 'nylon') {
+      // 🛡️ 5 款独立高透封窗纱网（普通 A/C + 高清金刚网 A/B/C，C 款支持长按自由推拉开大/开小！）
+      const sMeta = game.getScreenMeta ? game.getScreenMeta() : { tier: 'none', style: 'none' };
+      if (sMeta && sMeta.tier !== 'none') {
         const sx0 = windowOpen ? (wx + 8) : (wx + 2);
         const sw0 = windowOpen ? 30 : 42;
         const sy0 = 16;
         const sh0 = 34;
-        const isTorn = wScreen === 'nylon' && game.isNylonScreenTorn && game.isNylonScreenTorn();
+        const isSteel = sMeta.tier === 'steel';
+        const isTorn = !isSteel && game.isNylonScreenTorn && game.isNylonScreenTorn();
         const ctx = this.ctx;
-        ctx.save();
-        if (wScreen === 'steel') {
-          // 超清隐形金刚网：极细 0.26px 微透银丝（几乎隐形，绝不遮挡窗外蓝天白云与夜景！）
-          ctx.strokeStyle = 'rgba(226, 242, 255, 0.085)';
-          ctx.lineWidth = 0.26;
+
+        if (sMeta.style === 'A') {
+          // ⭐ A 款：精致材质副框 + 四边 5px 渐隐微网 + 锁扣/底部拉手（中心 95% 彻底通透！）
+          const frameOuter = isSteel ? '#5c677d' : '#ede4d5';
+          this.px(sx0, sy0, sw0, 1, frameOuter);
+          this.px(sx0, sy0 + sh0 - 1, sw0, 1, frameOuter);
+          this.px(sx0, sy0, 1, sh0, frameOuter);
+          this.px(sx0 + sw0 - 1, sy0, 1, sh0, frameOuter);
+          ctx.save();
+          ctx.strokeStyle = isSteel ? 'rgba(226,242,255,0.55)' : 'rgba(255,250,240,0.52)';
+          ctx.lineWidth = 0.45;
+          ctx.strokeRect(sx0 + 1.25, sy0 + 1.25, sw0 - 2.5, sh0 - 2.5);
+          ctx.strokeStyle = isSteel ? 'rgba(210,234,255,0.22)' : 'rgba(255,250,240,0.20)';
+          ctx.lineWidth = 0.25;
           ctx.beginPath();
-          for (let gx0 = sx0 + 5.5; gx0 < sx0 + sw0 - 1; gx0 += 6) {
-            ctx.moveTo(gx0, sy0 + 1);
-            ctx.lineTo(gx0, sy0 + sh0 - 1);
+          const step = isSteel ? 3 : 4;
+          for (let gx0 = sx0 + 3; gx0 < sx0 + sw0 - 2; gx0 += step) {
+            ctx.moveTo(gx0, sy0 + 1.5); ctx.lineTo(gx0, sy0 + 5.5);
+            ctx.moveTo(gx0, sy0 + sh0 - 5.5); ctx.lineTo(gx0, sy0 + sh0 - 1.5);
           }
-          for (let gy0 = sy0 + 5.5; gy0 < sy0 + sh0 - 1; gy0 += 6) {
-            ctx.moveTo(sx0 + 1, gy0);
-            ctx.lineTo(sx0 + sw0 - 1, gy0);
+          for (let gy0 = sy0 + 3; gy0 < sy0 + sh0 - 2; gy0 += step) {
+            ctx.moveTo(sx0 + 1.5, gy0); ctx.lineTo(sx0 + 5.5, gy0);
+            ctx.moveTo(sx0 + sw0 - 5.5, gy0); ctx.lineTo(sx0 + sw0 - 1.5, gy0);
           }
           ctx.stroke();
-          // 纤细钛银细框 + 四角精致小铆钉
-          ctx.strokeStyle = 'rgba(218, 232, 244, 0.44)';
-          ctx.lineWidth = 0.65;
-          ctx.strokeRect(sx0 + 0.35, sy0 + 0.35, sw0 - 0.7, sh0 - 0.7);
+          ctx.strokeStyle = isSteel ? 'rgba(220,240,255,0.06)' : 'rgba(255,255,255,0.055)';
+          ctx.lineWidth = 0.22;
+          ctx.beginPath();
+          for (let gx0 = sx0 + 6; gx0 < sx0 + sw0 - 4; gx0 += 6) { ctx.moveTo(gx0, sy0 + 5.5); ctx.lineTo(gx0, sy0 + sh0 - 5.5); }
+          for (let gy0 = sy0 + 6; gy0 < sy0 + sh0 - 4; gy0 += 6) { ctx.moveTo(sx0 + 5.5, gy0); ctx.lineTo(sx0 + sw0 - 5.5, gy0); }
+          ctx.stroke();
           ctx.restore();
-          this.px(sx0, sy0, 1, 1, '#f8f9fa');
-          this.px(sx0 + sw0 - 1, sy0, 1, 1, '#f8f9fa');
-          this.px(sx0, sy0 + sh0 - 1, 1, 1, '#f8f9fa');
-          this.px(sx0 + sw0 - 1, sy0 + sh0 - 1, 1, 1, '#f8f9fa');
-        } else {
-          // 轻薄高透普通防蚊纱窗：极细 0.24px 轻纱丝线（通透不灰暗！）
-          ctx.strokeStyle = 'rgba(255, 252, 245, 0.075)';
+          if (isSteel) {
+            this.px(sx0, sy0, 2, 2, '#e2e8f0'); this.px(sx0 + sw0 - 2, sy0, 2, 2, '#e2e8f0');
+            this.px(sx0, sy0 + sh0 - 2, 2, 2, '#e2e8f0'); this.px(sx0 + sw0 - 2, sy0 + sh0 - 2, 2, 2, '#e2e8f0');
+            this.px(sx0 + sw0 - 2, sy0 + 15, 2, 4, '#94a3b8');
+            this.px(sx0 + sw0 - 1, sy0 + 16, 1, 2, '#38bdf8');
+          } else {
+            this.px(sx0 + Math.floor(sw0 / 2) - 3, sy0 + sh0 - 2, 6, 1, '#fffdf7');
+            this.px(sx0 + Math.floor(sw0 / 2) - 2, sy0 + sh0 - 1, 4, 1, '#c8b89d');
+          }
+        } else if (sMeta.style === 'B') {
+          // ✨ 高清 B 款：中间 100% 零网线 + 左上/右下 45° 阳光微光网纹 + 四角角码 + 翡翠安全锁
+          this.px(sx0, sy0, sw0, 1, '#64748b'); this.px(sx0, sy0 + sh0 - 1, sw0, 1, '#64748b');
+          this.px(sx0, sy0, 1, sh0, '#64748b'); this.px(sx0 + sw0 - 1, sy0, 1, sh0, '#64748b');
+          ctx.save();
+          ctx.strokeStyle = 'rgba(225,245,255,0.28)';
+          ctx.lineWidth = 0.28;
+          ctx.beginPath();
+          for (let k = 2; k <= 8; k += 2) {
+            ctx.moveTo(sx0 + 1, sy0 + 1 + k); ctx.lineTo(sx0 + 1 + k, sy0 + 1);
+            ctx.moveTo(sx0 + sw0 - 1 - k, sy0 + sh0 - 1); ctx.lineTo(sx0 + sw0 - 1, sy0 + sh0 - 1 - k);
+          }
+          ctx.stroke();
+          ctx.restore();
+          this.px(sx0, sy0, 2, 2, '#f8fafc'); this.px(sx0 + sw0 - 2, sy0, 2, 2, '#f8fafc');
+          this.px(sx0, sy0 + sh0 - 2, 2, 2, '#f8fafc'); this.px(sx0 + sw0 - 2, sy0 + sh0 - 2, 2, 2, '#f8fafc');
+          this.px(sx0 + sw0 - 3, sy0 + 14, 2, 5, '#475569');
+          this.px(sx0 + sw0 - 2, sy0 + 15, 1, 3, '#72efdd');
+        } else if (sMeta.style === 'C') {
+          // 🪟 C 款推拉滑轨纱窗（普通C / 高清C）：上下全长滑轨 + 按 screenSlideRatio 平滑推拉的侧竖条拉手 + 极细高透网！
+          const targetSlide = windowOpen ? (Number.isFinite(game.screenSlideRatio) ? game.screenSlideRatio : 1.0) : 1.0;
+          if (!Number.isFinite(this._screenSlideVis)) this._screenSlideVis = targetSlide;
+          this._screenSlideVis += (targetSlide - this._screenSlideVis) * 0.22;
+          const curSlide = Math.max(0.18, Math.min(1.0, this._screenSlideVis));
+          const panelW = Math.max(6, Math.round(sw0 * curSlide));
+
+          // 上下全长滑轨槽
+          this.px(sx0, sy0, sw0, 2, isSteel ? '#475569' : '#b8a99a');
+          this.px(sx0, sy0 + sh0 - 2, sw0, 2, isSteel ? '#475569' : '#b8a99a');
+          // 左侧边框 + 可推拉极细纱网 + 右侧可移动竖条拉手
+          this.px(sx0, sy0 + 1, 1, sh0 - 2, isSteel ? '#94a3b8' : '#e6dccb');
+          ctx.save();
+          ctx.strokeStyle = isSteel ? 'rgba(220,240,255,0.12)' : 'rgba(255,252,245,0.11)';
           ctx.lineWidth = 0.24;
           ctx.beginPath();
-          for (let gx0 = sx0 + 6.5; gx0 < sx0 + sw0 - 1; gx0 += 7) {
-            ctx.moveTo(gx0, sy0 + 1);
-            ctx.lineTo(gx0, sy0 + sh0 - 1);
+          for (let gx0 = sx0 + 4.5; gx0 < sx0 + panelW - 3; gx0 += 5) {
+            ctx.moveTo(gx0, sy0 + 2); ctx.lineTo(gx0, sy0 + sh0 - 2);
           }
-          for (let gy0 = sy0 + 6.5; gy0 < sy0 + sh0 - 1; gy0 += 7) {
-            ctx.moveTo(sx0 + 1, gy0);
-            ctx.lineTo(sx0 + sw0 - 1, gy0);
+          for (let gy0 = sy0 + 5.5; gy0 < sy0 + sh0 - 2; gy0 += 5) {
+            ctx.moveTo(sx0 + 1, gy0); ctx.lineTo(sx0 + panelW - 3, gy0);
           }
           ctx.stroke();
-          ctx.strokeStyle = 'rgba(255, 248, 235, 0.34)';
-          ctx.lineWidth = 0.55;
-          ctx.strokeRect(sx0 + 0.3, sy0 + 0.3, sw0 - 0.6, sh0 - 0.6);
           ctx.restore();
-          if (isTorn) {
-            // 抓破锯齿裂口 + 翻卷白纱须 + 顶部闪烁红 ! 修补提示
-            const hx = wx + 18;
-            this.px(hx, 30, 1, 7, 'rgba(255, 255, 255, 0.85)');
-            this.px(hx + 10, 29, 1, 8, 'rgba(255, 255, 255, 0.85)');
-            this.px(hx + 1, 29, 3, 1, '#ffffff');
-            this.px(hx + 6, 28, 3, 1, '#ffffff');
-            this.px(hx + 2, 37, 3, 1, '#ffffff');
-            this.px(hx + 7, 36, 3, 1, '#ffffff');
-            if (!curtainClosed && Math.floor(t * 3.2) % 2 === 0) {
-              this.px(wx + 21, 6, 3, 6, '#e63946');
-              this.px(wx + 22, 7, 1, 4, '#ffd166');
-              this.px(wx + 21, 13, 3, 2, '#e63946');
-            }
+          // 推拉竖边条 + 拉手（磁吸款带亮银把手 + 微蓝磁吸点）
+          const barX = sx0 + panelW - 3;
+          this.px(barX, sy0 + 1, 3, sh0 - 2, isSteel ? '#64748b' : '#e6dccb');
+          this.px(barX + 1, sy0 + 14, 1, 6, isSteel ? '#f1f5f9' : '#8d6e63');
+          if (isSteel) this.px(barX + 2, sy0 + 16, 1, 2, '#38bdf8');
+        }
+
+        if (isTorn) {
+          // 抓破锯齿裂口 + 翻卷白纱须 + 顶部闪烁红 ! 修补提示
+          const hx = wx + 18;
+          this.px(hx, 30, 1, 7, 'rgba(255, 255, 255, 0.85)');
+          this.px(hx + 10, 29, 1, 8, 'rgba(255, 255, 255, 0.85)');
+          this.px(hx + 1, 29, 3, 1, '#ffffff');
+          this.px(hx + 6, 28, 3, 1, '#ffffff');
+          this.px(hx + 2, 37, 3, 1, '#ffffff');
+          this.px(hx + 7, 36, 3, 1, '#ffffff');
+          if (!curtainClosed && Math.floor(t * 3.2) % 2 === 0) {
+            this.px(wx + 21, 6, 3, 6, '#e63946');
+            this.px(wx + 22, 7, 1, 4, '#ffd166');
+            this.px(wx + 21, 13, 3, 2, '#e63946');
           }
         }
       }
@@ -5246,14 +5360,34 @@
       p(5, 25, 10, 2, a); p(17, 25, 10, 2, a);
       if (iconKey === 'curtain_starry') { p(7, 11, 2, 2, a); p(21, 13, 2, 2, a); p(10, 21, 2, 2, t2); }
       if (iconKey === 'curtain_plaid') { p(5, 12, 10, 1, t2); p(17, 12, 10, 1, t2); p(5, 21, 10, 1, t2); p(17, 21, 10, 1, t2); }
-    } else if (iconKey === 'screen_nylon' || iconKey === 'screen_steel') {
-      const isSteel = iconKey === 'screen_steel';
-      p(4, 5, 24, 22, isSteel ? '#8d99ae' : '#c89b6e');
-      p(6, 7, 20, 18, '#9ad1f5');
+    } else if (iconKey === 'screen_nylon' || iconKey === 'screen_steel' || iconKey === 'screen_nylon_a' || iconKey === 'screen_nylon_c' || iconKey === 'screen_steel_a' || iconKey === 'screen_steel_b' || iconKey === 'screen_steel_c') {
+      const isSteel = iconKey.includes('steel');
+      const isB = iconKey.endsWith('_b');
+      const isC = iconKey.endsWith('_c');
+      p(4, 5, 24, 22, isSteel ? '#5c677d' : '#d8cbb8');
+      p(6, 7, 20, 18, '#9ad8fa');
       p(9, 10, 7, 2, '#fffdf7');
-      for (let x = 8; x < 26; x += isSteel ? 3 : 4) p(x, 7, 1, 18, isSteel ? 'rgba(235,245,255,0.45)' : 'rgba(255,255,255,0.38)');
-      for (let y = 9; y < 25; y += isSteel ? 3 : 4) p(6, y, 20, 1, isSteel ? 'rgba(235,245,255,0.40)' : 'rgba(255,255,255,0.34)');
-      if (isSteel) {
+      p(6, 22, 20, 3, '#52b788');
+      if (isB) {
+        // B款：四角微光斜线 + 侧翡翠锁
+        p(6, 9, 3, 1, 'rgba(255,255,255,0.7)'); p(6, 11, 5, 1, 'rgba(255,255,255,0.55)');
+        p(23, 21, 3, 1, 'rgba(255,255,255,0.7)'); p(21, 23, 5, 1, 'rgba(255,255,255,0.55)');
+        p(24, 13, 2, 5, '#475569'); p(25, 14, 1, 3, '#72efdd');
+      } else if (isC) {
+        // C款：上下滑轨 + 中右推拉竖拉手
+        p(4, 5, 24, 3, isSteel ? '#475569' : '#b8a99a');
+        p(4, 24, 24, 3, isSteel ? '#475569' : '#b8a99a');
+        p(19, 7, 3, 18, isSteel ? '#64748b' : '#e6dccb');
+        p(20, 13, 1, 6, isSteel ? '#f8fafc' : '#8d6e63');
+        for (let x = 9; x < 19; x += 4) p(x, 8, 1, 16, 'rgba(255,255,255,0.28)');
+      } else {
+        // A款：边缘渐隐微网 + 角码/下扣
+        for (let x = 8; x < 26; x += 3) { p(x, 7, 1, 3, 'rgba(255,255,255,0.45)'); p(x, 22, 1, 3, 'rgba(255,255,255,0.45)'); }
+        for (let y = 9; y < 24; y += 3) { p(6, y, 3, 1, 'rgba(255,255,255,0.45)'); p(23, y, 3, 1, 'rgba(255,255,255,0.45)'); }
+        if (isSteel) { p(24, 14, 2, 4, '#94a3b8'); p(25, 15, 1, 2, '#38bdf8'); }
+        else { p(13, 24, 6, 2, '#fffdf7'); }
+      }
+      if (isSteel && !isC) {
         p(5, 6, 3, 3, '#edf2f4'); p(24, 6, 3, 3, '#edf2f4');
         p(5, 23, 3, 3, '#edf2f4'); p(24, 23, 3, 3, '#edf2f4');
       }

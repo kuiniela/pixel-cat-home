@@ -168,8 +168,9 @@
       this.curtainClosed = false;
       this.curtainStyle = 'linen_cream';
       this.ownedCurtains = ['linen_cream'];
-      this.windowScreen = 'none'; // 'none' | 'nylon' | 'steel'
+      this.windowScreen = 'none'; // 'none' | 'nylon_a' | 'nylon_c' | 'steel_a' | 'steel_b' | 'steel_c'
       this.ownedScreens = [];
+      this.screenSlideRatio = 1.0; // C款推拉纱窗闭合度：1.0=全闭满防护，0.2=大开极速通风
       this.windowOpen = false;
       this.freshAir = 92;
       this.indoorCritters = [];
@@ -1121,7 +1122,7 @@
         this.outfitInventory[oid] = Math.max(2, this.outfitInventory[oid] || 0);
       }
       this.ownedCurtains = Object.keys(C.CURTAIN_STYLES || { linen_cream: 1 });
-      this.ownedScreens = ['nylon', 'steel'];
+      this.ownedScreens = ['nylon_a', 'nylon_c', 'steel_a', 'steel_b', 'steel_c'];
       this.syncOutfitInventory();
       this.water = C.WATER_FOUNTAIN_MAX || 400;
       this.autoFeederFood = C.AUTO_FEEDER_MAX || 400;
@@ -1381,8 +1382,10 @@
         this.curtainStyle = (save.curtainStyle && C.CURTAIN_STYLES && C.CURTAIN_STYLES[save.curtainStyle])
           ? save.curtainStyle
           : 'linen_cream';
-        this.ownedScreens = Array.isArray(save.ownedScreens) ? Array.from(new Set(save.ownedScreens)) : [];
-        this.windowScreen = (save.windowScreen === 'steel' || save.windowScreen === 'nylon') ? save.windowScreen : 'none';
+        const rawOwnedScr = Array.isArray(save.ownedScreens) ? save.ownedScreens : [];
+        this.ownedScreens = Array.from(new Set(rawOwnedScr.map((id) => this._normalizeScreenId(id)).filter((id) => id !== 'none')));
+        this.windowScreen = this._normalizeScreenId(save.windowScreen);
+        this.screenSlideRatio = typeof save.screenSlideRatio === 'number' ? clamp(save.screenSlideRatio, 0.2, 1.0) : 1.0;
         this.windowOpen = Boolean(save.windowOpen);
         this.freshAir = typeof save.freshAir === 'number' ? clamp(save.freshAir, 0, 100) : 92;
         this.indoorCritters = [];
@@ -1473,6 +1476,7 @@
         ownedCurtains: this.ownedCurtains || ['linen_cream'],
         windowScreen: this.windowScreen || 'none',
         ownedScreens: this.ownedScreens || [],
+        screenSlideRatio: Math.round((Number.isFinite(this.screenSlideRatio) ? this.screenSlideRatio : 1.0) * 100) / 100,
         windowOpen: Boolean(this.windowOpen),
         freshAir: Math.round(Number.isFinite(this.freshAir) ? this.freshAir : 92),
         timeMode: this.timeMode,
@@ -1588,6 +1592,7 @@
       this.ownedCurtains = ['linen_cream'];
       this.windowScreen = 'none';
       this.ownedScreens = [];
+      this.screenSlideRatio = 1.0;
       this.windowOpen = false;
       this.freshAir = 92;
       this.indoorCritters = [];
@@ -2005,7 +2010,7 @@
       } else if (item.screenId) {
         if (!Array.isArray(this.ownedScreens)) this.ownedScreens = [];
         if (!this.ownedScreens.includes(item.screenId)) this.ownedScreens.push(item.screenId);
-        if (item.screenId === 'nylon') this.durability.screen = 100;
+        if (this.isNylonScreen(item.screenId)) this.durability.screen = 100;
         this.toast(`${item.icon} 已购入「${item.name}」并放入 🎒 背包「🏠 家具」，前往背包即可安装封窗！`);
       } else if (item.outfitId) {
         if (!this.outfitInventory) this.outfitInventory = {};
@@ -2280,51 +2285,126 @@
       return true;
     }
 
-    /** 🛡️ 两档高透封窗纱网状态判断（普通纱窗耐久 >20% 或 高清隐形金刚网 均视为安全封窗！） */
-    isWindowScreenSafe() {
-      if (this.windowScreen === 'steel') return true;
-      if (this.windowScreen === 'nylon') {
-        const d = (this.durability && typeof this.durability.screen === 'number') ? this.durability.screen : 100;
-        return d > 20;
-      }
-      return false;
+    /** 🛡️ 纱窗 ID 标准化（无缝兼容旧存档 'nylon'→'nylon_a'、'steel'→'steel_a'） */
+    _normalizeScreenId(id) {
+      if (id === 'nylon') return 'nylon_a';
+      if (id === 'steel') return 'steel_a';
+      if (C.WINDOW_SCREENS && C.WINDOW_SCREENS[id]) return id;
+      return 'none';
     }
 
-    /** 🛡️ 当前窗户纱网对窗外飞虫的拦截率：无纱窗/抓破 0%，普通纱窗 75%，高清隐形金刚网 90%！ */
+    getScreenMeta(id = null) {
+      const sid = this._normalizeScreenId(id !== null ? id : this.windowScreen);
+      return (C.WINDOW_SCREENS && C.WINDOW_SCREENS[sid]) || C.WINDOW_SCREENS.none;
+    }
+
+    isNylonScreen(id = null) {
+      return this.getScreenMeta(id).tier === 'nylon';
+    }
+
+    isSteelScreen(id = null) {
+      return this.getScreenMeta(id).tier === 'steel';
+    }
+
+    isSlidingScreen(id = null) {
+      return Boolean(this.getScreenMeta(id).slidable);
+    }
+
+    /** 🛡️ 五款高透封窗纱网安全判断：高清永不破、普通耐久 >20%；C款推拉纱窗闭合 >= 70% 时安全防猫探头！ */
+    isWindowScreenSafe() {
+      const meta = this.getScreenMeta();
+      if (meta.tier === 'none') return false;
+      if (meta.slidable && (Number.isFinite(this.screenSlideRatio) ? this.screenSlideRatio : 1.0) < 0.70) {
+        return false;
+      }
+      if (meta.unbreakable) return true;
+      const d = (this.durability && typeof this.durability.screen === 'number') ? this.durability.screen : 100;
+      return d > 20;
+    }
+
+    /** 🛡️ 当前窗户纱网对窗外飞虫的拦截率：普通A 75% / 普通C 78% / 高清A 90% / 高清B 92% / 高清C 95%（C款按闭合度折算！） */
     getWindowBugBlockRate() {
-      if (this.windowScreen === 'steel') return 0.90;
-      if (this.windowScreen === 'nylon' && this.isWindowScreenSafe()) return 0.75;
-      return 0;
+      const meta = this.getScreenMeta();
+      if (meta.tier === 'none') return 0;
+      if (!meta.unbreakable) {
+        const d = (this.durability && typeof this.durability.screen === 'number') ? this.durability.screen : 100;
+        if (d <= 20) return 0;
+      }
+      const ratio = meta.slidable ? clamp(Number.isFinite(this.screenSlideRatio) ? this.screenSlideRatio : 1.0, 0.2, 1.0) : 1.0;
+      return (meta.bugBlockRate || 0) * ratio;
     }
 
     isNylonScreenTorn() {
-      if (this.windowScreen !== 'nylon') return false;
+      if (!this.isNylonScreen()) return false;
       const d = (this.durability && typeof this.durability.screen === 'number') ? this.durability.screen : 100;
       return d <= 20;
     }
 
-    /** 从背包安装 / 切换封窗纱网（'none' | 'nylon' | 'steel'） */
+    /** 判断画布逻辑坐标是否落在任意窗户的纱窗区域内（用于 C 款纱窗长按开大/开小！） */
+    isPointInWindowScreen(pxX, pxY) {
+      const wins = this.getWindowXs ? this.getWindowXs() : [50];
+      for (const wx of wins) {
+        if (pxX >= wx + 2 && pxX <= wx + 44 && pxY >= 14 && pxY <= 52) {
+          return { wx };
+        }
+      }
+      return null;
+    }
+
+    /** 🪟 调节 C 款推拉纱窗开合度（0.20 = 大开极速通风 ↔ 1.00 = 全闭满防护） */
+    setScreenSlideRatio(ratio, silent = false) {
+      if (!this.isSlidingScreen()) return false;
+      const next = Math.round(clamp(ratio, 0.2, 1.0) * 100) / 100;
+      this.screenSlideRatio = next;
+      const pct = Math.round(next * 100);
+      if (!silent) {
+        if (Audio.click) Audio.click();
+        const blockPct = Math.round(this.getWindowBugBlockRate() * 100);
+        const safeTip = next >= 0.70 ? '安全封窗' : '开口较大·留意猫猫探头';
+        this.spawnFloatingText(this.cameraX + 72, 28, `🪟 纱窗闭合 ${pct}% (防虫${blockPct}%)`, next >= 0.70 ? '#72efdd' : '#ffd166');
+        this.toast(`🪟 推拉纱窗已调至闭合 ${pct}%（拦截飞虫 ${blockPct}% · ${safeTip}）`);
+        this.save();
+        this._notifyUI();
+      }
+      return true;
+    }
+
+    /** 长按窗户一键在 100%(全闭) → 65%(半开加速通风) → 25%(大开赏景通风) → 100% 之间循环调节！ */
+    cycleSlidingScreen() {
+      if (!this.isSlidingScreen()) return false;
+      const cur = Number.isFinite(this.screenSlideRatio) ? this.screenSlideRatio : 1.0;
+      let next = 1.0;
+      if (cur >= 0.85) next = 0.65;
+      else if (cur >= 0.45) next = 0.25;
+      else next = 1.0;
+      return this.setScreenSlideRatio(next, false);
+    }
+
+    /** 从背包安装 / 切换 5 款封窗纱网 */
     equipWindowScreen(screenId) {
-      if (screenId !== 'none') {
-        if (!Array.isArray(this.ownedScreens) || !this.ownedScreens.includes(screenId)) {
+      const sid = this._normalizeScreenId(screenId);
+      if (sid !== 'none') {
+        if (!Array.isArray(this.ownedScreens) || !this.ownedScreens.includes(sid)) {
           this.toast('还没有购买这款纱窗，去商店「🏠 家具」看看吧！');
           return false;
         }
       }
-      this.windowScreen = screenId;
-      if (screenId === 'steel') {
+      this.windowScreen = sid;
+      const meta = this.getScreenMeta(sid);
+      if (meta.unbreakable) {
         this.durability.screen = 100;
+      }
+      if (meta.slidable) {
+        this.screenSlideRatio = 1.0;
       }
       if (Audio.furnPlace) Audio.furnPlace();
       else Audio.click();
       this._spawnSparkles(this.cameraX + 72, 34, 10);
-      const info = (C.WINDOW_SCREENS && C.WINDOW_SCREENS[screenId]) || { name: '纱窗', icon: '🛡️' };
-      if (screenId === 'steel') {
-        this.toast('🛡️ 已安装「高清隐形金刚网」！完全不挡风景采光，猫爪永不破，开窗吹风 100% 安全！');
-      } else if (screenId === 'nylon') {
-        this.toast('🕸️ 已安装「普通防蚊纱窗」！高透防鸟虫且解锁窗台吹风，注意调皮猫磨爪会损耐久哦~');
-      } else {
+      if (sid === 'none') {
         this.toast('⚠️ 已拆下封窗纱网，开窗时请留意好奇猫不要探头溜出去哦~');
+      } else {
+        const slideHint = meta.slidable ? '（长按窗户可自由推拉开大/开小！）' : '';
+        this.toast(`${meta.icon} 已安装「${meta.name}」：拦截 ${Math.round(meta.bugBlockRate * 100)}% 飞虫${meta.unbreakable ? ' · 猫爪永不破' : ' · 猫抓会损耐久'}${slideHint}`);
       }
       this.save();
       this._notifyUI();
@@ -2373,8 +2453,9 @@
       this.curtainClosed = false;
       if (!this.isWindowScreenSafe()) {
         if (!Array.isArray(this.ownedScreens)) this.ownedScreens = [];
-        if (!this.ownedScreens.includes('steel')) this.ownedScreens.push('steel');
-        this.windowScreen = 'steel';
+        if (!this.ownedScreens.includes('steel_a')) this.ownedScreens.push('steel_a');
+        this.windowScreen = 'steel_a';
+        this.screenSlideRatio = 1.0;
       }
       const cat = this.cats.find((c) => c.state !== 'at_vet' && c.state !== 'escaped' && c.state !== 'fight');
       if (cat && C.SPOTS.windowSill) {
@@ -2911,7 +2992,7 @@
     repairFurniture(key) {
       const names = { sofa: '沙发', tree: '猫爬架', bed: '大床', screen: '普通防蚊纱窗' };
       if (!names[key]) return false;
-      if (key === 'screen' && this.windowScreen !== 'nylon') {
+      if (key === 'screen' && !this.isNylonScreen()) {
         this.toast('当前未安装普通防蚊纱窗，不需要修补哦~');
         return false;
       }
@@ -7006,8 +7087,9 @@
 
       if (cat.state === 'window_breeze') {
         cat.stateTimer -= dt;
-        cat.mood = clamp(cat.mood + 2.0 * dt, 0, 100);
-        cat.affection = clamp(cat.affection + 0.35 * dt, 0, 100);
+        const breezeMult = 1 + (this.getScreenMeta().breezeBonus || 0);
+        cat.mood = clamp(cat.mood + 2.0 * breezeMult * dt, 0, 100);
+        cat.affection = clamp(cat.affection + 0.35 * breezeMult * dt, 0, 100);
         if (Math.random() < 0.06) {
           this.particles.push({
             type: 'heart',
@@ -7018,8 +7100,8 @@
             life: 0.75,
           });
         }
-        // 普通防蚊纱窗：调皮猫在窗台吹风时偶尔会手痒抓几下纱窗，消耗耐久！（剪过指甲保护期内损耗降 75%！）
-        if (this.windowScreen === 'nylon' && !(cat.breedMeta && cat.breedMeta.specialDora) && Math.random() < (this.clawTrimTimer > 0 ? 0.002 : 0.008)) {
+        // 普通防蚊纱窗（A/C款）：调皮猫在窗台吹风时偶尔会手痒抓几下纱窗，消耗耐久！（剪过指甲保护期内损耗降 75%！）
+        if (this.isNylonScreen() && !(cat.breedMeta && cat.breedMeta.specialDora) && Math.random() < (this.clawTrimTimer > 0 ? 0.002 : 0.008)) {
           const cur = (this.durability && typeof this.durability.screen === 'number') ? this.durability.screen : 100;
           const clawMult = this.clawTrimTimer > 0 ? 0.25 : 1.0;
           const nextDur = Math.max(0, Math.round(cur - rand(14, 24) * clawMult));
@@ -8637,7 +8719,10 @@
       const worldW = this.getWorldWidth();
       const prevAirInt = Math.round(this.freshAir || 0);
       if (this.windowOpen) {
-        const gain = this.curtainClosed ? 1.2 : 2.2;
+        const sMeta = this.getScreenMeta();
+        const slideOpenBonus = sMeta.slidable ? (1 - clamp(this.screenSlideRatio || 1.0, 0.2, 1.0)) * 0.45 : 0;
+        const airMult = 1 + (sMeta.airBonus || 0) + slideOpenBonus;
+        const gain = (this.curtainClosed ? 1.2 : 2.2) * airMult;
         this.freshAir = clamp((Number.isFinite(this.freshAir) ? this.freshAir : 92) + gain * dt, 0, 100);
       } else {
         // 关窗大约每游玩 0.5 分钟（30 秒）下降 1 点新风（猫多/地上猫毛和便便多时微幅加快！）

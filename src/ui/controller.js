@@ -258,6 +258,10 @@
     let longPressTimer = null;
     let longPressFurn = null;
     let didDragFurnMove = false;
+    let winLongPressTimer = null;
+    let slidingScreenWin = null;
+    let didLongPressScreen = false;
+    let didDragScreenSlide = false;
 
     function cancelLongPress() {
       if (longPressTimer) {
@@ -265,6 +269,10 @@
         longPressTimer = null;
       }
       longPressFurn = null;
+      if (winLongPressTimer) {
+        clearTimeout(winLongPressTimer);
+        winLongPressTimer = null;
+      }
     }
 
     /** 🛠️ 渲染装修模式底部家具仓库栏：展示全部已购家具及数量，摆完自动变灰不可点击，单击即可摆入家中！ */
@@ -366,6 +374,26 @@
 
       if (game.wandMode) {
         game.updateWandPos(wx, wy, true);
+        return;
+      }
+
+      // 🪟 C 款推拉纱窗长按开大/开小（支持长按不动循环切档，也支持长按后左右拖动无级推拉！）
+      didLongPressScreen = false;
+      didDragScreenSlide = false;
+      slidingScreenWin = null;
+      if (game.windowOpen && !game.curtainClosed && game.isSlidingScreen && game.isSlidingScreen() && game.isPointInWindowScreen) {
+        const hitWin = game.isPointInWindowScreen(wx, wy);
+        if (hitWin) {
+          cancelLongPress();
+          winLongPressTimer = setTimeout(() => {
+            if (pointerDown && !didPan && !game.editMode && !game.wandMode) {
+              didLongPressScreen = true;
+              slidingScreenWin = hitWin;
+              if (Platform.vibrateShort) Platform.vibrateShort();
+              game.cycleSlidingScreen();
+            }
+          }, 400);
+        }
       }
     });
 
@@ -400,9 +428,19 @@
         return;
       }
 
+      if (slidingScreenWin && pointerDown) {
+        const wxNow = pt.x + (game.cameraX || 0);
+        const rel = (wxNow - (slidingScreenWin.wx + 8)) / 30;
+        const clampedR = Math.max(0.2, Math.min(1.0, rel));
+        didDragScreenSlide = true;
+        game.setScreenSlideRatio(clampedR, true);
+        return;
+      }
+
       if (pointerDown && downPt && game.getMaxCameraX() > 0) {
         const dx = pt.x - downPt.x;
         if (Math.abs(dx) > 5) {
+          cancelLongPress();
           didPan = true;
           game.setCameraX(downCamX - dx);
           syncHUD();
@@ -415,6 +453,11 @@
       if (!pointerDown) return;
       const pt = e ? getLogicalCoords(e) : lastPointerViewportPt;
       const wasDraggingFurn = Boolean(game.draggingFurnId);
+      const wasSlidingScreen = Boolean(didLongPressScreen);
+      const wasDraggedSlide = Boolean(didDragScreenSlide);
+      slidingScreenWin = null;
+      didLongPressScreen = false;
+      didDragScreenSlide = false;
       pointerDown = false;
       lastPointerViewportPt = null;
 
@@ -427,6 +470,15 @@
         }
         didDragFurnMove = false;
         syncHUD();
+        return;
+      }
+
+      if (wasSlidingScreen) {
+        if (wasDraggedSlide) {
+          game.setScreenSlideRatio(game.screenSlideRatio, false);
+        }
+        downPt = null;
+        didPan = false;
         return;
       }
 
@@ -889,9 +941,21 @@
           const info = C.WINDOW_SCREENS && C.WINDOW_SCREENS[sid];
           if (!info) return '';
           const act = (game.windowScreen || 'none') === sid;
-          const extra = sid === 'nylon' ? `(${scrDur}%)` : '';
+          const extra = info.tier === 'nylon' ? `(${scrDur}%)` : '';
           return `<button class="outfit-chip ${act ? 'active' : ''}" data-bag-screen="${sid}">${info.icon} ${info.name}${extra}${act ? ' ✓' : ''}</button>`;
         }).join('');
+        const curScrMeta = game.getScreenMeta ? game.getScreenMeta() : { slidable: false };
+        const curSlidePct = Math.round((Number.isFinite(game.screenSlideRatio) ? game.screenSlideRatio : 1.0) * 100);
+        const slideControlHtml = curScrMeta.slidable ? `
+          <div style="margin-top:4px;padding-top:6px;border-top:1px dashed rgba(255,255,255,0.12);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px">
+            <span class="card-sub">🪟 C款推拉闭合度：<strong>${curSlidePct}%</strong>（也可长按窗户自由开大/开小）</span>
+            <div class="outfit-chip-row">
+              <button class="outfit-chip ${curSlidePct >= 85 ? 'active' : ''}" data-bag-slide="1.0">🔒 全闭100%</button>
+              <button class="outfit-chip ${curSlidePct >= 45 && curSlidePct < 85 ? 'active' : ''}" data-bag-slide="0.65">🌬️ 半开65%</button>
+              <button class="outfit-chip ${curSlidePct < 45 ? 'active' : ''}" data-bag-slide="0.25">✨ 大开25%</button>
+            </div>
+          </div>
+        ` : '';
 
         const curtainBox = `
           <div class="card-item" style="flex-direction:column;align-items:stretch;gap:6px;margin-bottom:8px">
@@ -905,9 +969,10 @@
             <div class="outfit-chip-row">${curtChips}</div>
           </div>
           <div class="card-item" style="flex-direction:column;align-items:stretch;gap:6px;margin-bottom:8px">
-            <div class="card-title">🛡️ 封窗纱网（高透不挡光）</div>
-            <div class="card-sub">${ownedScr.length === 0 ? '暂未购买纱窗，去商店「🏠 家具」买普通纱窗或金刚网封窗吧！' : '切换已购封窗方案，封窗后猫猫可安全在窗台吹风~'}</div>
+            <div class="card-title">🛡️ 封窗纱网（共 ${ownedScr.length}/5 款）</div>
+            <div class="card-sub">${ownedScr.length === 0 ? '暂未购买纱窗，去商店「🏠 家具」选购普通A/C 或 高清A/B/C 五款特色纱窗吧！' : (curScrMeta.desc || '切换已购封窗方案，封窗后猫猫可安全在窗台吹风~')}</div>
             <div class="outfit-chip-row">${scrChips}</div>
+            ${slideControlHtml}
           </div>
         `;
         content = curtainBox + (list.length === 0
@@ -1168,6 +1233,9 @@
       });
       modalBody.querySelectorAll('[data-bag-screen]').forEach((b) => {
         b.onclick = () => { game.equipWindowScreen(b.dataset.bagScreen); openBagModal('furniture'); };
+      });
+      modalBody.querySelectorAll('[data-bag-slide]').forEach((b) => {
+        b.onclick = () => { game.setScreenSlideRatio(parseFloat(b.dataset.bagSlide), false); openBagModal('furniture'); };
       });
       const bCurt = document.getElementById('btnBagToggleCurtain');
       if (bCurt) bCurt.onclick = () => { game.toggleCurtain(); openBagModal('furniture'); };
@@ -1469,11 +1537,12 @@
           { key: 'tree', icon: '🏰', name: '多层猫爬架', dur: Math.round((game.durability && game.durability.tree) ?? 100), cost: 15 },
           { key: 'bed',  icon: '🛏️', name: '珊瑚绒大床', dur: Math.round((game.durability && game.durability.bed) ?? 100), cost: 15 },
         ];
-        if (game.windowScreen === 'nylon') {
+        if (game.isNylonScreen && game.isNylonScreen()) {
+          const sInfo = game.getScreenMeta ? game.getScreenMeta() : { name: '普通防蚊纱窗', icon: '🕸️' };
           rows.push({
             key: 'screen',
-            icon: '🕸️',
-            name: '普通防蚊纱窗',
+            icon: sInfo.icon || '🕸️',
+            name: sInfo.name || '普通防蚊纱窗',
             dur: Math.round((game.durability && typeof game.durability.screen === 'number') ? game.durability.screen : 100),
             cost: 18,
           });
