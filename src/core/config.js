@@ -299,7 +299,7 @@
         repeatable: true,
       },
 
-      // === 🧣 猫猫套装专区 (outfit) ===
+      // === 🧣 猫猫套装专区 (outfit，按购买件数计数，每买 1 件可供 1 只猫穿戴，可重复购买给多只猫穿同款！) ===
       {
         id: 'outfit_red_scarf',
         category: 'outfit',
@@ -307,10 +307,10 @@
         iconKey: 'outfit_scarf',
         name: '红白格纹围巾',
         icon: '🧣',
-        desc: '买一次解锁衣橱！可在猫舍或套装页自由给任意猫猫戴上！',
+        desc: '暖冬经典红白格围巾（每买 1 件可供 1 只猫穿戴，可多买给更多猫猫戴！）',
         currency: 'coins',
         price: 48,
-        repeatable: false,
+        repeatable: true,
       },
       {
         id: 'outfit_bowtie',
@@ -319,10 +319,10 @@
         iconKey: 'outfit_bowtie',
         name: '学院风红领结',
         icon: '🎀',
-        desc: '买一次解锁衣橱！绅士小公猫与优雅小母猫百搭复古领结~',
+        desc: '绅士小公猫与优雅小母猫百搭复古领结（每件供 1 只猫穿戴，可重复购买）',
         currency: 'coins',
         price: 42,
-        repeatable: false,
+        repeatable: true,
       },
       {
         id: 'outfit_stripe_sweater',
@@ -331,10 +331,10 @@
         iconKey: 'outfit_sweater',
         name: '暖冬条纹毛衣',
         icon: '🧶',
-        desc: '买一次解锁衣橱！焦糖奶油针织衫，天冷穿上有额外抗寒保暖效果！',
+        desc: '焦糖奶油针织衫，天冷穿上有额外抗寒保暖效果（按件购买，可多买）',
         currency: 'coins',
         price: 68,
-        repeatable: false,
+        repeatable: true,
       },
       {
         id: 'outfit_berry_cape',
@@ -343,10 +343,10 @@
         iconKey: 'outfit_cape',
         name: '草莓小披风',
         icon: '🍓',
-        desc: '甜美绿叶红草莓斗篷，走起路来超萌超吸睛！',
+        desc: '甜美绿叶红草莓斗篷，走起路来超萌超吸睛！（按件购买，可多买）',
         currency: 'goldfish',
         price: 6,
-        repeatable: false,
+        repeatable: true,
       },
       {
         id: 'outfit_cool_shades',
@@ -355,10 +355,10 @@
         iconKey: 'outfit_shades',
         name: '霸总黑墨镜',
         icon: '🕶️',
-        desc: '给猫窝老大或社牛奶牛猫戴上，酷炫值直接拉满！',
+        desc: '给猫窝老大或社牛奶牛猫戴上，酷炫值直接拉满！（按件购买，可多买）',
         currency: 'goldfish',
         price: 7,
-        repeatable: false,
+        repeatable: true,
       },
       {
         id: 'outfit_wizard_hat',
@@ -368,10 +368,10 @@
         iconKey: 'outfit_wizard',
         name: '星空巫师帽',
         icon: '🧙',
-        desc: '镇店华服！深紫金星魔法帽，戴上后猫咪好感获取速度微幅提升！',
+        desc: '镇店华服！深紫金星魔法帽，戴上后好感获取微幅提升（按件购买，可多买）',
         currency: 'goldfish',
         price: 9,
-        repeatable: false,
+        repeatable: true,
       },
 
       // === 🏠 高颜值家具专区 (furniture，按子分类整理 + 不限量购买) ===

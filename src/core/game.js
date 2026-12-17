@@ -54,6 +54,7 @@
         catTent: false,
       };
       this.ownedOutfits = [];
+      this.outfitInventory = {}; // 按件数计数的服装仓库：{ red_scarf: 2, wizard_hat: 1, ... }
       this.smartLitterTimer = 14;
       this.autoFeederCd = 0;
       this.tvChannel = 0;
@@ -578,13 +579,71 @@
       return entry;
     }
 
-    /** 🧣 给指定猫咪穿戴或卸下已解锁的猫猫套装 */
+    /** 🧣 同步按件数统计的猫猫服装仓库（向下兼容旧存档，保证已穿在猫身上的衣服绝不会凭空消失！） */
+    syncOutfitInventory() {
+      if (!this.outfitInventory || typeof this.outfitInventory !== 'object') {
+        this.outfitInventory = {};
+      }
+      if (Array.isArray(this.ownedOutfits)) {
+        for (const oid of this.ownedOutfits) {
+          if (C.CAT_OUTFITS && C.CAT_OUTFITS[oid] && !(this.outfitInventory[oid] > 0)) {
+            this.outfitInventory[oid] = 1;
+          }
+        }
+      }
+      const wornMap = {};
+      for (const c of this.cats || []) {
+        if (c.outfitId && C.CAT_OUTFITS && C.CAT_OUTFITS[c.outfitId]) {
+          wornMap[c.outfitId] = (wornMap[c.outfitId] || 0) + 1;
+        }
+      }
+      for (const oid of Object.keys(wornMap)) {
+        this.outfitInventory[oid] = Math.max(this.outfitInventory[oid] || 0, wornMap[oid]);
+      }
+      this.ownedOutfits = Object.keys(this.outfitInventory).filter((k) => (this.outfitInventory[k] || 0) > 0);
+    }
+
+    getOutfitOwnedCount(outfitId) {
+      this.syncOutfitInventory();
+      return (this.outfitInventory && this.outfitInventory[outfitId]) || 0;
+    }
+
+    getOutfitWornCount(outfitId, excludeCatId = null) {
+      let n = 0;
+      for (const c of this.cats || []) {
+        if (c.id === excludeCatId) continue;
+        if (c.outfitId === outfitId) n += 1;
+      }
+      return n;
+    }
+
+    getOutfitRemainingCount(outfitId, excludeCatId = null) {
+      return Math.max(0, this.getOutfitOwnedCount(outfitId) - this.getOutfitWornCount(outfitId, excludeCatId));
+    }
+
+    getOutfitWearers(outfitId) {
+      return (this.cats || []).filter((c) => c.outfitId === outfitId);
+    }
+
+    /** 🧣 给指定猫咪穿戴或卸下猫猫套装（严格按实际购买件数校验：穿完后其他猫不可再穿，除非再买更多件！） */
     equipOutfit(catId, outfitId) {
       const cat = this.cats.find((c) => c.id === catId);
       if (!cat) return false;
-      if (outfitId && !(this.ownedOutfits || []).includes(outfitId)) {
-        this.toast('还没有解锁这套服装哦，去商店「🧣 猫猫套装」看看吧！');
-        return false;
+      this.syncOutfitInventory();
+      if (outfitId) {
+        const info = C.CAT_OUTFITS && C.CAT_OUTFITS[outfitId];
+        if (!info) return false;
+        const owned = this.getOutfitOwnedCount(outfitId);
+        if (owned <= 0) {
+          this.toast(`背包里还没有「${info.name}」，去商店「🧣 套装」买一件吧！`);
+          return false;
+        }
+        const rem = this.getOutfitRemainingCount(outfitId, cat.id);
+        if (rem <= 0) {
+          const wearers = this.getOutfitWearers(outfitId).map((c) => c.name).join('、');
+          this.toast(`「${info.name}」已全部穿完（${owned}/${owned}件，正由 ${wearers} 穿着），去商店多买几件或先脱下吧！`);
+          return false;
+        }
       }
       cat.outfitId = outfitId || null;
       if (Audio.equipOutfit) Audio.equipOutfit();
@@ -593,10 +652,10 @@
       if (outfitId && C.CAT_OUTFITS && C.CAT_OUTFITS[outfitId]) {
         const info = C.CAT_OUTFITS[outfitId];
         this.spawnFloatingText(cat.x + 6, cat.y - cat.z - 12, `${info.icon} 换上${info.name}!`, '#ffd166');
-        this.toast(`${info.icon} 已给 ${cat.name} 换上「${info.name}」！`);
+        this.toast(`${info.icon} 已给 ${cat.name} 换上「${info.name}」（剩余 ${this.getOutfitRemainingCount(outfitId)}/${this.getOutfitOwnedCount(outfitId)} 件）！`);
       } else {
         this.spawnFloatingText(cat.x + 6, cat.y - cat.z - 12, '✨ 已卸下套装', '#adb5bd');
-        this.toast(`✨ 已帮 ${cat.name} 脱下套装~`);
+        this.toast(`✨ 已帮 ${cat.name} 脱下套装，衣服已放回衣橱~`);
       }
       this.save();
       this._notifyUI();
@@ -1034,7 +1093,11 @@
         'retroTv', 'miniPiano', 'plantStand', 'autoFeeder', 'smartLitter', 'catTent',
       ];
       for (const k of keys) this.furniture[k] = true;
-      this.ownedOutfits = Object.keys(C.CAT_OUTFITS || {});
+      if (!this.outfitInventory) this.outfitInventory = {};
+      for (const oid of Object.keys(C.CAT_OUTFITS || {})) {
+        this.outfitInventory[oid] = Math.max(2, this.outfitInventory[oid] || 0);
+      }
+      this.syncOutfitInventory();
       this.water = C.WATER_MAX;
       this.airConMode = 'auto';
       this.airConOn = true;
@@ -1234,6 +1297,7 @@
           save.furniture || {}
         );
         this.ownedOutfits = Array.isArray(save.ownedOutfits) ? save.ownedOutfits.slice() : [];
+        this.outfitInventory = (save.outfitInventory && typeof save.outfitInventory === 'object') ? Object.assign({}, save.outfitInventory) : {};
         this.heaterOn = Boolean(save.heaterOn && this.furniture.heater);
         this.airConOn = Boolean(save.airConOn && this.furniture.airCon);
         this.airConMode = this.furniture.airCon ? (save.airConMode || (this.airConOn ? 'auto' : 'off')) : 'off';
@@ -1310,6 +1374,7 @@
       } else {
         this.refreshAdoptionPool(true);
       }
+      this.syncOutfitInventory();
       this._notifyUI();
     }
 
@@ -1321,6 +1386,7 @@
         inventory: this.inventory,
         furniture: this.furniture,
         ownedOutfits: this.ownedOutfits || [],
+        outfitInventory: this.outfitInventory || {},
         heaterOn: Boolean(this.heaterOn),
         airConOn: Boolean(this.airConOn),
         airConMode: this.airConMode || 'off',
@@ -1415,6 +1481,7 @@
         plantStand: false, autoFeeder: false, smartLitter: false, catTent: false,
       };
       this.ownedOutfits = [];
+      this.outfitInventory = {};
       this.heaterOn = false;
       this.airConOn = false;
       this.airConMode = 'off';
@@ -1683,10 +1750,6 @@
         this.toast(`${item.name} 已经拥有啦！`);
         return false;
       }
-      if (item.outfitId && (this.ownedOutfits || []).includes(item.outfitId)) {
-        this.toast(`${item.name} 已经解锁进衣橱啦，快去给猫猫穿戴吧！`);
-        return false;
-      }
       if (item.id === 'cat_slot_expand' && this.getMaxCats() >= (C.ABS_MAX_CATS || 30)) {
         this.toast(`猫窝收容上限已达最高 ${C.ABS_MAX_CATS || 30} 只啦！`);
         return false;
@@ -1773,12 +1836,14 @@
         });
         this.toast(`🏗️ 扩建完成！「${lvInfo.name}」已落成！猫猫们正兴冲冲去巡视新房间，点 🛠️ 装修 可搬家具过去！`);
       } else if (item.outfitId) {
-        if (!Array.isArray(this.ownedOutfits)) this.ownedOutfits = [];
-        this.ownedOutfits.push(item.outfitId);
+        if (!this.outfitInventory) this.outfitInventory = {};
+        this.outfitInventory[item.outfitId] = (this.outfitInventory[item.outfitId] || 0) + 1;
+        this.syncOutfitInventory();
+        const cnt = this.getOutfitOwnedCount(item.outfitId);
         if (Audio.equipOutfit) Audio.equipOutfit();
         this._spawnSparkles(this.cameraX + 72, 118, 12);
-        this.spawnFloatingText(this.cameraX + 72, 108, `${item.icon} 解锁套装「${item.name}」!`, '#ffd166');
-        this.toast(`${item.icon} 已解锁「${item.name}」！在下方或猫舍里随时给任意猫猫换上吧~`);
+        this.spawnFloatingText(this.cameraX + 72, 108, `${item.icon} 购入「${item.name}」×1`, '#ffd166');
+        this.toast(`${item.icon} 已购入「${item.name}」×1（当前共 ${cnt} 件，去猫舍点猫猫或背包换装吧！）`);
       } else if (item.id === 'catnip_ball') {
         Audio.purr();
         for (const c of this.cats) {

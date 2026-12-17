@@ -771,6 +771,7 @@
     .left-icon-btn .li-txt { font-size: 9.5px; font-weight: 700; line-height: 1; white-space: nowrap; }
     .left-icon-btn.work { background: rgba(184, 126, 36, 0.9); }
     .left-icon-btn.shop { background: rgba(47, 108, 146, 0.9); }
+    .left-icon-btn.bag { background: rgba(126, 87, 146, 0.9); }
     .left-icon-btn.decor { background: rgba(90, 74, 63, 0.88); }
     .left-icon-btn.decor.active { background: #2a9d8f; border-color: #72efdd; }
     .left-icon-btn.hospital { background: rgba(45, 122, 100, 0.9); }
@@ -869,6 +870,79 @@
       background: #e07a5f;
       border-color: #ffe6a7;
       color: #fff;
+    }
+    .outfit-chip:disabled,
+    .outfit-chip.exhausted {
+      opacity: 0.42;
+      filter: grayscale(0.85);
+      cursor: not-allowed;
+      background: #271b16;
+      color: #9e8a78;
+    }
+    /* 猫舍 3 列头像网格 + 点开详情 */
+    .cat-avatar-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 4px;
+    }
+    .cat-avatar-card {
+      position: relative;
+      background: #442d24;
+      border: 1.5px solid #6b4c3e;
+      border-radius: 12px;
+      padding: 8px 6px 7px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      transition: transform 0.08s, border-color 0.15s, background 0.15s;
+    }
+    .cat-avatar-card:hover { border-color: #ffe6a7; background: #52362b; }
+    .cat-avatar-card:active { transform: scale(0.96); }
+    .cat-avatar-canvas {
+      width: 56px;
+      height: 56px;
+      border-radius: 10px;
+      background: #2f221d;
+      border: 1px solid #6b4c3e;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+    .cat-avatar-name {
+      font-size: 12px;
+      font-weight: 800;
+      color: #ffe6a7;
+      max-width: 100%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .cat-avatar-sub {
+      font-size: 10px;
+      color: #cbb59d;
+      display: flex;
+      align-items: center;
+      gap: 3px;
+    }
+    .cat-avatar-pill {
+      position: absolute;
+      top: 4px;
+      right: 4px;
+      font-size: 10px;
+      padding: 0 4px;
+      border-radius: 99px;
+      background: rgba(38, 24, 19, 0.85);
+      border: 1px solid rgba(255, 230, 167, 0.45);
+      color: #ffe6a7;
+      line-height: 1.4;
+    }
+    .cat-detail-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 6px;
     }
     .stage-chip {
       height: 24px;
@@ -1086,7 +1160,11 @@
           <span class="li-ico">🛍️</span>
           <span class="li-txt">商店</span>
         </button>
-        <button id="btnEditLayout" class="left-icon-btn decor" title="自由拖拽摆放与长按删除家具">
+        <button id="btnBag" class="left-icon-btn bag" title="打开背包查看已购家具、玩具、药品日用与套装">
+          <span class="li-ico">🎒</span>
+          <span class="li-txt">背包</span>
+        </button>
+        <button id="btnEditLayout" class="left-icon-btn decor" title="自由拖拽摆放与长按收回家具">
           <span class="li-ico">🛠️</span>
           <span class="li-txt">装修</span>
         </button>
@@ -1095,6 +1173,9 @@
           <span class="li-ico">🏥</span>
           <span class="li-txt">医院</span>
         </button>
+      </div>
+      <!-- 屏幕右侧从上到下排列：家具电器交互快捷栏（暖炉 / 空调等） -->
+      <div class="stage-right-dock">
         <button id="btnHeaterQuick" class="left-icon-btn" style="display:none" title="开关小太阳电暖炉">
           <span class="li-ico">🔥</span>
           <span class="li-txt">暖炉关</span>
@@ -1103,7 +1184,6 @@
           <span class="li-ico">❄️</span>
           <span class="li-txt">空调关</span>
         </button>
-        <button id="vetStatusChip" class="stage-chip active" style="display:none" title="查看宠物医院住院进度">🏥 住院</button>
       </div>
       <button id="btnPanLeft" class="pan-arrow-btn left" title="向左滑动看主房间">◀</button>
       <button id="btnPanRight" class="pan-arrow-btn right" title="向右滑动看扩建新房间">▶</button>
