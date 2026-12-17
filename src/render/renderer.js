@@ -4216,30 +4216,60 @@
       this.px(x + 10, y + 7, 2, 2, '#ffd166');
     }
 
+    /** ❗ 统一精致像素感叹号警报气泡（用于智能喂食器/饮水机/猫砂机空仓缺料提示！） */
+    _drawAlertBadge(cx, topY, t) {
+      const bob = Math.floor(t * 4) % 2 === 0 ? 0 : -1;
+      const flash = Math.floor(t * 3.5) % 2 === 0;
+      const bx = Math.round(cx - 3);
+      const by = Math.round(topY + bob);
+      // 外框描边 + 白底气泡 + 下指小三角
+      this.px(bx, by + 1, 7, 7, '#3d281f');
+      this.px(bx + 1, by, 5, 9, '#3d281f');
+      this.px(bx + 1, by + 1, 5, 7, flash ? '#fffdf7' : '#ffe5ec');
+      this.px(bx + 3, by + 9, 1, 1, '#3d281f');
+      // 醒目红感叹号 !
+      const markColor = flash ? '#e63946' : '#d90429';
+      this.px(bx + 3, by + 2, 1, 3, markColor);
+      this.px(bx + 3, by + 6, 1, 1, markColor);
+    }
+
     drawAutoFeeder(pos, game, t) {
       const x = pos.x, y = pos.y;
       const afMax = (C.AUTO_FEEDER_MAX || 400);
       const afVal = (game && typeof game.autoFeederFood === 'number') ? game.autoFeederFood : afMax;
       const ratio = Math.max(0, Math.min(1, afVal / afMax));
-      this.px(x + 2, y, 10, 12, '#f8f9fa');
-      this.px(x + 3, y + 1, 8, 5, '#90e0ef');
-      if (ratio > 0) {
+      const isEmpty = ratio <= 0;
+
+      // 机身外壳 + 顶盖
+      this.px(x + 2, y, 10, 12, isEmpty ? '#e9ecef' : '#f8f9fa');
+      this.px(x + 3, y - 1, 8, 1, '#ced4da');
+      if (isEmpty) {
+        // 空仓专属贴图：暗色中空玻璃仓 + 斜向玻璃反光 + 空不锈钢食槽（无一粒猫粮！）
+        this.px(x + 3, y + 1, 8, 5, '#2b3340');
+        this.px(x + 4, y + 2, 1, 2, '#6c7a89');
+        this.px(x + 5, y + 3, 1, 2, '#6c7a89');
+        this.px(x + 9, y + 2, 1, 1, '#495057');
+        // 闪烁红灯警报
+        this.px(x + 5, y + 7, 4, 2, Math.floor(t * 4.5) % 2 === 0 ? '#e63946' : '#ff8fa3');
+        // 底部空金属碗（深灰中空 + 边缘冷高光）
+        this.px(x, y + 11, 14, 5, '#adb5bd');
+        this.px(x + 1, y + 12, 12, 3, '#343a40');
+        this.px(x + 2, y + 13, 10, 1, '#212529');
+        this.px(x + 3, y + 12, 3, 1, '#6c757d');
+        this._drawAlertBadge(x + 7, y - 11, t);
+      } else {
+        // 有粮贴图：透明蓝仓内清晰可见棕黄猫粮余量 + 绿/琥珀指示灯 + 满满猫粮托盘
+        this.px(x + 3, y + 1, 8, 5, '#90e0ef');
         const fh = Math.max(1, Math.round(ratio * 4));
-        this.px(x + 4, y + 6 - fh, 6, fh, '#8d5524'); // 透明超大粮仓里的余粮高度
-      }
-      const ledColor = ratio <= 0
-        ? (Math.floor(t * 4) % 2 === 0 ? '#e63946' : '#ff8fa3')
-        : ratio <= 0.15
+        this.px(x + 4, y + 6 - fh, 6, fh, '#8d5524');
+        this.px(x + 5, y + 6 - fh, 4, 1, '#b0723b');
+        const ledColor = ratio <= 0.15
           ? '#ffb703'
           : (Math.floor(t * 2) % 2 === 0 ? '#52b788' : '#72efdd');
-      this.px(x + 5, y + 7, 4, 2, ledColor);
-      this.px(x, y + 11, 14, 5, '#ced4da');
-      this.px(x + 2, y + 12, 10, 3, ratio > 0 ? '#8d5524' : '#3d342f');
-      // 粮仓见底时上方闪烁红色感叹号提醒主人加粮！
-      if (ratio <= 0 && Math.floor(t * 3.2) % 2 === 0) {
-        this.px(x + 5, y - 9, 3, 5, '#e63946');
-        this.px(x + 6, y - 8, 1, 3, '#ffd166');
-        this.px(x + 5, y - 3, 3, 2, '#e63946');
+        this.px(x + 5, y + 7, 4, 2, ledColor);
+        this.px(x, y + 11, 14, 5, '#ced4da');
+        this.px(x + 2, y + 12, 10, 3, '#8d5524');
+        this.px(x + 4, y + 12, 6, 1, '#c68642');
       }
     }
 
@@ -4405,18 +4435,33 @@
       const wig = burying ? (Math.floor(t * 10) % 2) : 0;
       const x = pos.x + wig, y = pos.y;
 
-      this.px(x + 1, y, 20, 18, '#f8f9fa');
-      this.px(x + 3, y - 1, 16, 2, '#e9ecef');
-      this.px(x + 4, y + 3, 14, 12, '#3d405b');
       const slLit = game.getBoxLitter ? game.getBoxLitter(furnId) : (game.litter || 0);
-      this.px(x + 5, y + 11, 12, 4, slLit > 0 ? '#e9d8a6' : '#6c757d');
-      // 🔴 有猫在里面上厕所时指示灯显示红色；🟢 没有猫时显示绿色！
-      if (hasCat) {
-        this.px(x + 9, y + 1, 4, 1, '#e63946');
-        if (Math.floor(t * 6) % 2 === 0) this.px(x + 10, y + 1, 2, 1, '#ff5964');
+      const isEmpty = slLit <= 0;
+      this.px(x + 1, y, 20, 18, isEmpty ? '#e9ecef' : '#f8f9fa');
+      this.px(x + 3, y - 1, 16, 2, isEmpty ? '#dee2e6' : '#e9ecef');
+      this.px(x + 4, y + 3, 14, 12, '#3d405b');
+      if (isEmpty) {
+        // 无猫砂空仓贴图：露出深灰塑料底盘与条纹漏网格（零米黄猫砂！）+ 顶灯闪红黄 + 上方感叹号！
+        this.px(x + 5, y + 11, 12, 4, '#212529');
+        this.px(x + 6, y + 12, 10, 2, '#495057');
+        this.px(x + 7, y + 12, 2, 2, '#6c757d');
+        this.px(x + 11, y + 12, 2, 2, '#6c757d');
+        this.px(x + 14, y + 12, 1, 2, '#6c757d');
+        this.px(x + 9, y + 1, 4, 1, Math.floor(t * 4.5) % 2 === 0 ? '#e63946' : '#ffd166');
+        if (!hasCat) this._drawAlertBadge(x + 11, y - 11, t);
       } else {
-        this.px(x + 9, y + 1, 4, 1, '#2ecc71');
-        this.px(x + 10, y + 1, 2, 1, '#52e38f');
+        const sandH = Math.max(2, Math.round(Math.min(1, slLit / (C.LITTER_MAX || 100)) * 4));
+        this.px(x + 5, y + 15 - sandH, 12, sandH, '#e9d8a6');
+        this.px(x + 7, y + 15 - sandH, 3, 1, '#f4ebd0');
+        this.px(x + 13, y + 14, 2, 1, '#d4c089');
+        // 🔴 有猫在里面上厕所时指示灯显示红色；🟢 没有猫时显示绿色！
+        if (hasCat) {
+          this.px(x + 9, y + 1, 4, 1, '#e63946');
+          if (Math.floor(t * 6) % 2 === 0) this.px(x + 10, y + 1, 2, 1, '#ff5964');
+        } else {
+          this.px(x + 9, y + 1, 4, 1, '#2ecc71');
+          this.px(x + 10, y + 1, 2, 1, '#52e38f');
+        }
       }
       this.px(x + 2, y + 18, 18, 2, '#adb5bd');
     }
@@ -4536,27 +4581,27 @@
       if (game.furniture && game.furniture.waterFountain) {
         const wMax = C.WATER_FOUNTAIN_MAX || 400;
         const wRatio = Math.max(0, Math.min(1, (game.water || 0) / wMax));
-        this.px(waterX, waterY - 2, 16, 10, '#e9ecef');
+        const isEmpty = wRatio <= 0;
+        this.px(waterX, waterY - 2, 16, 10, isEmpty ? '#dee2e6' : '#e9ecef');
         this.px(waterX + 2, waterY, 12, 5, '#2b2d42');
-        if (wRatio > 0) {
+        if (!isEmpty) {
           const wh = Math.max(1, Math.round(wRatio * 5));
           this.px(waterX + 2, waterY + 5 - wh, 12, wh, '#48cae4');
-        }
-        this.px(waterX + 6, waterY - 6, 4, 6, '#adb5bd');
-        if (wRatio > 0) {
+          this.px(waterX + 4, waterY + 5 - wh, 4, 1, '#caf0f8');
+          this.px(waterX + 6, waterY - 6, 4, 6, '#adb5bd');
           const drip = Math.floor(t * 7) % 2;
           this.px(waterX + 7, waterY - 8 + drip, 2, 2, '#90e0ef');
           this.px(waterX + 5, waterY - 4 + drip, 1, 4, '#90e0ef');
           this.px(waterX + 10, waterY - 4 + drip, 1, 4, '#90e0ef');
           this.px(waterX + 7, waterY + 6, 2, 1, wRatio <= 0.15 ? '#ffb703' : '#52b788');
         } else {
-          // 饮水机空箱：断流 + 闪烁红灯 + 上方红感叹号提示加水！
-          this.px(waterX + 7, waterY + 6, 2, 1, Math.floor(t * 4) % 2 === 0 ? '#e63946' : '#ff8fa3');
-          if (Math.floor(t * 3.2) % 2 === 0) {
-            this.px(waterX + 6, waterY - 15, 3, 5, '#e63946');
-            this.px(waterX + 7, waterY - 14, 1, 3, '#ffd166');
-            this.px(waterX + 6, waterY - 9, 3, 2, '#e63946');
-          }
+          // 自动饮水机空箱专属贴图：彻底干涸深灰空槽 + 干涩暗灰出水柱（零水流滴落！）+ 闪烁红灯 + 上方感叹号！
+          this.px(waterX + 3, waterY + 2, 10, 2, '#3a3f51');
+          this.px(waterX + 4, waterY + 3, 3, 1, '#495057');
+          this.px(waterX + 6, waterY - 6, 4, 6, '#8d99ae');
+          this.px(waterX + 7, waterY - 6, 2, 1, '#495057'); // 干涸出水口
+          this.px(waterX + 7, waterY + 6, 2, 1, Math.floor(t * 4.5) % 2 === 0 ? '#e63946' : '#ff8fa3');
+          this._drawAlertBadge(waterX + 8, waterY - 17, t);
         }
       } else {
         this.px(waterX, waterY - 2, 16, 9, '#90e0ef');

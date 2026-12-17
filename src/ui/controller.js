@@ -488,6 +488,7 @@
         openLitterModal();
       }
     };
+    game.onOpenFeedModal = () => openFeedModal('all');
     game.onOpenLitterModal = openLitterModal;
     game.onOpenShopTab = (tab) => openShopModal(tab);
     if (btnWindowAirQuick) btnWindowAirQuick.onclick = () => game.toggleWindow();

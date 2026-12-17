@@ -911,7 +911,7 @@
         iconKey: 'screen_nylon',
         name: '普通防蚊纱窗',
         icon: '🕸️',
-        desc: '高透不挡风景光线！买后去背包安装，防飞鸟与大多飞虫并解锁窗台吹风（猫抓会破需修补）',
+        desc: '高透极细轻纱不挡风景！买后去背包安装，防飞鸟并拦截 75% 飞虫、解锁窗台吹风（猫抓会破需修补）',
         currency: 'coins',
         price: 85,
         repeatable: false,
@@ -924,7 +924,7 @@
         iconKey: 'screen_steel',
         name: '高清隐形金刚网',
         icon: '🛡️',
-        desc: '超清微光不锈钢细网，完全不影响窗外风景与光线！猫爪永不破免修、彻底防虫鸟安心吹风！',
+        desc: '超清微光不锈钢极细网，98% 透景不挡光！猫爪永不破免修、防飞鸟并拦截 90% 飞虫！',
         currency: 'coins',
         price: 190,
         repeatable: false,
@@ -1626,9 +1626,9 @@
 
     // 🛡️ V0.7.0 两档高透封窗纱网配置（普通纱窗可抓破修补 + 高清隐形金刚网永不破！）
     WINDOW_SCREENS: {
-      none:  { id: 'none',  name: '未封窗',       icon: '⚠️', desc: '开窗时猫咪有探头溜出风险，且窗外鸟虫易飞入' },
-      nylon: { id: 'nylon', name: '普通防蚊纱窗', icon: '🕸️', desc: '高透不挡光，防鸟与 85% 飞虫并解锁窗台吹风，但猫抓会损耐久' },
-      steel: { id: 'steel', name: '高清隐形金刚网', icon: '🛡️', desc: '超清隐形不挡光，猫爪 100% 抓不破免修，全天安心开窗吹风！' },
+      none:  { id: 'none',  name: '未封窗',         icon: '⚠️', bugBlockRate: 0,    desc: '开窗时猫咪有探头溜出风险，且窗外飞鸟与飞虫会直接飞入' },
+      nylon: { id: 'nylon', name: '普通防蚊纱窗',   icon: '🕸️', bugBlockRate: 0.75, desc: '极细轻纱高透不挡光，防飞鸟并拦截 75% 飞虫、解锁窗台吹风，但猫抓会损耐久' },
+      steel: { id: 'steel', name: '高清隐形金刚网', icon: '🛡️', bugBlockRate: 0.90, desc: '超清隐形微光细网，猫爪永不破免修、防飞鸟并拦截 90% 飞虫，全天安心吹风！' },
     },
 
     // 状态中文映射

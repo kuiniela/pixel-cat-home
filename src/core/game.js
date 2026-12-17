@@ -2290,6 +2290,13 @@
       return false;
     }
 
+    /** 🛡️ 当前窗户纱网对窗外飞虫的拦截率：无纱窗/抓破 0%，普通纱窗 75%，高清隐形金刚网 90%！ */
+    getWindowBugBlockRate() {
+      if (this.windowScreen === 'steel') return 0.90;
+      if (this.windowScreen === 'nylon' && this.isWindowScreenSafe()) return 0.75;
+      return 0;
+    }
+
     isNylonScreenTorn() {
       if (this.windowScreen !== 'nylon') return false;
       const d = (this.durability && typeof this.durability.screen === 'number') ? this.durability.screen : 100;
@@ -4120,8 +4127,15 @@
           this.toggleAirCon();
           return;
         }
-        if ((f.kind === 'litterBox' || f.kind === 'smartLitter') && pxX >= f.x - 2 && pxX <= f.x + f.w + 2 && pxY >= f.y - 3 && pxY <= f.y + f.h + 3) {
+        if ((f.kind === 'litterBox' || f.kind === 'smartLitter') && pxX >= f.x - 2 && pxX <= f.x + f.w + 2 && pxY >= f.y - 12 && pxY <= f.y + f.h + 3) {
+          const boxLit = this.getBoxLitter ? this.getBoxLitter(f.id) : (this.litter || 0);
           if (f.kind === 'smartLitter') {
+            if (boxLit <= 0) {
+              if (Audio.click) Audio.click();
+              if (typeof this.onOpenLitterModal === 'function') this.onOpenLitterModal();
+              else this.toast('🛸 智能猫砂机猫砂用完啦！快去补充除臭豆腐猫砂吧~');
+              return;
+            }
             const inside = this.cats.filter((c) => (c.state === 'poop' || c.state === 'bury') && c.inSmartLitterId === f.id);
             if (inside.length > 0) {
               this.toast(`🛸 智能猫砂机使用中（${inside.length}/2）：${inside.map((c) => c.name).join('、')} 正在如厕~`);
@@ -4130,28 +4144,43 @@
           }
           if (this.poops.length > 0) {
             this.scoopPoop();
-          } else if ((this.litter || 0) < 95) {
+          } else if (boxLit < 95 || (this.litter || 0) < 95) {
             if ((this.inventory.litterBags || 0) > 0) {
               this.pourLitter();
             } else if (typeof this.onOpenLitterModal === 'function') {
               this.onOpenLitterModal();
             } else {
-              this.toast(`🪨 猫砂仅剩 ${Math.round(this.litter || 0)}%，去商店买「除臭豆腐猫砂」补充吧！`);
+              this.toast(`🪨 猫砂仅剩 ${Math.round(boxLit)}%，去商店买「除臭豆腐猫砂」补充吧！`);
             }
           } else {
             this.toast(f.kind === 'smartLitter' ? '🛸 智能猫砂机绿灯待机中，猫砂充足（100%）！' : '猫砂盆干干净净，猫砂也很充足（100%）！');
           }
           return;
         }
-        if (f.kind === 'autoFeeder' && pxX >= f.x - 6 && pxX <= f.x + f.w + 6 && pxY >= f.y - 12 && pxY <= f.y + f.h + 4) {
+        if (f.kind === 'autoFeeder' && pxX >= f.x - 6 && pxX <= f.x + f.w + 6 && pxY >= f.y - 14 && pxY <= f.y + f.h + 4) {
+          if ((this.autoFeederFood || 0) <= 0 && typeof this.onOpenFeedModal === 'function') {
+            if (Audio.click) Audio.click();
+            this.onOpenFeedModal();
+            return;
+          }
           this.refillAutoFeeder();
           return;
         }
         if (f.kind === 'foodBowl' && pxX >= f.x - 6 && pxX <= f.x + f.w + 6 && pxY >= f.y - 8 && pxY <= f.y + f.h + 4) {
+          if (this.food <= 0 && typeof this.onOpenFeedModal === 'function') {
+            if (Audio.click) Audio.click();
+            this.onOpenFeedModal();
+            return;
+          }
           this.refillFood();
           return;
         }
-        if (f.kind === 'waterBowl' && pxX >= f.x - 6 && pxX <= f.x + 22 && pxY >= f.y - 10 && pxY <= f.y + 12) {
+        if (f.kind === 'waterBowl' && pxX >= f.x - 6 && pxX <= f.x + 22 && pxY >= f.y - 16 && pxY <= f.y + 12) {
+          if (this.water <= 0 && typeof this.onOpenFeedModal === 'function') {
+            if (Audio.click) Audio.click();
+            this.onOpenFeedModal();
+            return;
+          }
           this.refillWater();
           return;
         }
@@ -8623,17 +8652,16 @@
       this.critterSpawnTimer = (Number.isFinite(this.critterSpawnTimer) ? this.critterSpawnTimer : 28) - dt;
       if (this.critterSpawnTimer <= 0) {
         if (this.windowOpen) {
-          if (this.windowScreen === 'steel') {
-            // 高清隐形金刚网：100% 阻挡窗外飞鸟与飞虫！
-            this.critterSpawnTimer = rand(45, 75);
-          } else if (this.windowScreen === 'nylon' && this.isWindowScreenSafe()) {
-            // 完好普通防蚊纱窗：挡住全部飞鸟与 85% 飞虫！
-            this.critterSpawnTimer = rand(55, 90);
-            if ((this.indoorCritters ? this.indoorCritters.length : 0) < 2 && Math.random() < 0.14) {
+          const bugBlock = this.getWindowBugBlockRate();
+          this.critterSpawnTimer = this.curtainClosed ? rand(55, 95) : rand(30, 58);
+          if (bugBlock > 0) {
+            // 🛡️ 已安装完好纱窗：100% 挡住飞鸟；普通纱窗拦截 75% 飞虫（25% 漏网），高清隐形金刚网拦截 90% 飞虫（10% 漏网）！
+            const baseTry = this.curtainClosed ? 0.35 : 0.62;
+            const slipChance = baseTry * (1 - bugBlock);
+            if ((this.indoorCritters ? this.indoorCritters.length : 0) < 2 && Math.random() < slipChance) {
               this.spawnIndoorCritter('bug', 'window');
             }
           } else {
-            this.critterSpawnTimer = this.curtainClosed ? rand(55, 95) : rand(30, 58);
             if ((this.indoorCritters ? this.indoorCritters.length : 0) < 3 && Math.random() < (this.curtainClosed ? 0.35 : 0.62)) {
               const isDay = this.timeOfDay === 'day' || this.timeOfDay === 'sunset';
               const kind = (isDay && !this.curtainClosed && Math.random() < 0.44) ? 'bird' : 'bug';
