@@ -1367,11 +1367,12 @@
     }
 
     drawCat(cat, game, t) {
-      // 打架烟雾团、住院不在家(at_vet)、钻进晃动纸箱(hide_box)、或新领养应激躲箱内(stress@cardboardBox)时不画整只猫！
+      // 打架烟雾团、住院不在家(at_vet)、钻进晃动纸箱(hide_box)、新领养应激躲箱内、或正在智能猫砂机舱内上厕所时不画整只猫！
       if (
         cat.state === 'fight' ||
         cat.state === 'at_vet' ||
         cat.state === 'hide_box' ||
+        ((cat.state === 'poop' || cat.state === 'bury') && cat.inSmartLitterId) ||
         (cat.state === 'stress' && cat.spotId === 'cardboardBox')
       ) return;
 
@@ -3527,13 +3528,180 @@
       this.px(x + 2, y + 12, 10, 3, '#8d5524');
     }
 
-    drawSmartLitter(pos, game, t) {
-      const x = pos.x, y = pos.y;
+    /** 🐱 绘制 9x8 迷你像素猫猫头（专供智能猫砂机顶部如厕状态框使用，完整还原普通猫与全部 10 位隐藏款特征！） */
+    _drawMiniCatHead(cat, hx, hy) {
+      const meta = cat.breedMeta || {};
+      const pal = cat.palette || { body: '#f4a261', stripe: '#d97724', belly: '#fff3d6', ear: '#ff9ebb', eye: '#264653' };
+      const { body, stripe, ear, eye } = pal;
+      const isSiamese = cat.breedId === 'siamese';
+
+      if (meta.specialDora) {
+        this.px(hx + 1, hy + 1, 7, 6, '#1e96fc');
+        this.px(hx + 2, hy + 3, 5, 4, '#ffffff');
+        this.px(hx + 2, hy + 2, 2, 2, '#ffffff');
+        this.px(hx + 5, hy + 2, 2, 2, '#ffffff');
+        this.px(hx + 3, hy + 3, 1, 1, '#111111');
+        this.px(hx + 5, hy + 3, 1, 1, '#111111');
+        this.px(hx + 4, hy + 4, 1, 1, '#e63946');
+        return;
+      }
+      if (meta.specialPanda) {
+        this.px(hx + 1, hy + 1, 7, 6, '#fcfcfc');
+        this.px(hx + 1, hy, 2, 2, '#1e1e24');
+        this.px(hx + 6, hy, 2, 2, '#1e1e24');
+        this.px(hx + 2, hy + 3, 2, 2, '#1e1e24');
+        this.px(hx + 5, hy + 3, 2, 2, '#1e1e24');
+        this.px(hx + 3, hy + 3, 1, 1, '#ffffff');
+        this.px(hx + 5, hy + 3, 1, 1, '#ffffff');
+        this.px(hx + 4, hy + 5, 1, 1, '#1e1e24');
+        return;
+      }
+      if (meta.specialKitty) {
+        this.px(hx + 1, hy + 2, 7, 5, '#ffffff');
+        this.px(hx + 1, hy + 1, 2, 1, '#ffffff');
+        this.px(hx + 6, hy + 1, 2, 1, '#ffffff');
+        this.px(hx + 5, hy, 3, 2, '#e63946'); // 经典红蝴蝶结
+        this.px(hx + 2, hy + 4, 1, 1, '#1d1d24');
+        this.px(hx + 6, hy + 4, 1, 1, '#1d1d24');
+        this.px(hx + 4, hy + 5, 1, 1, '#ffd166');
+        return;
+      }
+      if (meta.specialTotoro) {
+        this.px(hx + 1, hy + 2, 7, 5, '#7d858c');
+        this.px(hx + 2, hy, 1, 2, '#7d858c');
+        this.px(hx + 6, hy, 1, 2, '#7d858c');
+        this.px(hx + 2, hy + 3, 2, 2, '#ffffff');
+        this.px(hx + 5, hy + 3, 2, 2, '#ffffff');
+        this.px(hx + 3, hy + 3, 1, 1, '#111111');
+        this.px(hx + 5, hy + 3, 1, 1, '#111111');
+        this.px(hx + 4, hy + 5, 1, 1, '#222222');
+        return;
+      }
+      if (meta.specialXiaohei) {
+        this.px(hx + 1, hy + 2, 7, 5, '#1e1e26');
+        this.px(hx + 1, hy, 2, 2, '#1e1e26');
+        this.px(hx + 6, hy, 2, 2, '#1e1e26');
+        this.px(hx + 2, hy + 3, 2, 2, '#70e000');
+        this.px(hx + 5, hy + 3, 2, 2, '#70e000');
+        this.px(hx + 3, hy + 4, 1, 1, '#111111');
+        this.px(hx + 5, hy + 4, 1, 1, '#111111');
+        return;
+      }
+      if (meta.specialLuna) {
+        this.px(hx + 1, hy + 2, 7, 5, '#262338');
+        this.px(hx + 1, hy, 2, 2, '#262338');
+        this.px(hx + 6, hy, 2, 2, '#262338');
+        this.px(hx + 4, hy + 2, 1, 1, '#ffd166'); // 额头新月
+        this.px(hx + 2, hy + 4, 1, 2, '#ffb703');
+        this.px(hx + 6, hy + 4, 1, 2, '#ffb703');
+        return;
+      }
+      if (meta.specialGarfield) {
+        this.px(hx + 1, hy + 2, 7, 5, '#f48c06');
+        this.px(hx + 1, hy + 1, 2, 1, '#f48c06');
+        this.px(hx + 6, hy + 1, 2, 1, '#f48c06');
+        this.px(hx + 2, hy + 3, 2, 2, '#ffffff');
+        this.px(hx + 5, hy + 3, 2, 2, '#ffffff');
+        this.px(hx + 2, hy + 3, 2, 1, '#d97724'); // 懒洋洋半睁眼皮
+        this.px(hx + 5, hy + 3, 2, 1, '#d97724');
+        this.px(hx + 3, hy + 4, 1, 1, '#111111');
+        this.px(hx + 5, hy + 4, 1, 1, '#111111');
+        this.px(hx + 4, hy + 5, 1, 1, '#ff9ebb');
+        return;
+      }
+      if (meta.specialTom) {
+        this.px(hx + 1, hy + 2, 7, 5, '#6b849e');
+        this.px(hx + 1, hy, 2, 2, '#6b849e');
+        this.px(hx + 6, hy, 2, 2, '#6b849e');
+        this.px(hx + 2, hy + 3, 2, 2, '#ffe066');
+        this.px(hx + 5, hy + 3, 2, 2, '#ffe066');
+        this.px(hx + 3, hy + 3, 1, 2, '#1b4332');
+        this.px(hx + 5, hy + 3, 1, 2, '#1b4332');
+        this.px(hx + 3, hy + 5, 3, 2, '#ffffff');
+        this.px(hx + 4, hy + 5, 1, 1, '#222222');
+        return;
+      }
+      if (meta.specialManeki) {
+        this.px(hx + 1, hy + 2, 7, 5, '#ffffff');
+        this.px(hx + 1, hy, 2, 2, '#e76f51');
+        this.px(hx + 6, hy, 2, 2, '#2b2d42');
+        this.px(hx + 2, hy + 4, 2, 1, '#2b211e');
+        this.px(hx + 5, hy + 4, 2, 1, '#2b211e');
+        this.px(hx + 4, hy + 5, 1, 1, '#ff9ebb');
+        return;
+      }
+      // 普通猫 / 小起等通用高辨识迷你猫头
+      this.px(hx + 1, hy + 2, 7, 5, body);
+      this.px(hx + 1, hy + 1, 2, 1, isSiamese ? stripe : body);
+      this.px(hx + 6, hy + 1, 2, 1, isSiamese ? stripe : body);
+      this.px(hx + 2, hy + 2, 1, 1, ear);
+      this.px(hx + 6, hy + 2, 1, 1, ear);
+      if (isSiamese) this.px(hx + 2, hy + 3, 5, 3, stripe);
+      else this.px(hx + 4, hy + 2, 1, 1, stripe);
+      const lEye = cat.oddEyes ? '#4cc9f0' : eye;
+      const rEye = cat.oddEyes ? '#ffb703' : eye;
+      this.px(hx + 2, hy + 4, 1, 2, lEye);
+      this.px(hx + 6, hy + 4, 1, 2, rEye);
+      this.px(hx + 4, hy + 5, 1, 1, '#ff9ebb');
+    }
+
+    /** 🛸 智能猫砂机顶部实时如厕状态框（展示正在里面的 1~2 只猫猫头！） */
+    drawSmartLitterStatusBubble(pos, occupants, t) {
+      if (!occupants || occupants.length === 0) return;
+      const cnt = Math.min(2, occupants.length);
+      const cx = Math.round(pos.x + 11);
+      const bob = Math.round(Math.sin(t * 4.5) * 1);
+      const bw = cnt === 2 ? 23 : 13;
+      const bh = 11;
+      const bx = Math.round(cx - bw * 0.5);
+      const by = Math.round(pos.y - 15 + bob);
+
+      // 深棕 1px 经典像素气泡外框 + 奶白底
+      this.px(bx, by - 1, bw, 1, '#2b1d17');
+      this.px(bx, by + bh, bw, 1, '#2b1d17');
+      this.px(bx - 1, by, 1, bh, '#2b1d17');
+      this.px(bx + bw, by, 1, bh, '#2b1d17');
+      this.px(bx, by, bw, bh, '#fffdf7');
+      // 向下小三角箭头
+      this.px(cx - 1, by + bh, 3, 1, '#fffdf7');
+      this.px(cx, by + bh + 1, 1, 1, '#fffdf7');
+      this.px(cx - 2, by + bh + 1, 1, 1, '#2b1d17');
+      this.px(cx + 2, by + bh + 1, 1, 1, '#2b1d17');
+      this.px(cx - 1, by + bh + 2, 3, 1, '#2b1d17');
+
+      // 右上角红点（使用中状态指示灯）
+      this.px(bx + bw - 2, by + 1, 1, 1, Math.floor(t * 5) % 2 === 0 ? '#e63946' : '#ff758f');
+
+      if (cnt === 1) {
+        this._drawMiniCatHead(occupants[0], bx + 2, by + 2);
+      } else {
+        this._drawMiniCatHead(occupants[0], bx + 1, by + 2);
+        this.px(bx + 11, by + 2, 1, 7, '#e2d5c5'); // 中间柔和分隔线
+        this._drawMiniCatHead(occupants[1], bx + 13, by + 2);
+      }
+    }
+
+    drawSmartLitter(pos, game, t, furnId = 'smartLitter') {
+      const occupants = (game.cats || []).filter(
+        (c) => (c.state === 'poop' || c.state === 'bury') && c.inSmartLitterId === furnId
+      ).slice(0, 2);
+      const hasCat = occupants.length > 0;
+      const burying = occupants.some((c) => c.state === 'bury');
+      const wig = burying ? (Math.floor(t * 10) % 2) : 0;
+      const x = pos.x + wig, y = pos.y;
+
       this.px(x + 1, y, 20, 18, '#f8f9fa');
       this.px(x + 3, y - 1, 16, 2, '#e9ecef');
       this.px(x + 4, y + 3, 14, 12, '#3d405b');
       this.px(x + 5, y + 11, 12, 4, (game.litter || 0) > 0 ? '#e9d8a6' : '#6c757d');
-      this.px(x + 9, y + 1, 4, 1, (game.litter || 0) > 0 ? '#00f5d4' : '#e63946');
+      // 🔴 有猫在里面上厕所时指示灯显示红色；🟢 没有猫时显示绿色！
+      if (hasCat) {
+        this.px(x + 9, y + 1, 4, 1, '#e63946');
+        if (Math.floor(t * 6) % 2 === 0) this.px(x + 10, y + 1, 2, 1, '#ff5964');
+      } else {
+        this.px(x + 9, y + 1, 4, 1, '#2ecc71');
+        this.px(x + 10, y + 1, 2, 1, '#52e38f');
+      }
       this.px(x + 2, y + 18, 18, 2, '#adb5bd');
     }
 
@@ -3825,6 +3993,7 @@
       // 统一 2.5D Y 轴前后遮挡渲染队列：覆盖全屋基础件 + 所有加购立式家具/碗盆/猫砂盆前边框 + 电动老鼠 + 所有猫猫！
       const queue = [];
       const allItems = game.getAllFurnitureItems ? game.getAllFurnitureItems() : [];
+      const postOverlays = [];
       for (const f of allItems) {
         const pos = { x: f.x, y: f.y };
         if (f.kind === 'sofa') {
@@ -3865,7 +4034,12 @@
         } else if (f.kind === 'autoFeeder') {
           queue.push({ sortY: f.y + 15, z: 0, draw: () => this.drawAutoFeeder(pos, t) });
         } else if (f.kind === 'smartLitter') {
-          queue.push({ sortY: f.y + 18, z: 0, draw: () => this.drawSmartLitter(pos, game, t) });
+          const slId = f.id;
+          queue.push({ sortY: f.y + 18, z: 0, draw: () => this.drawSmartLitter(pos, game, t, slId) });
+          postOverlays.push(() => {
+            const occ = (game.cats || []).filter((c) => (c.state === 'poop' || c.state === 'bury') && c.inSmartLitterId === slId).slice(0, 2);
+            if (occ.length > 0) this.drawSmartLitterStatusBubble(pos, occ, t);
+          });
         } else if (f.kind === 'catTent') {
           queue.push({ sortY: f.y + 17, z: 0, draw: () => this.drawCatTent(pos) });
         }
@@ -3923,6 +4097,9 @@
       });
       for (const item of queue) {
         item.draw();
+      }
+      for (const drawOv of postOverlays) {
+        drawOv();
       }
 
       if (game.activeFight && game.activeFight.phase === 'brawl') {
