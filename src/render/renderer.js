@@ -2604,27 +2604,57 @@
       const isLying = (st === 'sleep' || st === 'belly_up' || st === 'side_stretch' || st === 'catnip_high' || st === 'grapple');
       if (meta.specialPanda && (st === 'panda_roll' || st === 'zoomies' || st === 'catnip_high' || st === 'play_chase' || st === 'play_run')) return;
 
+      const isMoving = st === 'wander' || st === 'zoomies' || st === 'chase' || st === 'chase_mouse' || st === 'play_chase' || st === 'play_run' || st === 'flee';
+      const step = Math.floor(t * (isMoving ? 10 : 4)) % 2;
+      const isSleeping = st === 'sleep' || st === 'belly_up' || st === 'side_stretch';
+      const br = Math.floor(t * 1.5) % 2;
+
       let cx = gx + 6;
       let headTopY = by - 2; // 默认坐姿耳尖高度
 
       if (meta.specialDora) {
-        cx = isLying ? gx + 4 : gx + 6;
-        headTopY = isLying ? oy : by - 6;
+        const onBed = cat.spotId === 'bedLeft' || cat.spotId === 'bedRight';
+        if (isSleeping && onBed) {
+          cx = gx + 6;
+          headTopY = oy - 7;
+        } else if (isSleeping) {
+          cx = gx + 1;
+          headTopY = oy;
+        } else {
+          const isEat = st === 'eat' || st === 'drink';
+          const isScared = st === 'shiver' || st === 'stress' || st === 'jump_slip' || st === 'jump_fall';
+          const sh = isEat ? 0 : (isScared ? (Math.floor(t * 18) % 2 ? 1 : -1) : (st === 'jump_prep' ? (Math.floor(t * 14) % 2) : 0));
+          cx = gx + 6 + sh;
+          headTopY = (isEat ? oy : (by + (st === 'jump_prep' ? 1 : 0))) - 6;
+        }
       } else if (meta.specialPanda) {
-        cx = isLying ? gx + 3 : gx + 6;
-        headTopY = isLying ? by : by - 7;
+        if (st === 'sleep') { cx = gx + 1.5; headTopY = by; }
+        else if (st === 'belly_up') { cx = gx + 2; headTopY = by; }
+        else if (st === 'side_stretch') { cx = gx + 2; headTopY = by - 2; }
+        else { cx = gx + 6.5; headTopY = by - 7; }
       } else if (meta.specialTotoro) {
-        cx = isLying ? gx + 3 : gx + 6;
-        headTopY = isLying ? by - 1 : by - 7;
-      } else if (meta.specialGarfield || meta.specialKitty || meta.specialManeki) {
-        cx = isLying ? gx + 3 : gx + 6;
-        headTopY = isLying ? by : by - 7;
-      } else if (meta.specialXiaohei || meta.specialLuna) {
-        cx = isLying ? gx + 3 : gx + 6;
-        headTopY = isLying ? by + 1 : by - 6;
+        cx = isSleeping ? gx + 1 : gx + 6;
+        headTopY = isSleeping ? by : by - 6;
+      } else if (meta.specialGarfield) {
+        cx = isSleeping ? gx - 0.5 : gx + 6;
+        headTopY = isSleeping ? by : by - 7;
+      } else if (meta.specialKitty) {
+        cx = isSleeping ? gx + 1 : gx + 6;
+        headTopY = isSleeping ? by : by - 7;
+      } else if (meta.specialManeki) {
+        cx = isSleeping ? gx + 5 : gx + 6;
+        headTopY = isSleeping ? by + 2 : by - 7;
+      } else if (meta.specialXiaohei) {
+        const hop = isMoving ? (step ? -1 : 0) : 0;
+        cx = isSleeping ? gx + 5 : gx + 6;
+        headTopY = isSleeping ? (by + 2 + br) : (by - 6 + hop);
+      } else if (meta.specialLuna) {
+        cx = isSleeping ? gx + 5 : gx + 6;
+        headTopY = isSleeping ? by + 2 : by - 7;
       } else if (meta.specialChi) {
-        cx = isLying ? gx + 3 : gx + 6;
-        headTopY = isLying ? by + 2 : by - 4;
+        const hop = isMoving ? (step ? -2 : 0) : 0;
+        cx = isSleeping ? gx + 5.5 : gx + 6;
+        headTopY = isSleeping ? (by + 4 + br) : (by - 4 + hop);
       } else if (st === 'stand' || st === 'watch_bird' || st === 'scratch_furn') {
         const look = (st === 'stand' || st === 'watch_bird') ? (Math.sin(t * 2.2) > 0 ? 0 : (flip ? -1 : 1)) : 0;
         cx = gx + 6 + look;
@@ -2688,8 +2718,13 @@
         headTopY = by - 1;
       }
 
-      // 若佩戴星空巫师帽，皇冠轻巧上移避让帽尖，否则严格悬停在猫头正上方 1 像素处！
-      const hatShift = (cat.outfitId === 'wizard_hat' && st !== 'belly_up') ? 4 : 0;
+      // 若佩戴星空巫师帽（且非横向左戴），皇冠轻巧上移避让帽尖，否则严格悬停在猫头正上方 1 像素处！
+      const horizHat = cat.outfitId === 'wizard_hat' && (
+        (meta.specialDora && isSleeping && !(cat.spotId === 'bedLeft' || cat.spotId === 'bedRight')) ||
+        (meta.specialPanda && st === 'belly_up') ||
+        ((meta.specialKitty || meta.specialTotoro) && isSleeping)
+      );
+      const hatShift = (cat.outfitId === 'wizard_hat' && st !== 'belly_up' && !horizHat) ? 4 : 0;
       const baseY = headTopY - 3 - hatShift; // 底边在 headTopY - 2，与猫头顶留出清晰 1 格间隙！
       const leftX = Math.round(cx) - 2;
       this.px(leftX,     baseY,     5, 2, '#ffd166');
@@ -2789,39 +2824,406 @@
         }
       };
 
-      // === 隐藏款专属分支（补齐躺卧墨镜/巫师帽 + 坐姿正面披风仅露绿系绳！） ===
+      // === V0.7.0 精修隐藏款全 10 只猫专属分支（横躺帽/竖墨镜/团睡规则/开衫护食/蹦跳与发抖同步跟随！） ===
       const isSpecial = meta.specialDora || meta.specialPanda || meta.specialTotoro ||
         meta.specialGarfield || meta.specialKitty || meta.specialManeki ||
         meta.specialXiaohei || meta.specialLuna || meta.specialChi;
-      if (isSpecial) {
-        if (meta.specialPanda && (st === 'panda_roll' || st === 'zoomies' || st === 'catnip_high' || st === 'play_chase' || st === 'play_run')) return;
-        const isLying = (st === 'sleep' || st === 'belly_up' || st === 'side_stretch' || st === 'catnip_high' || st === 'grapple');
-        const a = this._getOutfitAnchor(cat, gx, oy, squishY, t);
-        if (!a || a.hidden) return;
-        if (isLying) {
-          if (oid === 'cool_shades') {
-            if (meta.specialDora) {
-              this.px(gx + 2, oy + 2, 4, 2, '#111111'); this.px(gx + 3, oy + 2, 1, 1, '#90e0ef');
+      const isTomSit = meta.specialTom && (
+        st === 'sit' || st === 'wait_queue' || st === 'beg' || st === 'poop' || st === 'cuddle' ||
+        st === 'sniff_greet' || st === 'play_perch' || st === 'watch_tv' || st === 'play_piano' ||
+        st === 'eat_grass' || st === 'mouse_release' || st === 'groom' || st === 'chew_pause'
+      );
+      if (isSpecial || isTomSit) {
+        const isMoving = st === 'wander' || st === 'zoomies' || st === 'chase' || st === 'chase_mouse' || st === 'play_chase' || st === 'play_run' || st === 'flee';
+        const step = Math.floor(t * (isMoving ? 10 : 4)) % 2;
+        const isSleeping = st === 'sleep' || st === 'belly_up' || st === 'side_stretch';
+
+        const drawHorizWizardHatLeft = (brimX, cy, brimH = 8) => {
+          const hy = Math.round(cy - brimH * 0.5);
+          this.px(brimX, hy, 1, brimH, '#5a189a');
+          this.px(brimX - 2, Math.round(cy) - 2, 2, 4, '#7b2cbf');
+          this.px(brimX - 4, Math.round(cy) - 1, 2, 2, '#5a189a');
+          this.px(brimX - 1, Math.round(cy) - 1, 1, 2, '#ffd166');
+        };
+        const drawVertShadesAt = (x, y, h = 6) => {
+          this.px(x, y, 2, h, '#111111');
+          this.px(x, y + 1, 1, 1, '#90e0ef');
+          this.px(x, y + h - 2, 1, 1, '#90e0ef');
+        };
+        const drawFrontNeckScarf = (nx, ny, nw, tailH = 2) => {
+          this.px(nx, ny, nw, 2, '#e63946');
+          this.px(nx + 1, ny, 2, 1, '#ffffff');
+          if (nw >= 7) this.px(nx + nw - 3, ny, 2, 1, '#ffffff');
+          this.px(nx + nw - 2, ny + 2, 2, tailH, '#e63946');
+        };
+        const drawFrontBowtie = (cx, ny) => {
+          const btx = Math.round(cx) - 3;
+          this.px(btx, ny, 2, 2, '#e63946');
+          this.px(btx + 2, ny, 2, 2, '#ff8fa3');
+          this.px(btx + 4, ny, 2, 2, '#e63946');
+        };
+        const drawVertNeckScarf = (nx, ny, nh) => {
+          this.px(nx, ny, 2, nh, '#e63946');
+          this.px(nx, ny + 1, 2, 1, '#ffffff');
+          if (nh >= 5) this.px(nx, ny + nh - 2, 2, 1, '#ffffff');
+          this.px(nx + 1, ny + nh - 1, 2, 1, '#e63946');
+        };
+        const drawVertBowtie = (nx, cy) => {
+          const ty = Math.round(cy) - 2;
+          this.px(nx, ty, 2, 2, '#e63946');
+          this.px(nx, ty + 2, 2, 1, '#ff8fa3');
+          this.px(nx, ty + 3, 2, 2, '#e63946');
+        };
+        const drawFrontCapeTie = (nx, ny, nw) => {
+          this.px(nx, ny, nw, 1, '#52b788');
+          const mid = Math.round(nx + nw * 0.5) - 1;
+          this.px(mid, ny + 1, 2, 1, '#40916c');
+        };
+        const drawSweaterBox = (x, y, w, h, openMiddle = false) => {
+          if (openMiddle) {
+            this.px(x, y, 2, h, '#e07a5f');
+            this.px(x + w - 2, y, 2, h, '#e07a5f');
+            this.px(x, y + 1, 2, 1, '#fff3d6');
+            this.px(x + w - 2, y + 1, 2, 1, '#fff3d6');
+            this.px(x, y + h - 2, w, 2, '#e07a5f');
+            this.px(x, y + h - 1, w, 1, '#f4a261');
+          } else {
+            this.px(x, y, w, h, '#e07a5f');
+            this.px(x, y + 1, w, 1, '#fff3d6');
+            if (h >= 4) this.px(x, y + 3, w, 1, '#f4a261');
+          }
+        };
+        const drawVertSweaterBox = (x, y, w, h) => {
+          this.px(x, y, w, h, '#e07a5f');
+          if (w >= 4) this.px(x + 2, y, 1, h, '#fff3d6');
+          if (w >= 6) this.px(x + 4, y, 1, h, '#f4a261');
+          if (w >= 8) this.px(x + 7, y, 1, h, '#fff3d6');
+        };
+        const drawCurledSleepOutfit = (bx, ey, br, isTiny) => {
+          const topY = isTiny ? (by + 4 + br) : (by + 3 + br);
+          const bodyH = isTiny ? (5 - br) : (6 - br);
+          if (oid === 'red_scarf') {
+            if (isTiny) {
+              this.px(bx + 2, by + 8, 5, 1, '#e63946');
+              this.px(bx + 3, by + 8, 1, 1, '#ffffff');
+              this.px(bx + 5, by + 8, 1, 1, '#ffffff');
             } else {
-              this.px(gx + 1, by + 2, 4, 2, '#111111'); this.px(gx + 2, by + 2, 1, 1, '#90e0ef');
+              this.px(bx + 1, by + 7, 6, 2, '#e63946');
+              this.px(bx + 2, by + 7, 1, 1, '#ffffff');
+              this.px(bx + 5, by + 7, 1, 1, '#ffffff');
+            }
+          } else if (oid === 'bowtie') {
+            if (isTiny) {
+              this.px(bx + 3, by + 8, 2, 1, '#e63946');
+              this.px(bx + 5, by + 8, 1, 1, '#ff8fa3');
+              this.px(bx + 6, by + 8, 1, 1, '#e63946');
+            } else {
+              this.px(bx + 2, by + 7, 2, 2, '#e63946');
+              this.px(bx + 4, by + 7, 1, 2, '#ff8fa3');
+              this.px(bx + 5, by + 7, 2, 2, '#e63946');
+            }
+          } else if (oid === 'berry_cape') {
+            const cw = isTiny ? 3 : 4;
+            this.px(bx + 7, topY, cw, Math.max(3, bodyH - 1), '#e63946');
+            this.px(bx + 7, topY, 1, Math.max(3, bodyH - 1), '#52b788');
+            this.px(bx + 8, topY + 1, 1, 1, '#ffe6a7');
+            if (!isTiny) this.px(bx + 9, topY + 3, 1, 1, '#ffe6a7');
+          } else if (oid === 'stripe_sweater') {
+            const cw = isTiny ? 3 : 4;
+            this.px(bx + 7, topY, cw, Math.max(3, bodyH - 1), '#e07a5f');
+            this.px(bx + 8, topY, 1, Math.max(3, bodyH - 1), '#fff3d6');
+            if (!isTiny) this.px(bx + 10, topY + 1, 1, Math.max(2, bodyH - 2), '#f4a261');
+          } else if (oid === 'cool_shades') {
+            this.px(bx + 2, ey - 1, 6, 2, '#111111');
+            this.px(bx + 3, ey - 1, 1, 1, '#90e0ef');
+            this.px(bx + 6, ey - 1, 1, 1, '#90e0ef');
+          } else if (oid === 'wizard_hat') {
+            drawWizardHatAt(isTiny ? bx + 5.5 : bx + 5, isTiny ? (by + 3 + br) : (by + 1 + br), isTiny ? 7 : 8);
+          }
+        };
+
+        // 1) 🤖 机器猫 (dora)
+        if (meta.specialDora) {
+          const onBed = cat.spotId === 'bedLeft' || cat.spotId === 'bedRight';
+          if (isSleeping && onBed) {
+            const bx = gx, y0 = oy;
+            if (oid === 'wizard_hat') drawWizardHatAt(bx + 6, y0 - 8, 10);
+            else if (oid === 'cool_shades') drawFrontShadesAt(bx + 6, y0 - 4, 6);
+            else if (oid === 'red_scarf') drawFrontNeckScarf(bx + 2, y0 + 1, 8, 2);
+            else if (oid === 'bowtie') drawFrontBowtie(bx + 6, y0 + 1);
+            else if (oid === 'berry_cape') {
+              drawFrontCapeTie(bx + 2, y0 + 1, 8);
+              this.px(bx + 1, y0 + 2, 1, 6, '#e63946');
+              this.px(bx + 10, y0 + 2, 1, 6, '#e63946');
+            } else if (oid === 'stripe_sweater') drawSweaterBox(bx + 2, y0 + 2, 8, 5);
+            return;
+          }
+          if (isSleeping && !onBed) {
+            const bx = gx - 2, y0 = oy + 1;
+            if (oid === 'wizard_hat') drawHorizWizardHatLeft(bx - 1, y0 + 3, 8);
+            else if (oid === 'cool_shades') drawVertShadesAt(bx + 1, y0 + 1, 5);
+            else if (oid === 'red_scarf') drawVertNeckScarf(bx + 6, y0 + 1, 6);
+            else if (oid === 'bowtie') drawVertBowtie(bx + 6, y0 + 3);
+            else if (oid === 'berry_cape') {
+              this.px(bx + 7, y0 + 1, 1, 6, '#52b788');
+              this.px(bx + 8, y0 + 6, 6, 2, '#e63946');
+              this.px(bx + 9, y0 + 7, 1, 1, '#ffe6a7');
+              this.px(bx + 12, y0 + 7, 1, 1, '#ffe6a7');
+            } else if (oid === 'stripe_sweater') drawVertSweaterBox(bx + 8, y0 + 1, 6, 6);
+            return;
+          }
+          const isEat = st === 'eat' || st === 'drink';
+          const isScared = st === 'shiver' || st === 'stress' || st === 'jump_slip' || st === 'jump_fall';
+          const sh = isEat ? 0 : (isScared ? (Math.floor(t * 18) % 2 ? 1 : -1) : (st === 'jump_prep' ? (Math.floor(t * 14) % 2) : 0));
+          const bx = gx + sh;
+          const y0 = isEat ? oy : (by + (st === 'jump_prep' ? 1 : 0));
+          if (oid === 'wizard_hat') drawWizardHatAt(bx + 6, y0 - 7, 10);
+          else if (oid === 'cool_shades') drawFrontShadesAt(bx + 6, y0 - 4, 6);
+          else if (oid === 'red_scarf') drawFrontNeckScarf(bx + 2, y0 + 2, 8, 2);
+          else if (oid === 'bowtie') drawFrontBowtie(bx + 6, y0 + 2);
+          else if (oid === 'berry_cape') {
+            drawFrontCapeTie(bx + 2, y0 + 2, 8);
+            if (st === 'stand' || st === 'watch_bird') {
+              this.px(bx + 1, y0 + 3, 1, 5, '#e63946');
+              this.px(bx + 10, y0 + 3, 1, 5, '#e63946');
+            }
+          } else if (oid === 'stripe_sweater') drawSweaterBox(bx + 2, y0 + 2, 8, Math.max(4, 6 - (isEat ? 0 : squishY)), isEat);
+          return;
+        }
+
+        // 2) 🐼 国宝大熊猫 (panda)
+        if (meta.specialPanda) {
+          if (st === 'panda_roll' || st === 'zoomies' || st === 'catnip_high' || st === 'play_chase' || st === 'play_run') return;
+          const bx = gx;
+          const br = Math.floor(t * 1.4) % 2;
+          if (st === 'sleep') {
+            if (oid === 'wizard_hat') drawWizardHatAt(bx + 1.5, by, 8);
+            else if (oid === 'cool_shades') {
+              this.px(bx - 1, by + 3, 5, 2, '#111111');
+              this.px(bx - 1, by + 3, 1, 1, '#90e0ef');
+              this.px(bx + 2, by + 3, 1, 1, '#90e0ef');
+            } else if (oid === 'red_scarf') {
+              this.px(bx - 1, by + 6, 6, 2, '#e63946');
+              this.px(bx, by + 6, 1, 1, '#ffffff');
+              this.px(bx + 3, by + 6, 1, 1, '#ffffff');
+            } else if (oid === 'bowtie') {
+              this.px(bx - 1, by + 6, 2, 2, '#e63946');
+              this.px(bx + 1, by + 6, 1, 2, '#ff8fa3');
+              this.px(bx + 2, by + 6, 2, 2, '#e63946');
+            } else if (oid === 'berry_cape') {
+              this.px(bx + 3, by + 2 + br, 1, 6 - br, '#52b788');
+              this.px(bx + 4, by + 1 + br, 8, 1, '#e63946');
+              this.px(bx + 4, by + 2 + br, 9, 6 - br, '#e63946');
+              this.px(bx + 6, by + 3 + br, 1, 1, '#ffe6a7');
+              this.px(bx + 9, by + 2 + br, 1, 1, '#ffe6a7');
+              this.px(bx + 10, by + 5, 1, 1, '#ffe6a7');
+              this.px(bx + 7, by + 6, 1, 1, '#ffe6a7');
+            } else if (oid === 'stripe_sweater') drawVertSweaterBox(bx + 4, by + 2 + br, 8, 6 - br);
+            return;
+          }
+          if (st === 'belly_up') {
+            if (oid === 'wizard_hat') drawHorizWizardHatLeft(bx - 2, by + 4, 7);
+            else if (oid === 'cool_shades') {
+              this.px(bx + 1, by + 2, 2, 3, '#111111');
+              this.px(bx + 1, by + 2, 1, 1, '#90e0ef');
+            } else if (oid === 'red_scarf') drawVertNeckScarf(bx + 4, by + 1, 7);
+            else if (oid === 'bowtie') drawVertBowtie(bx + 4, by + 4);
+            else if (oid === 'berry_cape') {
+              this.px(bx + 5, by + 1, 1, 7, '#52b788');
+              this.px(bx + 6, by + 6, 10, 2, '#e63946');
+              this.px(bx + 8, by + 7, 1, 1, '#ffe6a7');
+              this.px(bx + 12, by + 7, 1, 1, '#ffe6a7');
+            } else if (oid === 'stripe_sweater') drawVertSweaterBox(bx + 6, by + 1 - br, 9, 6 + br);
+            return;
+          }
+          if (st === 'side_stretch') {
+            if (oid === 'wizard_hat') drawWizardHatAt(bx + 2, by - 2, 8);
+            else if (oid === 'cool_shades') {
+              this.px(bx, by + 1, 5, 2, '#111111');
+              this.px(bx, by + 1, 1, 1, '#90e0ef');
+              this.px(bx + 3, by + 1, 1, 1, '#90e0ef');
+            } else if (oid === 'red_scarf') drawVertNeckScarf(bx + 3, by + 2, 5);
+            else if (oid === 'bowtie') {
+              this.px(bx, by + 4, 2, 2, '#e63946');
+              this.px(bx + 2, by + 4, 1, 2, '#ff8fa3');
+              this.px(bx + 3, by + 4, 2, 2, '#e63946');
+            } else if (oid === 'berry_cape') {
+              this.px(bx + 4, by + 2, 8, 4, '#e63946');
+              this.px(bx + 4, by + 2, 1, 5, '#52b788');
+              this.px(bx + 6, by + 3, 1, 1, '#ffe6a7');
+              this.px(bx + 10, by + 4, 1, 1, '#ffe6a7');
+            } else if (oid === 'stripe_sweater') drawVertSweaterBox(bx + 4, by + 2, 7, 5);
+            return;
+          }
+          const isEat = st === 'eat' || st === 'drink';
+          if (oid === 'wizard_hat') drawWizardHatAt(bx + 6.5, by - 7, 10);
+          else if (oid === 'cool_shades') drawFrontShadesAt(bx + 6.5, by - 4, 8);
+          else if (oid === 'red_scarf') drawFrontNeckScarf(bx + 2, by + 2, 9, 2);
+          else if (oid === 'bowtie') drawFrontBowtie(bx + 6.5, by + 2);
+          else if (oid === 'berry_cape') drawFrontCapeTie(bx + 2, by + 2, 9);
+          else if (oid === 'stripe_sweater') drawSweaterBox(bx + 2, by + 2, 9, Math.max(4, 6 - squishY), isEat);
+          return;
+        }
+
+        // 3) 🍝 经典加菲猫 (garfield_vip)
+        if (meta.specialGarfield) {
+          const bx = gx, br = Math.floor(t * 1.5) % 2;
+          if (isSleeping) {
+            if (oid === 'wizard_hat') drawWizardHatAt(bx - 0.5, by, 8);
+            else if (oid === 'cool_shades') {
+              this.px(bx - 3, by + 2, 5, 2, '#111111');
+              this.px(bx - 3, by + 2, 1, 1, '#90e0ef');
+              this.px(bx, by + 2, 1, 1, '#90e0ef');
+            } else if (oid === 'red_scarf') drawVertNeckScarf(bx + 1, by + 3, 5);
+            else if (oid === 'bowtie') {
+              this.px(bx - 3, by + 6, 2, 2, '#e63946');
+              this.px(bx - 1, by + 6, 1, 2, '#ff8fa3');
+              this.px(bx, by + 6, 2, 2, '#e63946');
+            } else if (oid === 'berry_cape') {
+              this.px(bx + 3, by + 3 - br, 10, 5 + br, '#e63946');
+              this.px(bx + 2, by + 3 - br, 1, 5 + br, '#52b788');
+              this.px(bx + 5, by + 4 - br, 1, 1, '#ffe6a7');
+              this.px(bx + 9, by + 6, 1, 1, '#ffe6a7');
+              this.px(bx + 11, by + 4 - br, 1, 1, '#ffe6a7');
+            } else if (oid === 'stripe_sweater') drawVertSweaterBox(bx + 3, by + 3 - br, 10, 5 + br);
+            return;
+          }
+          const isEat = st === 'eat' || st === 'drink';
+          if (oid === 'wizard_hat') drawWizardHatAt(bx + 6, by - 7, 10);
+          else if (oid === 'cool_shades') drawFrontShadesAt(bx + 6, by - 3, 8);
+          else if (oid === 'red_scarf') drawFrontNeckScarf(bx + 2, by + 2, 8, 2);
+          else if (oid === 'bowtie') drawFrontBowtie(bx + 6, by + 2);
+          else if (oid === 'berry_cape') drawFrontCapeTie(bx + 2, by + 2, 8);
+          else if (oid === 'stripe_sweater') drawSweaterBox(bx + 1, by + 2, 10, Math.max(4, 6 - squishY), isEat);
+          return;
+        }
+
+        // 4) 🎀 凯蒂猫 (kitty)
+        if (meta.specialKitty) {
+          const bx = gx, br = Math.floor(t * 1.5) % 2;
+          if (isSleeping) {
+            if (oid === 'wizard_hat') drawHorizWizardHatLeft(bx - 3, by + 5, 8);
+            else if (oid === 'cool_shades') drawVertShadesAt(bx - 1, by + 2, 6);
+            else if (oid === 'red_scarf') drawVertNeckScarf(bx + 3, by + 2, 6);
+            else if (oid === 'bowtie') drawVertBowtie(bx + 3, by + 4);
+            else if (oid === 'berry_cape') {
+              this.px(bx + 4, by + 2, 1, 6, '#52b788');
+              this.px(bx + 5, by + 7, 8, 2, '#e63946');
+              this.px(bx + 7, by + 8, 1, 1, '#ffe6a7');
+              this.px(bx + 10, by + 8, 1, 1, '#ffe6a7');
+            } else if (oid === 'stripe_sweater') drawVertSweaterBox(bx + 4, by + 2 - br, 8, 6 + br);
+            return;
+          }
+          const isEat = st === 'eat' || st === 'drink';
+          if (oid === 'wizard_hat') drawWizardHatAt(bx + 6, by - 7, 10);
+          else if (oid === 'cool_shades') drawFrontShadesAt(bx + 6, by - 2, 8);
+          else if (oid === 'red_scarf') drawFrontNeckScarf(bx + 2, by + 2, 8, 2);
+          else if (oid === 'bowtie') drawFrontBowtie(bx + 6, by + 2);
+          else if (oid === 'berry_cape') drawFrontCapeTie(bx + 2, by + 2, 8);
+          else if (oid === 'stripe_sweater') drawSweaterBox(bx + 2, by + 2, 8, Math.max(4, 6 - squishY), isEat);
+          return;
+        }
+
+        // 5) 🌑 罗小黑 (xiaohei)
+        if (meta.specialXiaohei) {
+          const bx = gx, br = Math.floor(t * 1.5) % 2;
+          if (isSleeping) { drawCurledSleepOutfit(bx, by + 5, br, false); return; }
+          const hop = isMoving ? (step ? -1 : 0) : 0;
+          const isEat = st === 'eat' || st === 'drink';
+          if (oid === 'wizard_hat') drawWizardHatAt(bx + 6, by - 6 + hop, 8);
+          else if (oid === 'cool_shades') drawFrontShadesAt(bx + 6, by - 2 + hop, 6);
+          else if (oid === 'red_scarf') drawFrontNeckScarf(bx + 3, by + 3 + hop, 6, 2);
+          else if (oid === 'bowtie') drawFrontBowtie(bx + 6, by + 3 + hop);
+          else if (oid === 'berry_cape') drawFrontCapeTie(bx + 3, by + 3 + hop, 6);
+          else if (oid === 'stripe_sweater') drawSweaterBox(bx + 3, by + 3 + hop, 6, Math.max(4, 5 - squishY), isEat);
+          return;
+        }
+
+        // 6) 🌸 招财猫 (maneki)
+        if (meta.specialManeki) {
+          const bx = gx, br = Math.floor(t * 1.5) % 2;
+          if (isSleeping) { drawCurledSleepOutfit(bx, by + 6, br, false); return; }
+          if (oid === 'wizard_hat') drawWizardHatAt(bx + 6, by - 7, 9);
+          else if (oid === 'cool_shades') drawFrontShadesAt(bx + 6, by - 2, 6);
+          else if (oid === 'red_scarf') drawFrontNeckScarf(bx + 2, by + 2, 8, 2);
+          else if (oid === 'bowtie') drawFrontBowtie(bx + 6, by + 2);
+          else if (oid === 'berry_cape') drawFrontCapeTie(bx + 2, by + 2, 8);
+          else if (oid === 'stripe_sweater') drawSweaterBox(bx + 1, by + 2, 10, Math.max(4, 6 - squishY), st === 'eat' || st === 'drink');
+          return;
+        }
+
+        // 7) 🌙 露娜 (luna)
+        if (meta.specialLuna) {
+          const bx = gx, br = Math.floor(t * 1.5) % 2;
+          if (isSleeping) { drawCurledSleepOutfit(bx, by + 6, br, false); return; }
+          if (oid === 'wizard_hat') drawWizardHatAt(bx + 6, by - 6, 8);
+          else if (oid === 'cool_shades') drawFrontShadesAt(bx + 6, by - 1, 6);
+          else if (oid === 'red_scarf') drawFrontNeckScarf(bx + 3, by + 2, 6, 2);
+          else if (oid === 'bowtie') drawFrontBowtie(bx + 6, by + 2);
+          else if (oid === 'berry_cape') drawFrontCapeTie(bx + 3, by + 2, 6);
+          else if (oid === 'stripe_sweater') drawSweaterBox(bx + 3, by + 2, 6, Math.max(4, 6 - squishY), st === 'eat' || st === 'drink');
+          return;
+        }
+
+        // 8) 🍼 小起 (chi)
+        if (meta.specialChi) {
+          const bx = gx, br = Math.floor(t * 1.5) % 2;
+          if (isSleeping) { drawCurledSleepOutfit(bx, by + 7, br, true); return; }
+          const hop = isMoving ? (step ? -2 : 0) : 0;
+          const isEat = st === 'eat' || st === 'drink';
+          if (oid === 'wizard_hat') drawWizardHatAt(bx + 6, by - 4 + hop, 8);
+          else if (oid === 'cool_shades') drawFrontShadesAt(bx + 6, by + hop, 6);
+          else if (oid === 'red_scarf') drawFrontNeckScarf(bx + 3, by + 4 + hop, 6, 1);
+          else if (oid === 'bowtie') drawFrontBowtie(bx + 6, by + 4 + hop);
+          else if (oid === 'berry_cape') drawFrontCapeTie(bx + 3, by + 4 + hop, 6);
+          else if (oid === 'stripe_sweater') drawSweaterBox(bx + 3, by + 4 + hop, 6, Math.max(3, 4 - squishY), isEat);
+          return;
+        }
+
+        // 9) 🍃 龙猫 (totoro)
+        if (meta.specialTotoro) {
+          const bx = gx, br = Math.floor(t * 1.5) % 2;
+          if (isSleeping) {
+            if (oid === 'wizard_hat') drawHorizWizardHatLeft(bx - 3, by + 4, 7);
+            else if (oid === 'cool_shades') {
+              this.px(bx, by + 1, 2, 3, '#111111');
+              this.px(bx, by + 1, 1, 1, '#90e0ef');
+            } else if (oid === 'red_scarf') drawVertNeckScarf(bx + 3, by + 1, 7);
+            else if (oid === 'bowtie') drawVertBowtie(bx + 3, by + 4);
+            else if (oid === 'berry_cape') {
+              this.px(bx + 4, by + 1, 1, 7, '#52b788');
+              this.px(bx + 5, by + 6, 10, 2, '#e63946');
+              this.px(bx + 7, by + 7, 1, 1, '#ffe6a7');
+              this.px(bx + 11, by + 7, 1, 1, '#ffe6a7');
+            } else if (oid === 'stripe_sweater') {
+              this.px(bx + 5, by - 2 - br, 9, 1, '#e07a5f');
+              this.px(bx + 4, by - 1 - br, 11, 9 + br, '#e07a5f');
+              this.px(bx + 6, by - 2 - br, 1, 10 + br, '#fff3d6');
+              this.px(bx + 9, by - 2 - br, 1, 10 + br, '#f4a261');
+              this.px(bx + 12, by - 2 - br, 1, 10 + br, '#fff3d6');
             }
             return;
           }
-          if (oid === 'wizard_hat') {
-            drawWizardHatAt(meta.specialDora ? gx + 4 : gx + 3, meta.specialDora ? oy - 1 : by, 8);
-            return;
-          }
-          drawDefaultFromAnchor();
+          const isEat = st === 'eat' || st === 'drink';
+          if (oid === 'wizard_hat') drawWizardHatAt(bx + 6, by - 5, 10);
+          else if (oid === 'cool_shades') drawFrontShadesAt(bx + 6, by - 2, 8);
+          else if (oid === 'red_scarf') drawFrontNeckScarf(bx + 1, by + 1, 10, 2);
+          else if (oid === 'bowtie') drawFrontBowtie(bx + 6, by + 1);
+          else if (oid === 'berry_cape') drawFrontCapeTie(bx + 1, by + 1, 10);
+          else if (oid === 'stripe_sweater') drawSweaterBox(bx + 1, by + 1, 10, Math.max(4, 7 - squishY), isEat);
           return;
         }
-        if (oid === 'berry_cape' && !a.sideView) {
-          this.px(a.neckX, a.neckY, a.neckW, 1, '#52b788');
-          const mid = Math.round(a.neckX + a.neckW * 0.5) - 1;
-          this.px(mid, a.neckY + 1, 2, 1, '#40916c');
+
+        // 10) 🎩 汤姆猫 (tom) 高挑坐姿精准对齐真眼/真耳/真脖
+        if (isTomSit) {
+          if (oid === 'wizard_hat') drawWizardHatAt(gx + 6, by - 4, 9);
+          else if (oid === 'cool_shades') drawFrontShadesAt(gx + 6, by - 1, 6);
+          else if (oid === 'red_scarf') drawFrontNeckScarf(gx + 2, by + 2, 8, 2);
+          else if (oid === 'bowtie') drawFrontBowtie(gx + 6, by + 2);
+          else if (oid === 'berry_cape') drawFrontCapeTie(gx + 2, by + 2, 8);
+          else if (oid === 'stripe_sweater') drawSweaterBox(gx + 2, by + 2, 8, Math.max(4, 6 - squishY));
           return;
         }
-        drawDefaultFromAnchor();
-        return;
       }
 
       // === 1. 坐姿 (正面面对镜头：草莓披风仅露脖前绿条系绳 + 小系结，红披风垂在身后！) ===
