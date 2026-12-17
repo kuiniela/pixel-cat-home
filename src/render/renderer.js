@@ -135,33 +135,27 @@
         this.px(bx + 9, by + 2, 2, 2, '#e07a5f');
         this.px(bx + 9, by + 5, 2, 2, '#e07a5f');
       } else if (type === 'thirsty') {
-        // 💧 V0.7.0 全新独立：透明水杯 + 湛蓝清水 + 闪亮水滴！
-        this.px(bx + 2, by + 2, 6, 6, '#90e0ef');
-        this.px(bx + 3, by + 2, 4, 5, '#e0fbfc');
-        this.px(bx + 3, by + 4, 4, 3, '#0096c7');
-        this.px(bx + 3, by + 4, 4, 1, '#48cae4');
-        this.px(bx + 4, by + 5, 1, 1, '#ffffff');
-        this.px(bx + 10, by + 2, 1, 1, '#48cae4');
-        this.px(bx + 9, by + 3, 3, 2, '#0096c7');
-        this.px(bx + 10, by + 3, 1, 1, '#caf0f8');
+        // 💧 经典大蓝水滴（居中饱满水滴+高光！）
+        this.px(bx + 6, by + 1, 1, 1, '#48cae4');
+        this.px(bx + 5, by + 2, 3, 1, '#48cae4');
+        this.px(bx + 4, by + 3, 5, 2, '#00b4d8');
+        this.px(bx + 4, by + 5, 5, 2, '#0077b6');
+        this.px(bx + 5, by + 7, 3, 1, '#0077b6');
+        this.px(bx + 5, by + 4, 1, 2, '#caf0f8');
       } else if (type === 'poop') {
         this.px(bx + 5, by + 2, 3, 1, '#8d5524');
         this.px(bx + 4, by + 3, 5, 2, '#7f4f24');
         this.px(bx + 3, by + 5, 7, 2, '#582f0e');
       } else if (type === 'bolt') {
-        // ⚡ V0.7.0 重绘：锐利斜折 + 深橙边缘对比的金黄色小闪电，绝不糊！
-        this.px(bx + 7, by + 1, 3, 1, '#d97706');
-        this.px(bx + 6, by + 1, 2, 1, '#ffea00');
-        this.px(bx + 5, by + 2, 3, 1, '#ffea00');
-        this.px(bx + 4, by + 3, 5, 1, '#ffd000');
-        this.px(bx + 8, by + 3, 2, 1, '#d97706');
-        this.px(bx + 3, by + 4, 6, 1, '#ffea00');
-        this.px(bx + 6, by + 5, 3, 1, '#d97706');
-        this.px(bx + 5, by + 5, 3, 1, '#ffd000');
-        this.px(bx + 4, by + 6, 3, 1, '#ffea00');
-        this.px(bx + 6, by + 6, 1, 1, '#d97706');
-        this.px(bx + 3, by + 7, 2, 1, '#d97706');
-        this.px(bx + 3, by + 7, 1, 1, '#ffd000');
+        // ⚡ 真正像闪电的细长斜折经典闪电（清晰上下斜角+中段锐折+琥珀描边！）
+        const y1 = '#ffea00', y2 = '#ffb703', ed = '#b45309';
+        this.px(bx + 7, by + 1, 2, 1, y1); this.px(bx + 9, by + 1, 1, 1, ed);
+        this.px(bx + 6, by + 2, 2, 1, y1); this.px(bx + 8, by + 2, 1, 1, ed);
+        this.px(bx + 5, by + 3, 2, 1, y1); this.px(bx + 7, by + 3, 1, 1, y2);
+        this.px(bx + 3, by + 4, 6, 1, y1); this.px(bx + 9, by + 4, 1, 1, ed);
+        this.px(bx + 6, by + 5, 2, 1, y2); this.px(bx + 8, by + 5, 1, 1, ed);
+        this.px(bx + 5, by + 6, 2, 1, y2); this.px(bx + 7, by + 6, 1, 1, ed);
+        this.px(bx + 4, by + 7, 1, 1, y1); this.px(bx + 5, by + 7, 1, 1, ed);
       } else if (type === 'angry') {
         this.px(bx + 3, by + 2, 2, 1, '#e63946');
         this.px(bx + 8, by + 2, 2, 1, '#e63946');
@@ -171,21 +165,27 @@
         this.px(bx + 8, by + 6, 2, 1, '#e63946');
         this.px(bx + 5, by + 4, 3, 1, '#ff5e7e');
       } else if (type === 'stress') {
-        // 蓝色应激冷汗滴
-        this.px(bx + 6, by + 1, 1, 1, '#4cc9f0');
-        this.px(bx + 5, by + 2, 3, 2, '#4cc9f0');
-        this.px(bx + 5, by + 4, 3, 3, '#0096c7');
-        this.px(bx + 6, by + 3, 1, 1, '#ffffff');
+        // 漫画风格高频颤抖波纹线（三道紫蓝锯齿颤抖线 + 左右高频抖动！）
+        const j = Math.floor(t * 16) % 2;
+        const c1 = '#3a506b', c2 = '#5e60ce';
+        const cols = [bx + 3, bx + 6, bx + 9];
+        for (let i = 0; i < cols.length; i++) {
+          const cx = cols[i];
+          const sh = (j + i) % 2;
+          this.px(cx + sh,     by + 1, 1, 2, c1);
+          this.px(cx + 1 - sh, by + 3, 1, 2, c2);
+          this.px(cx + sh,     by + 5, 1, 2, c1);
+        }
       } else if (type === 'cold') {
         // ❄️ 冰蓝小雪花
         this.px(bx + 6, by + 1, 1, 7, '#4cc9f0');
         this.px(bx + 3, by + 4, 7, 1, '#4cc9f0');
         this.px(bx + 5, by + 3, 3, 3, '#90e0ef');
       } else if (type === 'sick') {
-        // 🤒 绿色生病小十字
-        this.px(bx + 5, by + 1, 3, 7, '#52b788');
-        this.px(bx + 3, by + 3, 7, 3, '#52b788');
-        this.px(bx + 6, by + 2, 1, 5, '#95d5b2');
+        // ➕ 经典医疗红十字（鲜红主干 + 柔粉高光！）
+        this.px(bx + 5, by + 1, 3, 7, '#e63946');
+        this.px(bx + 3, by + 3, 7, 3, '#e63946');
+        this.px(bx + 6, by + 2, 1, 5, '#ff758f');
       } else if (type === 'catnip') {
         // 🌿 猫薄荷吸嗨叶+星
         this.px(bx + 3, by + 2, 4, 4, '#52b788');
