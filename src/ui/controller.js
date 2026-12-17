@@ -630,67 +630,137 @@
       if (e.target === modalOverlay) closeModal();
     });
 
-    // ============ 喂食与趣味味觉试吃弹窗（添粮 / 换水 / 🍋酸辣虚空刨屎 & 🍤虾/🥩牛肉/🥛羊奶试吃！） ============
-    function openFeedModal(targetCatId = 'all') {
+    // ============ 🥣 喂食弹窗（猫粮碗 / 400g自动喂食器 / 400ml饮水机 + 多选小猫 + 背包零食投喂！） ============
+    function openFeedModal(selectedIds = 'all') {
+      const eligibleCats = game.cats.filter((c) => c.state !== 'at_vet' && c.state !== 'escaped' && c.state !== 'stress' && c.state !== 'fight');
+      let selSet;
+      if (selectedIds === 'all' || selectedIds == null) {
+        selSet = new Set(eligibleCats.map((c) => c.id));
+      } else if (Array.isArray(selectedIds)) {
+        selSet = new Set(selectedIds.filter((id) => eligibleCats.some((c) => c.id === id)));
+      } else if (selectedIds instanceof Set) {
+        selSet = new Set(Array.from(selectedIds).filter((id) => eligibleCats.some((c) => c.id === id)));
+      } else {
+        selSet = new Set(eligibleCats.some((c) => c.id === selectedIds) ? [selectedIds] : []);
+      }
+      const selCount = selSet.size;
+      const allSelected = eligibleCats.length > 0 && selCount === eligibleCats.length;
+
+      const hasBowl = game.getFurnitureCount ? game.getFurnitureCount('foodBowl') > 0 : true;
+      const hasAutoFeeder = game.getFurnitureCount ? game.getFurnitureCount('autoFeeder') > 0 : false;
+      const afMax = game.getAutoFeederMax ? game.getAutoFeederMax() : (C.AUTO_FEEDER_MAX || 400);
+      const afCur = Math.round(Number.isFinite(game.autoFeederFood) ? game.autoFeederFood : afMax);
+      const isFountain = Boolean(game.furniture && game.furniture.waterFountain);
+      const wMax = game.getWaterMax ? game.getWaterMax() : C.WATER_MAX;
+      const wCur = Math.round(Number.isFinite(game.water) ? game.water : 0);
+      const wCost = isFountain ? (C.WATER_FOUNTAIN_REFILL_COST || 12) : C.WATER_REFILL_COST;
+
       const targetBtns = `
-        <button class="cat-pick-btn ${targetCatId === 'all' ? 'selected' : ''}" data-feedtarget="all">🌟 全屋一起试吃</button>
-        ${game.cats.map((c) => `
-          <button class="cat-pick-btn ${targetCatId === c.id ? 'selected' : ''}" data-feedtarget="${c.id}">
-            <span class="cat-dot" style="background:${c.palette.body}; border-color:${c.palette.stripe}"></span>
-            <span>${c.name}</span>
-          </button>
-        `).join('')}
+        <button class="cat-pick-btn ${allSelected ? 'selected' : ''}" id="btnFeedSelectAll">✅ 全选 (${eligibleCats.length})</button>
+        <button class="cat-pick-btn ${selCount === 0 ? 'selected' : ''}" id="btnFeedClearAll">清空</button>
+        ${game.cats.map((c) => {
+          const disabled = c.state === 'at_vet' || c.state === 'escaped' || c.state === 'stress' || c.state === 'fight';
+          const isSel = selSet.has(c.id);
+          const tag = c.state === 'at_vet' ? '🏥' : c.state === 'escaped' ? '🌿' : '';
+          return `
+            <button class="cat-pick-btn ${isSel ? 'selected' : ''}" data-feedcat="${c.id}" ${disabled ? 'disabled style="opacity:0.45"' : ''}>
+              <span class="cat-dot" style="background:${c.palette.body}; border-color:${c.palette.stripe}"></span>
+              <span>${isSel ? '✓ ' : ''}${tag}${c.name}</span>
+            </button>
+          `;
+        }).join('')}
       `;
 
-      const treatsHtml = (C.TASTE_TREATS || []).map((t) => `
-        <div class="card-item">
-          <div class="card-left">
-            <div class="card-title">${t.icon} ${t.name}</div>
-            <div class="card-sub">${t.desc}</div>
+      const ownedSnacks = (C.FEED_SNACKS || []).filter((s) => ((game.inventory && game.inventory[s.invKey]) || 0) > 0);
+      const snacksHtml = ownedSnacks.length === 0
+        ? `
+          <div class="card-item" style="flex-direction:column;align-items:center;text-align:center;gap:8px;padding:14px 10px">
+            <div class="card-title">🎒 背包里还没有买过的零食哦~</div>
+            <div class="card-sub">猫罐头、猫条、冻干、猫薄荷、化毛膏、大虾、牛肉、羊奶、柠檬片、红辣椒等均已上架商店！</div>
+            <button id="btnFeedGoShopEmpty" class="mini-btn primary">🛍️ 去商店「🍖 零食」选购</button>
           </div>
-          <button class="mini-btn primary" data-treat="${t.id}">喂食 💰${t.price}</button>
-        </div>
-      `).join('');
+        `
+        : ownedSnacks.map((s) => {
+            const stock = (game.inventory && game.inventory[s.invKey]) || 0;
+            const notEnough = selCount === 0 || stock < selCount;
+            const btnLabel = selCount === 0
+              ? '请先选猫'
+              : (stock < selCount ? `数量不足 (需${selCount})` : `投喂 (-${selCount}份)`);
+            return `
+              <div class="card-item">
+                <div class="card-left">
+                  <div class="card-title">${s.icon} ${s.name} <span class="owned-tag">余 ${stock} 份</span></div>
+                  <div class="card-sub">${s.desc}</div>
+                </div>
+                <button class="mini-btn ${notEnough ? '' : 'primary'}" data-feedsnack="${s.invKey}" ${notEnough ? 'disabled' : ''}>${btnLabel}</button>
+              </div>
+            `;
+          }).join('');
 
-      openModal('🥣 喂食与口味试吃', `
+      openModal('🥣 喂食与零食投喂', `
         <div class="card-list" style="margin-bottom:10px">
+          ${hasBowl || !hasAutoFeeder ? `
+            <div class="card-item">
+              <div class="card-left">
+                <div class="card-title">🥣 添满日常猫粮碗（${Math.round(game.food)}/${C.FOOD_MAX}g）</div>
+                <div class="card-sub">填满普通猫碗，猫猫们会 360° 围碗干饭或乖乖排队</div>
+              </div>
+              <button id="btnModalRefillFood" class="mini-btn primary">倒满 💰${C.FOOD_REFILL_COST}</button>
+            </div>
+          ` : ''}
+          ${hasAutoFeeder ? `
+            <div class="card-item">
+              <div class="card-left">
+                <div class="card-title">🤖 智能自动喂食器（${afCur}/${afMax}g）</div>
+                <div class="card-sub">4 倍超大粮仓！最多 2 只猫一左一右同时吃，用完记得加满哦</div>
+              </div>
+              <button id="btnModalRefillAutoFeeder" class="mini-btn ${afCur < afMax - 10 ? 'primary' : ''}">${afCur >= afMax - 10 ? '粮仓已满' : `加满 💰${C.AUTO_FEEDER_REFILL_COST || 20}`}</button>
+            </div>
+          ` : ''}
           <div class="card-item">
             <div class="card-left">
-              <div class="card-title">🥣 添满日常猫粮（当前余粮 ${Math.round(game.food)}%）</div>
-              <div class="card-sub">填满猫粮碗，猫猫们会 360° 围碗干饭或乖乖排队</div>
+              <div class="card-title">💧 ${isFountain ? '自动流动饮水机' : '日常清水碗'}（${wCur}/${wMax}ml）</div>
+              <div class="card-sub">${isFountain ? '4 倍超大水箱活水循环，喝光后会断流提醒补水~' : '换上清凉鲜水，猫猫喝前还会伸爪拍两下水面'}</div>
             </div>
-            <button id="btnModalRefillFood" class="mini-btn primary">倒满 💰${C.FOOD_REFILL_COST}</button>
-          </div>
-          <div class="card-item">
-            <div class="card-left">
-              <div class="card-title">💧 换满日常清水（${game.furniture.waterFountain ? '自动饮水机已满' : `当前 ${Math.round(game.water)}%`}）</div>
-              <div class="card-sub">${game.furniture.waterFountain ? '已装备自动流动饮水机，永不断水~' : '换上清凉鲜水，猫猫喝前还会拍两下水面'}</div>
-            </div>
-            ${game.furniture.waterFountain ? '<span class="owned-tag">活水满</span>' : `<button id="btnModalRefillWater" class="mini-btn">换水 💰${C.WATER_REFILL_COST}</button>`}
+            <button id="btnModalRefillWater" class="mini-btn ${wCur < wMax - 5 ? 'primary' : ''}">${wCur >= wMax - 5 ? '水箱已满' : `加水 💰${wCost}`}</button>
           </div>
         </div>
-        <p class="modal-tip">👅 <strong>趣味试吃 & 口味探索</strong>：大部分猫讨厌酸辣会触发「虚空刨屎」（极少数铁胃猫不敏感！）；每只猫对虾、牛肉、羊奶都有独立好恶，喂完自动写入猫猫详情档案！</p>
+        <p class="modal-tip">🐾 <strong>选择要投喂零食的小猫</strong>（已选 <strong>${selCount}</strong> 只，支持单选/多选/全选；背包库存不足选中猫数时无法投喂）：</p>
         <div class="cat-pick-grid" style="margin-bottom:8px">${targetBtns}</div>
-        <div class="card-list">${treatsHtml}</div>
+        <div class="card-list">${snacksHtml}</div>
+        ${ownedSnacks.length > 0 ? `<div style="margin-top:8px;display:flex;justify-content:flex-end"><button id="btnFeedGoShopMore" class="mini-btn">🛍️ 去商店买更多零食</button></div>` : ''}
       `);
 
-      document.getElementById('btnModalRefillFood').onclick = () => {
-        if (game.refillFood()) closeModal();
-      };
+      const btnF = document.getElementById('btnModalRefillFood');
+      if (btnF) btnF.onclick = () => { if (game.refillFood()) closeModal(); };
+      const btnAF = document.getElementById('btnModalRefillAutoFeeder');
+      if (btnAF) btnAF.onclick = () => { if (game.refillAutoFeeder()) closeModal(); };
       const btnW = document.getElementById('btnModalRefillWater');
-      if (btnW) {
-        btnW.onclick = () => {
-          if (game.refillWater()) closeModal();
-        };
-      }
-      modalBody.querySelectorAll('[data-feedtarget]').forEach((b) => {
-        b.onclick = () => openFeedModal(b.dataset.feedtarget);
-      });
-      modalBody.querySelectorAll('[data-treat]').forEach((b) => {
+      if (btnW) btnW.onclick = () => { if (game.refillWater()) closeModal(); };
+
+      const btnAll = document.getElementById('btnFeedSelectAll');
+      if (btnAll) btnAll.onclick = () => openFeedModal(eligibleCats.map((c) => c.id));
+      const btnClr = document.getElementById('btnFeedClearAll');
+      if (btnClr) btnClr.onclick = () => openFeedModal([]);
+
+      modalBody.querySelectorAll('[data-feedcat]').forEach((b) => {
         b.onclick = () => {
-          if (game.feedTreat(b.dataset.treat, targetCatId)) closeModal();
+          const cid = b.dataset.feedcat;
+          const next = new Set(selSet);
+          if (next.has(cid)) next.delete(cid);
+          else next.add(cid);
+          openFeedModal(Array.from(next));
         };
       });
+      modalBody.querySelectorAll('[data-feedsnack]').forEach((b) => {
+        b.onclick = () => {
+          if (game.feedSnackToCats(b.dataset.feedsnack, Array.from(selSet))) closeModal();
+        };
+      });
+      const btnShopEmpty = document.getElementById('btnFeedGoShopEmpty');
+      if (btnShopEmpty) btnShopEmpty.onclick = () => openShopModal('food');
+      const btnShopMore = document.getElementById('btnFeedGoShopMore');
+      if (btnShopMore) btnShopMore.onclick = () => openShopModal('food');
     }
 
     // ============ 🧹 猫砂盆管理弹窗（猫砂余量右侧直接「买并倒满」，不显囤货数，提供「去背包」与「去商店」入口！） ============
@@ -716,14 +786,14 @@
           <div class="card-item">
             <div class="card-left">
               <div class="card-title">🎒 去背包使用猫砂</div>
-              <div class="card-sub">在背包「💊 药品日用」中查看并一键倒入已囤猫砂</div>
+              <div class="card-sub">在背包「🧴 日用」中查看并一键倒入已囤猫砂</div>
             </div>
             <button id="btnGoBagLitter" class="mini-btn primary">去背包</button>
           </div>
           <div class="card-item">
             <div class="card-left">
               <div class="card-title">🛍️ 去商店批量囤猫砂</div>
-              <div class="card-sub">可在商店「💊 药品日用」随时囤购多袋猫砂备用</div>
+              <div class="card-sub">可在商店「🧴 日用」随时囤购多袋猫砂备用</div>
             </div>
             <button id="btnGoShopLitter" class="mini-btn">去商店</button>
           </div>
@@ -857,6 +927,28 @@
               `).join('')}
             </div>
           `);
+      } else if (tab === 'food') {
+        const snacks = C.FEED_SNACKS || [];
+        content = `
+          <p class="modal-tip">🍖 这里存放你在商店购买的猫咪零食与试吃品！点击「去喂食」可自由勾选单只/多只/全屋小猫投喂~</p>
+          <div class="card-list">
+            ${snacks.map((s) => {
+              const cnt = (game.inventory && game.inventory[s.invKey]) || 0;
+              return `
+                <div class="card-item">
+                  <div class="card-left">
+                    <div class="card-title">${s.icon} ${s.name} <span class="owned-tag">× ${cnt} 份</span></div>
+                    <div class="card-sub">${s.desc}</div>
+                  </div>
+                  <button class="mini-btn ${cnt > 0 ? 'primary' : ''}" data-bag-gofeed="1" ${cnt <= 0 ? 'disabled' : ''}>去喂食</button>
+                </div>
+              `;
+            }).join('')}
+          </div>
+          <div style="margin-top:8px;display:flex;justify-content:flex-end">
+            <button id="btnBagGoShopFood" class="mini-btn">🛍️ 去商店买零食</button>
+          </div>
+        `;
       } else if (tab === 'toy') {
         const catnipCnt = game.inventory.catnip || 0;
         const ballCnt = game.inventory.catnipBall || 0;
@@ -923,26 +1015,52 @@
           </div>
         `;
       } else if (tab === 'daily') {
+        const ballCnt = game.inventory.catnipBall || 0;
+        const wipesCnt = game.inventory.petWipes || 0;
         const fdCnt = game.inventory.freezeDried || 0;
         const bags = game.inventory.litterBags || 0;
         const cards = game.inventory.renameCards || 0;
         const slotCards = game.inventory.catSlotCards || 0;
         const litPct = Math.round(Number.isFinite(game.litter) ? game.litter : 100);
+        const trimLeftMin = Math.ceil((game.clawTrimTimer || 0) / 60);
         content = `
           <div class="card-list">
             <div class="card-item">
               <div class="card-left">
-                <div class="card-title">🍗 冻干双拼粮 <span class="owned-tag">× ${fdCnt} 袋</span></div>
-                <div class="card-sub">使用后立刻倒满猫碗并让全屋猫心情 +15</div>
+                <div class="card-title">🍡 木天蓼磨牙棒 <span class="owned-tag">× ${ballCnt} 根</span></div>
+                <div class="card-sub">使用后全屋猫啃咬洁齿，心情 +18、精力 +15 并开心舔毛</div>
               </div>
-              <button class="mini-btn ${fdCnt > 0 ? 'primary' : ''}" data-bag-use="freezeDried" ${fdCnt <= 0 ? 'disabled' : ''}>使用 1 袋</button>
+              <button class="mini-btn ${ballCnt > 0 ? 'primary' : ''}" data-bag-use="catnipBall" ${ballCnt <= 0 ? 'disabled' : ''}>使用 1 根</button>
             </div>
+            <div class="card-item">
+              <div class="card-left">
+                <div class="card-title">🧻 宠物洁毛湿巾 <span class="owned-tag">× ${wipesCnt} 包</span></div>
+                <div class="card-sub">给猫猫擦净浮毛、一键清光地板毛团，全屋新风 +15、心情 +12</div>
+              </div>
+              <button class="mini-btn ${wipesCnt > 0 ? 'primary' : ''}" data-bag-use="petWipes" ${wipesCnt <= 0 ? 'disabled' : ''}>使用 1 包</button>
+            </div>
+            ${game.furniture.nailClipper ? `
+              <div class="card-item">
+                <div class="card-left">
+                  <div class="card-title">✂️ 宠物安全指甲剪 ${trimLeftMin > 0 ? `<span class="owned-tag">护家具剩 ${trimLeftMin}分</span>` : ''}</div>
+                  <div class="card-sub">永久日用工具！修剪猫爪后 10 分钟内大幅减少抓坏沙发、爬架与纱窗</div>
+                </div>
+                <button id="btnBagTrimClaws" class="mini-btn primary">${trimLeftMin > 0 ? '重新修剪' : '剪指甲'}</button>
+              </div>
+            ` : ''}
             <div class="card-item">
               <div class="card-left">
                 <div class="card-title">🪨 除臭豆腐猫砂 <span class="owned-tag">× ${bags} 袋</span></div>
                 <div class="card-sub">当前盆内余砂 ${litPct}% · 倒 1 袋瞬间补满 100%</div>
               </div>
               <button id="btnBagPourLitter" class="mini-btn ${bags > 0 && litPct < 98 ? 'primary' : ''}" ${bags <= 0 ? 'disabled' : ''}>倒 1 袋</button>
+            </div>
+            <div class="card-item">
+              <div class="card-left">
+                <div class="card-title">🍗 冻干双拼肉粒 <span class="owned-tag">× ${fdCnt} 袋</span></div>
+                <div class="card-sub">可整袋倒满猫碗 + 全屋心情 +15，也可在「🥣 喂食」单猫投喂</div>
+              </div>
+              <button class="mini-btn ${fdCnt > 0 ? 'primary' : ''}" data-bag-use="freezeDried" ${fdCnt <= 0 ? 'disabled' : ''}>倒满猫碗</button>
             </div>
             <div class="card-item">
               <div class="card-left">
@@ -1021,6 +1139,7 @@
       const tabs = `
         <div class="shop-tab-bar" style="margin-bottom:8px">
           <button class="tab-btn ${tab === 'furniture' ? 'active' : ''}" data-bag-tab="furniture">🏠 家具</button>
+          <button class="tab-btn ${tab === 'food' ? 'active' : ''}" data-bag-tab="food">🍖 零食</button>
           <button class="tab-btn ${tab === 'toy' ? 'active' : ''}" data-bag-tab="toy">🧸 玩具</button>
           <button class="tab-btn ${tab === 'medicine' ? 'active' : ''}" data-bag-tab="medicine">💊 药品</button>
           <button class="tab-btn ${tab === 'daily' ? 'active' : ''}" data-bag-tab="daily">🧴 日用</button>
@@ -1077,8 +1196,15 @@
       if (bMouse) bMouse.onclick = () => { game.toggleRcMouse(); closeModal(); };
       const bPour = document.getElementById('btnBagPourLitter');
       if (bPour) bPour.onclick = () => { if (game.pourLitter()) openBagModal('daily'); };
+      const bTrim = document.getElementById('btnBagTrimClaws');
+      if (bTrim) bTrim.onclick = () => { if (game.trimAllCatClaws()) openBagModal('daily'); };
+      modalBody.querySelectorAll('[data-bag-gofeed]').forEach((b) => {
+        b.onclick = () => openFeedModal('all');
+      });
       const bRen = document.getElementById('btnBagRenameCard');
       if (bRen) bRen.onclick = () => openRenameCardPickerModal();
+      const bShopFood = document.getElementById('btnBagGoShopFood');
+      if (bShopFood) bShopFood.onclick = () => openShopModal('food');
       const bShopToy = document.getElementById('btnBagGoShopToy');
       if (bShopToy) bShopToy.onclick = () => openShopModal('toy');
       const bShopMed = document.getElementById('btnBagGoShopMed');
@@ -1280,12 +1406,12 @@
       };
 
       const renderCatalog = (cat) => {
-        let items = C.SHOP_ITEMS.filter((i) => i.category === cat);
+        let items = C.SHOP_ITEMS.filter((i) => i.category === cat || (Array.isArray(i.extraCategories) && i.extraCategories.includes(cat)));
         if (cat === 'furniture' && subCat !== 'all') {
           items = items.filter((i) => i.subCat === subCat);
         }
         // 🏆 导演敲定方案：「顶部 1 张金色镇店精选 + 下方先猫币(免费)后金鱼干(付费)」！
-        const featured = items.find((i) => i.featured) || null;
+        const featured = items.find((i) => i.featured && i.category === cat) || null;
         const rest = items.filter((i) => i !== featured);
         const coinsFirst = rest.filter((i) => i.currency !== 'goldfish');
         const goldAfter = rest.filter((i) => i.currency === 'goldfish');
@@ -1390,6 +1516,7 @@
       const tabs = `
         <div class="shop-tab-bar">
           <button class="tab-btn ${tab === 'furniture' ? 'active' : ''}" data-stab="furniture">🏠 家具</button>
+          <button class="tab-btn ${tab === 'food' ? 'active' : ''}" data-stab="food">🍖 零食</button>
           <button class="tab-btn ${tab === 'toy' ? 'active' : ''}" data-stab="toy">🧸 玩具</button>
           <button class="tab-btn ${tab === 'medicine' ? 'active' : ''}" data-stab="medicine">💊 药品</button>
           <button class="tab-btn ${tab === 'daily' ? 'active' : ''}" data-stab="daily">🧴 日用</button>

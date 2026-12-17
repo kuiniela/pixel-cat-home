@@ -359,7 +359,7 @@
         this.px(wx + 22, 35, 2, 3, '#e9ecef');
       }
 
-      // 🛡️ 高清隐形封窗纱网（零遮暗！100% 保留窗外美景与阳光通透度！）
+      // 🛡️ 超清隐形封窗纱网（极细亚像素丝网，98% 还原窗外美景与光线通透度！）
       const wScreen = game.windowScreen || 'none';
       if (wScreen === 'steel' || wScreen === 'nylon') {
         const sx0 = windowOpen ? (wx + 8) : (wx + 2);
@@ -367,36 +367,49 @@
         const sy0 = 16;
         const sh0 = 34;
         const isTorn = wScreen === 'nylon' && game.isNylonScreenTorn && game.isNylonScreenTorn();
+        const ctx = this.ctx;
+        ctx.save();
         if (wScreen === 'steel') {
-          // 超清隐形金刚网：极细腻微透银丝 + 精致钛银边与四角亮银铆钉（完全不挡光线！）
-          for (let gx0 = sx0 + 3; gx0 < sx0 + sw0 - 1; gx0 += 4) {
-            this.px(gx0, sy0 + 1, 1, sh0 - 2, 'rgba(232, 245, 255, 0.16)');
+          // 超清隐形金刚网：极细 0.26px 微透银丝（几乎隐形，绝不遮挡窗外蓝天白云与夜景！）
+          ctx.strokeStyle = 'rgba(226, 242, 255, 0.085)';
+          ctx.lineWidth = 0.26;
+          ctx.beginPath();
+          for (let gx0 = sx0 + 5.5; gx0 < sx0 + sw0 - 1; gx0 += 6) {
+            ctx.moveTo(gx0, sy0 + 1);
+            ctx.lineTo(gx0, sy0 + sh0 - 1);
           }
-          for (let gy0 = sy0 + 3; gy0 < sy0 + sh0 - 1; gy0 += 4) {
-            this.px(sx0 + 1, gy0, sw0 - 2, 1, 'rgba(232, 245, 255, 0.14)');
+          for (let gy0 = sy0 + 5.5; gy0 < sy0 + sh0 - 1; gy0 += 6) {
+            ctx.moveTo(sx0 + 1, gy0);
+            ctx.lineTo(sx0 + sw0 - 1, gy0);
           }
-          this.px(sx0, sy0, sw0, 1, 'rgba(218, 232, 244, 0.62)');
-          this.px(sx0, sy0 + sh0 - 1, sw0, 1, 'rgba(218, 232, 244, 0.62)');
-          this.px(sx0, sy0, 1, sh0, 'rgba(218, 232, 244, 0.62)');
-          this.px(sx0 + sw0 - 1, sy0, 1, sh0, 'rgba(218, 232, 244, 0.62)');
-          this.px(sx0, sy0, 2, 2, '#f8f9fa');
-          this.px(sx0 + sw0 - 2, sy0, 2, 2, '#f8f9fa');
-          this.px(sx0, sy0 + sh0 - 2, 2, 2, '#f8f9fa');
-          this.px(sx0 + sw0 - 2, sy0 + sh0 - 2, 2, 2, '#f8f9fa');
-          // 顶部轻微阳光高光点
-          this.px(sx0 + 4, sy0, 4, 1, 'rgba(255, 255, 255, 0.85)');
+          ctx.stroke();
+          // 纤细钛银细框 + 四角精致小铆钉
+          ctx.strokeStyle = 'rgba(218, 232, 244, 0.44)';
+          ctx.lineWidth = 0.65;
+          ctx.strokeRect(sx0 + 0.35, sy0 + 0.35, sw0 - 0.7, sh0 - 0.7);
+          ctx.restore();
+          this.px(sx0, sy0, 1, 1, '#f8f9fa');
+          this.px(sx0 + sw0 - 1, sy0, 1, 1, '#f8f9fa');
+          this.px(sx0, sy0 + sh0 - 1, 1, 1, '#f8f9fa');
+          this.px(sx0 + sw0 - 1, sy0 + sh0 - 1, 1, 1, '#f8f9fa');
         } else {
-          // 轻薄高透普通防蚊纱窗：柔和极细奶白网格（不挡光不灰暗！）
-          for (let gx0 = sx0 + 4; gx0 < sx0 + sw0 - 1; gx0 += 5) {
-            this.px(gx0, sy0 + 1, 1, sh0 - 2, 'rgba(255, 255, 255, 0.15)');
+          // 轻薄高透普通防蚊纱窗：极细 0.24px 轻纱丝线（通透不灰暗！）
+          ctx.strokeStyle = 'rgba(255, 252, 245, 0.075)';
+          ctx.lineWidth = 0.24;
+          ctx.beginPath();
+          for (let gx0 = sx0 + 6.5; gx0 < sx0 + sw0 - 1; gx0 += 7) {
+            ctx.moveTo(gx0, sy0 + 1);
+            ctx.lineTo(gx0, sy0 + sh0 - 1);
           }
-          for (let gy0 = sy0 + 4; gy0 < sy0 + sh0 - 1; gy0 += 5) {
-            this.px(sx0 + 1, gy0, sw0 - 2, 1, 'rgba(255, 255, 255, 0.13)');
+          for (let gy0 = sy0 + 6.5; gy0 < sy0 + sh0 - 1; gy0 += 7) {
+            ctx.moveTo(sx0 + 1, gy0);
+            ctx.lineTo(sx0 + sw0 - 1, gy0);
           }
-          this.px(sx0, sy0, sw0, 1, 'rgba(255, 250, 240, 0.48)');
-          this.px(sx0, sy0 + sh0 - 1, sw0, 1, 'rgba(255, 250, 240, 0.48)');
-          this.px(sx0, sy0, 1, sh0, 'rgba(255, 250, 240, 0.48)');
-          this.px(sx0 + sw0 - 1, sy0, 1, sh0, 'rgba(255, 250, 240, 0.48)');
+          ctx.stroke();
+          ctx.strokeStyle = 'rgba(255, 248, 235, 0.34)';
+          ctx.lineWidth = 0.55;
+          ctx.strokeRect(sx0 + 0.3, sy0 + 0.3, sw0 - 0.6, sh0 - 0.6);
+          ctx.restore();
           if (isTorn) {
             // 抓破锯齿裂口 + 翻卷白纱须 + 顶部闪烁红 ! 修补提示
             const hx = wx + 18;
@@ -4203,14 +4216,31 @@
       this.px(x + 10, y + 7, 2, 2, '#ffd166');
     }
 
-    drawAutoFeeder(pos, t) {
+    drawAutoFeeder(pos, game, t) {
       const x = pos.x, y = pos.y;
+      const afMax = (C.AUTO_FEEDER_MAX || 400);
+      const afVal = (game && typeof game.autoFeederFood === 'number') ? game.autoFeederFood : afMax;
+      const ratio = Math.max(0, Math.min(1, afVal / afMax));
       this.px(x + 2, y, 10, 12, '#f8f9fa');
       this.px(x + 3, y + 1, 8, 5, '#90e0ef');
-      this.px(x + 4, y + 2, 6, 3, '#8d5524'); // 透明粮仓里的猫粮
-      this.px(x + 5, y + 7, 4, 2, Math.floor(t * 2) % 2 === 0 ? '#52b788' : '#72efdd');
+      if (ratio > 0) {
+        const fh = Math.max(1, Math.round(ratio * 4));
+        this.px(x + 4, y + 6 - fh, 6, fh, '#8d5524'); // 透明超大粮仓里的余粮高度
+      }
+      const ledColor = ratio <= 0
+        ? (Math.floor(t * 4) % 2 === 0 ? '#e63946' : '#ff8fa3')
+        : ratio <= 0.15
+          ? '#ffb703'
+          : (Math.floor(t * 2) % 2 === 0 ? '#52b788' : '#72efdd');
+      this.px(x + 5, y + 7, 4, 2, ledColor);
       this.px(x, y + 11, 14, 5, '#ced4da');
-      this.px(x + 2, y + 12, 10, 3, '#8d5524');
+      this.px(x + 2, y + 12, 10, 3, ratio > 0 ? '#8d5524' : '#3d342f');
+      // 粮仓见底时上方闪烁红色感叹号提醒主人加粮！
+      if (ratio <= 0 && Math.floor(t * 3.2) % 2 === 0) {
+        this.px(x + 5, y - 9, 3, 5, '#e63946');
+        this.px(x + 6, y - 8, 1, 3, '#ffd166');
+        this.px(x + 5, y - 3, 3, 2, '#e63946');
+      }
     }
 
     /** 🐱 绘制 9x8 迷你像素猫猫头（专供智能猫砂机顶部如厕状态框使用，完整还原普通猫与全部 10 位隐藏款特征！） */
@@ -4504,13 +4534,30 @@
       const waterX = pos.x;
       const waterY = pos.y;
       if (game.furniture && game.furniture.waterFountain) {
+        const wMax = C.WATER_FOUNTAIN_MAX || 400;
+        const wRatio = Math.max(0, Math.min(1, (game.water || 0) / wMax));
         this.px(waterX, waterY - 2, 16, 10, '#e9ecef');
-        this.px(waterX + 2, waterY, 12, 5, '#48cae4');
+        this.px(waterX + 2, waterY, 12, 5, '#2b2d42');
+        if (wRatio > 0) {
+          const wh = Math.max(1, Math.round(wRatio * 5));
+          this.px(waterX + 2, waterY + 5 - wh, 12, wh, '#48cae4');
+        }
         this.px(waterX + 6, waterY - 6, 4, 6, '#adb5bd');
-        const drip = Math.floor(t * 7) % 2;
-        this.px(waterX + 7, waterY - 8 + drip, 2, 2, '#90e0ef');
-        this.px(waterX + 5, waterY - 4 + drip, 1, 4, '#90e0ef');
-        this.px(waterX + 10, waterY - 4 + drip, 1, 4, '#90e0ef');
+        if (wRatio > 0) {
+          const drip = Math.floor(t * 7) % 2;
+          this.px(waterX + 7, waterY - 8 + drip, 2, 2, '#90e0ef');
+          this.px(waterX + 5, waterY - 4 + drip, 1, 4, '#90e0ef');
+          this.px(waterX + 10, waterY - 4 + drip, 1, 4, '#90e0ef');
+          this.px(waterX + 7, waterY + 6, 2, 1, wRatio <= 0.15 ? '#ffb703' : '#52b788');
+        } else {
+          // 饮水机空箱：断流 + 闪烁红灯 + 上方红感叹号提示加水！
+          this.px(waterX + 7, waterY + 6, 2, 1, Math.floor(t * 4) % 2 === 0 ? '#e63946' : '#ff8fa3');
+          if (Math.floor(t * 3.2) % 2 === 0) {
+            this.px(waterX + 6, waterY - 15, 3, 5, '#e63946');
+            this.px(waterX + 7, waterY - 14, 1, 3, '#ffd166');
+            this.px(waterX + 6, waterY - 9, 3, 2, '#e63946');
+          }
+        }
       } else {
         this.px(waterX, waterY - 2, 16, 9, '#90e0ef');
         this.px(waterX + 1, waterY, 14, 6, '#48cae4');
@@ -4782,7 +4829,7 @@
         } else if (f.kind === 'plantStand') {
           queue.push({ sortY: f.y + 21, z: 0, draw: () => this.drawPlantStand(pos) });
         } else if (f.kind === 'autoFeeder') {
-          queue.push({ sortY: f.y + 15, z: 0, draw: () => this.drawAutoFeeder(pos, t) });
+          queue.push({ sortY: f.y + 15, z: 0, draw: () => this.drawAutoFeeder(pos, game, t) });
         } else if (f.kind === 'smartLitter') {
           const slId = f.id;
           queue.push({ sortY: f.y + 18, z: 0, draw: () => this.drawSmartLitter(pos, game, t, slId) });
@@ -5165,6 +5212,48 @@
         p(5, 6, 3, 3, '#edf2f4'); p(24, 6, 3, 3, '#edf2f4');
         p(5, 23, 3, 3, '#edf2f4'); p(24, 23, 3, 3, '#edf2f4');
       }
+    } else if (iconKey === 'cat_can') {
+      // 🥫 主食猫罐头
+      p(6, 10, 20, 14, '#adb5bd'); p(7, 8, 18, 3, '#e9ecef'); p(14, 7, 5, 2, '#6c757d');
+      p(6, 13, 20, 8, '#f4a261'); p(6, 13, 20, 2, '#ffd166');
+      p(11, 16, 8, 3, '#fffdf7'); p(19, 15, 3, 5, '#fffdf7'); p(13, 17, 1, 1, '#264653');
+    } else if (iconKey === 'cat_strip') {
+      // 🍡 美味营养猫条
+      p(12, 9, 8, 17, '#ff8fab'); p(13, 10, 6, 15, '#ffc2d1');
+      p(12, 14, 8, 5, '#ffe5ec'); p(14, 15, 4, 2, '#e63946');
+      p(13, 5, 6, 4, '#f4a261'); p(14, 4, 4, 2, '#ffd166');
+    } else if (iconKey === 'treat_shrimp') {
+      // 🍤 鲜甜大虾仁
+      p(10, 8, 11, 5, '#ff6b35'); p(8, 11, 5, 9, '#ff6b35'); p(10, 18, 10, 5, '#ff885b');
+      p(18, 11, 5, 5, '#ffd166'); p(12, 9, 2, 3, '#fffdf7'); p(9, 14, 3, 2, '#fffdf7');
+      p(19, 18, 5, 4, '#e63946');
+    } else if (iconKey === 'treat_beef') {
+      // 🥩 鲜嫩牛肉粒
+      p(6, 10, 20, 13, '#b5173b'); p(8, 8, 16, 3, '#d90429');
+      p(8, 12, 16, 9, '#e63946'); p(10, 14, 4, 2, '#fff3d6'); p(17, 13, 5, 2, '#fff3d6'); p(13, 18, 6, 2, '#ffccd5');
+    } else if (iconKey === 'treat_milk') {
+      // 🥛 温热宠物羊奶
+      p(12, 5, 8, 3, '#48cae4'); p(11, 8, 10, 4, '#e9ecef');
+      p(9, 12, 14, 15, '#ffffff'); p(9, 16, 14, 6, '#90e0ef'); p(12, 18, 8, 2, '#ffffff');
+    } else if (iconKey === 'treat_lemon') {
+      // 🍋 酸柠檬片
+      p(7, 10, 18, 12, '#ffd60a'); p(5, 13, 22, 6, '#ffd60a');
+      p(9, 12, 14, 8, '#fff3b0'); p(15, 12, 2, 8, '#ffd60a'); p(9, 15, 14, 2, '#ffd60a');
+      p(22, 9, 4, 3, '#52b788');
+    } else if (iconKey === 'treat_chili') {
+      // 🌶️ 红辣椒
+      p(19, 6, 4, 4, '#52b788'); p(16, 9, 6, 5, '#e63946');
+      p(12, 12, 8, 6, '#e63946'); p(8, 16, 8, 6, '#d90429'); p(6, 20, 5, 4, '#d90429');
+      p(15, 11, 2, 2, '#ff8fa3');
+    } else if (iconKey === 'pet_wipes') {
+      // 🧻 宠物洁毛湿巾
+      p(5, 13, 22, 12, '#90e0ef'); p(6, 14, 20, 10, '#caf0f8');
+      p(10, 17, 12, 4, '#48cae4'); p(12, 7, 9, 8, '#ffffff'); p(14, 5, 5, 3, '#ffffff');
+    } else if (iconKey === 'nail_clipper') {
+      // ✂️ 宠物安全指甲剪
+      p(12, 7, 8, 6, '#adb5bd'); p(14, 5, 4, 4, '#e9ecef'); p(15, 11, 2, 4, '#495057');
+      p(8, 15, 6, 11, '#ff758f'); p(18, 15, 6, 11, '#ff758f');
+      p(10, 17, 2, 6, '#fffdf7'); p(20, 17, 2, 6, '#fffdf7');
     }
   };
 

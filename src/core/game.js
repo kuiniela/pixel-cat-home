@@ -27,12 +27,18 @@
     constructor() {
       this.coins = C.INITIAL_COINS;
       this.goldFish = C.INITIAL_GOLDFISH;
-      this.inventory = { renameCards: 0, litterBags: 0, catnip: 0, catnipBall: 0, hairballGel: 0, catMeds: 0, freezeDried: 0, catSlotCards: 0 };
+      this.inventory = {
+        renameCards: 0, litterBags: 0, catnip: 0, catnipBall: 0,
+        hairballGel: 0, catMeds: 0, freezeDried: 0, catSlotCards: 0,
+        catCan: 0, catStrip: 0, shrimp: 0, beef: 0, goatMilk: 0,
+        lemon: 0, chili: 0, petWipes: 0,
+      };
       this.furniture = {
         fishTank: false,
         castleTree: false,
         waterFountain: false,
         petBrush: false,
+        nailClipper: false,
         creamSofa: false,
         starLamp: false,
         cozyBed: false,
@@ -57,6 +63,8 @@
       this.outfitInventory = {}; // 按件数计数的服装仓库：{ red_scarf: 2, wizard_hat: 1, ... }
       this.smartLitterTimer = 14;
       this.autoFeederCd = 0;
+      this.autoFeederEmptyNotified = false;
+      this.clawTrimTimer = 0;
       this.tvChannel = 0;
       this.tvTimer = 16;
       this.heaterOn = false;
@@ -108,6 +116,7 @@
       this.totoroGiftTimer = 48;
       this.cupKnockCooldown = 38;
       this.food = 75;
+      this.autoFeederFood = C.AUTO_FEEDER_MAX || 400;
       this.water = 80;
       this.litter = C.LITTER_MAX;
       this.litterLevels = { base: C.LITTER_MAX };
@@ -802,11 +811,11 @@
         );
       };
       const regAutoFeederSlots = (sid, fx, fy) => {
+        // 🤖 自动喂食器一次严格最多两只猫一左一右同时干饭！
         const by = clamp(fy + 9, 112, 186);
         C.STATION_SLOTS.food.push(
-          { id: `${sid}_L`, stationId: sid, x: clamp(fx - 10, 10, worldW - 14), y: by, z: 0, dir: 1,  facing: 'right' },
-          { id: `${sid}_R`, stationId: sid, x: clamp(fx + 13, 10, worldW - 14), y: by, z: 0, dir: -1, facing: 'left' },
-          { id: `${sid}_B`, stationId: sid, x: fx + 1,                          y: clamp(fy + 14, 114, 188), z: 0, dir: 1, facing: 'up' }
+          { id: `${sid}_L`, stationId: sid, isAutoFeeder: true, x: clamp(fx - 10, 10, worldW - 14), y: by, z: 0, dir: 1,  facing: 'right' },
+          { id: `${sid}_R`, stationId: sid, isAutoFeeder: true, x: clamp(fx + 13, 10, worldW - 14), y: by, z: 0, dir: -1, facing: 'left' }
         );
       };
       const regWaterSlots = (sid, wx, wy) => {
@@ -1101,7 +1110,7 @@
 
     unlockAllTestFurniture() {
       const keys = [
-        'fishTank', 'castleTree', 'waterFountain', 'petBrush', 'creamSofa',
+        'fishTank', 'castleTree', 'waterFountain', 'petBrush', 'nailClipper', 'creamSofa',
         'starLamp', 'cozyBed', 'heater', 'airCon', 'rcMouse', 'sphynxSweater',
         'table', 'bookshelf', 'cactusScratcher', 'catWheel', 'catGrass', 'hammockPod',
         'retroTv', 'miniPiano', 'plantStand', 'autoFeeder', 'smartLitter', 'catTent',
@@ -1114,7 +1123,8 @@
       this.ownedCurtains = Object.keys(C.CURTAIN_STYLES || { linen_cream: 1 });
       this.ownedScreens = ['nylon', 'steel'];
       this.syncOutfitInventory();
-      this.water = C.WATER_MAX;
+      this.water = C.WATER_FOUNTAIN_MAX || 400;
+      this.autoFeederFood = C.AUTO_FEEDER_MAX || 400;
       this.airConMode = 'auto';
       this.airConOn = true;
       this.syncFurnitureLayout();
@@ -1301,13 +1311,18 @@
         this.coins = typeof save.coins === 'number' ? save.coins : C.INITIAL_COINS;
         this.goldFish = typeof save.goldFish === 'number' ? save.goldFish : C.INITIAL_GOLDFISH;
         this.inventory = Object.assign(
-          { renameCards: 0, litterBags: 0, catnip: 0, catnipBall: 0, hairballGel: 0, catMeds: 0, freezeDried: 0, catSlotCards: 0 },
+          {
+            renameCards: 0, litterBags: 0, catnip: 0, catnipBall: 0,
+            hairballGel: 0, catMeds: 0, freezeDried: 0, catSlotCards: 0,
+            catCan: 0, catStrip: 0, shrimp: 0, beef: 0, goatMilk: 0,
+            lemon: 0, chili: 0, petWipes: 0,
+          },
           save.inventory || {}
         );
         this.furniture = Object.assign(
           {
             fishTank: false, castleTree: false, waterFountain: false,
-            petBrush: false, creamSofa: false, starLamp: false,
+            petBrush: false, nailClipper: false, creamSofa: false, starLamp: false,
             cozyBed: false, heater: false, airCon: false, rcMouse: false, sphynxSweater: false,
             table: false, bookshelf: false, cactusScratcher: false, catWheel: false,
             catGrass: false, hammockPod: false, retroTv: false, miniPiano: false,
@@ -1326,8 +1341,14 @@
         if (this.weatherMode !== 'auto') {
           this._applyManualWeather(this.weatherMode);
         }
-        this.food = typeof save.food === 'number' ? save.food : 75;
-        this.water = typeof save.water === 'number' ? save.water : 80;
+        this.food = typeof save.food === 'number' ? clamp(save.food, 0, C.FOOD_MAX) : 75;
+        this.autoFeederFood = typeof save.autoFeederFood === 'number'
+          ? clamp(save.autoFeederFood, 0, C.AUTO_FEEDER_MAX || 400)
+          : (C.AUTO_FEEDER_MAX || 400);
+        this.water = typeof save.water === 'number'
+          ? clamp(save.water, 0, this.getWaterMax())
+          : (this.furniture.waterFountain ? (C.WATER_FOUNTAIN_MAX || 400) : 80);
+        this.clawTrimTimer = typeof save.clawTrimTimer === 'number' ? Math.max(0, save.clawTrimTimer) : 0;
         this.litter = typeof save.litter === 'number' ? clamp(save.litter, 0, C.LITTER_MAX) : C.LITTER_MAX;
         this.litterLevels = (save.litterLevels && typeof save.litterLevels === 'object')
           ? Object.assign({}, save.litterLevels)
@@ -1433,7 +1454,9 @@
         },
         weatherMode: this.weatherMode,
         food: Math.round(this.food),
+        autoFeederFood: Math.round(Number.isFinite(this.autoFeederFood) ? this.autoFeederFood : (C.AUTO_FEEDER_MAX || 400)),
         water: Math.round(this.water),
+        clawTrimTimer: Math.round(Number.isFinite(this.clawTrimTimer) ? this.clawTrimTimer : 0),
         litter: Math.round(Number.isFinite(this.litter) ? this.litter : C.LITTER_MAX),
         litterLevels: this.litterLevels || { base: C.LITTER_MAX },
         poops: this.poops,
@@ -1515,10 +1538,15 @@
       Platform.clearSave();
       this.coins = C.INITIAL_COINS;
       this.goldFish = C.INITIAL_GOLDFISH;
-      this.inventory = { renameCards: 0, litterBags: 0, catnip: 0, catnipBall: 0, hairballGel: 0, catMeds: 0, freezeDried: 0, catSlotCards: 0 };
+      this.inventory = {
+        renameCards: 0, litterBags: 0, catnip: 0, catnipBall: 0,
+        hairballGel: 0, catMeds: 0, freezeDried: 0, catSlotCards: 0,
+        catCan: 0, catStrip: 0, shrimp: 0, beef: 0, goatMilk: 0,
+        lemon: 0, chili: 0, petWipes: 0,
+      };
       this.furniture = {
         fishTank: false, castleTree: false, waterFountain: false,
-        petBrush: false, creamSofa: false, starLamp: false,
+        petBrush: false, nailClipper: false, creamSofa: false, starLamp: false,
         cozyBed: false, heater: false, airCon: false, rcMouse: false, sphynxSweater: false,
         table: false, bookshelf: false, cactusScratcher: false, catWheel: false,
         catGrass: false, hammockPod: false, retroTv: false, miniPiano: false,
@@ -1535,7 +1563,9 @@
       this.shelfCup.fallen = false;
       this.boxMagicTimer = 0;
       this.food = 75;
+      this.autoFeederFood = C.AUTO_FEEDER_MAX || 400;
       this.water = 80;
+      this.clawTrimTimer = 0;
       this.litter = C.LITTER_MAX;
       this.litterLevels = { base: C.LITTER_MAX };
       this.poops = [];
@@ -1652,97 +1682,173 @@
       return base * ag;
     }
 
-    /** 🍋🌶️🍤🥩🥛 喂食趣味零食/酸辣试吃：88~90%猫讨厌酸辣触发虚空刨屎，10%极少数钝感淡定；虾/牛肉/羊奶依每猫独立口味反应！ */
-    feedTreat(treatId, targetCatId = 'all') {
-      const treat = (C.TASTE_TREATS || []).find((t) => t.id === treatId);
-      if (!treat) return false;
-      const targets = targetCatId === 'all'
-        ? this.cats.filter((c) => c.state !== 'at_vet' && c.state !== 'stress' && c.state !== 'fight')
-        : this.cats.filter((c) => c.id === targetCatId && c.state !== 'at_vet' && c.state !== 'stress' && c.state !== 'fight');
+    /** 🍖 多选猫猫背包零食投喂（支持全选/单只/多只，消耗对应份数背包库存，库存不足禁止投喂！） */
+    feedSnackToCats(invKey, catIds = []) {
+      const snack = (C.FEED_SNACKS || []).find((s) => s.invKey === invKey);
+      if (!snack) return false;
+      const idSet = new Set(Array.isArray(catIds) ? catIds : []);
+      const targets = this.cats.filter((c) => idSet.has(c.id) && c.state !== 'at_vet' && c.state !== 'escaped' && c.state !== 'stress' && c.state !== 'fight');
       if (targets.length === 0) {
-        this.toast('当前没有可以试吃的猫猫哦（住院或应激中除外）~');
+        this.toast('请先勾选至少 1 只可投喂的猫猫哦（住院、外出或应激中除外）~');
         return false;
       }
-      if (this.coins < treat.price) {
-        this.toast(`猫币不足（${treat.name} 需要 💰${treat.price}）`);
+      const stock = (this.inventory && this.inventory[invKey]) || 0;
+      if (stock < targets.length) {
+        this.toast(`背包「${snack.name}」数量不足（已选 ${targets.length} 只猫，当前仅剩 ${stock} 份），去商店补点货或少选几只吧！`);
         return false;
       }
-      this.coins -= treat.price;
-      Audio.kibble();
+      this.inventory[invKey] = stock - targets.length;
       Platform.vibrateShort();
 
-      let buryCount = 0;
-      let loveCount = 0;
-      let mehCount = 0;
-
-      for (const c of targets) {
-        if (!c.tastes) c.tastes = { sour: 'hate', spicy: 'hate', shrimp: 'love', beef: 'love', milk: 'neutral' };
-        if (!c.revealedTastes) c.revealedTastes = {};
-        c.revealedTastes[treat.key] = true;
-        const pref = c.tastes[treat.key] || 'neutral';
-
-        if (c.state === 'hide_box' || c.state === 'hide_under' || c.state === 'peek_behind') {
-          this._releaseSpot(c);
-          c.x = clamp(c.x + 12, C.FLOOR_BOUNDS.minX + 6, C.FLOOR_BOUNDS.maxX - 8);
-          c.y = clamp(Math.max(c.y, 126), C.FLOOR_BOUNDS.minY + 4, C.FLOOR_BOUNDS.maxY - 6);
-        }
-        c.jump = null;
-        c.climbQueue = null;
-
-        if (pref === 'hate' || pref === 'dislike') {
-          buryCount++;
-          c.state = 'bury_food';
-          c.stateTimer = 3.4;
-          c.mood = clamp(c.mood - (pref === 'hate' ? 4 : 2), 10, 100);
-          this._setBubble(c, 'angry', 2.4);
-          const msg = treat.key === 'sour'
-            ? '🍋 酸死了! 疯狂虚空刨屎!'
-            : treat.key === 'spicy'
-              ? '🌶️ 辣眼睛! 虚空刨屎埋掉!'
-              : `💢 不爱吃${treat.name}! 刨空气埋掉!`;
-          this.spawnFloatingText(c.x + 6, c.y - c.z - 12, msg, '#ff8fab');
-        } else if (pref === 'meh') {
-          mehCount++;
-          c.state = 'sit';
-          c.stateTimer = 4.2;
-          const msg = treat.key === 'sour' ? '😐 居然不怕酸?! 铁胃猫!' : '😎 居然不怕辣?! 淡定~';
-          this.spawnFloatingText(c.x + 6, c.y - c.z - 12, msg, '#72efdd');
-        } else if (pref === 'love') {
-          loveCount++;
+      if (snack.type === 'meal') {
+        if (Audio.eat) Audio.eat();
+        else Audio.kibble();
+        for (const c of targets) {
+          if (c.state === 'hide_box' || c.state === 'hide_under' || c.state === 'peek_behind') {
+            this._releaseSpot(c);
+            c.x = clamp(c.x + 12, C.FLOOR_BOUNDS.minX + 6, C.FLOOR_BOUNDS.maxX - 8);
+            c.y = clamp(Math.max(c.y, 126), C.FLOOR_BOUNDS.minY + 4, C.FLOOR_BOUNDS.maxY - 6);
+          }
+          c.jump = null;
+          c.climbQueue = null;
           c.state = 'sit';
           c.stateTimer = 4.5;
-          c.squash = 0.25;
-          const isChiMilk = Boolean(c.breedMeta && c.breedMeta.specialChi && treat.key === 'milk');
-          const affGain = isChiMilk ? 16 : 8;
-          c.hunger = clamp(c.hunger + 16, 0, 100);
-          c.mood = clamp(c.mood + 20, 0, 100);
-          c.affection = clamp(c.affection + affGain, 0, 100);
+          c.squash = 0.26;
+          c.hunger = clamp(c.hunger + (snack.hunger || 20), 0, 100);
+          c.mood = clamp(c.mood + (snack.mood || 18), 0, 100);
+          c.affection = clamp(c.affection + (snack.affection || 6), 0, 100);
           this._setBubble(c, 'heart', 3.0);
-          this._spawnHearts(c.x + 6, c.y - c.z - 5, isChiMilk ? 6 : 4);
-          this.spawnFloatingText(c.x + 6, c.y - c.z - 12, isChiMilk ? `🍼 小起最爱羊奶! +${affGain}♥` : `❤️ 超爱${treat.name}! +${affGain}♥`, '#ff8fab');
-        } else {
-          c.state = 'sit';
-          c.stateTimer = 3.6;
-          c.hunger = clamp(c.hunger + 10, 0, 100);
-          c.mood = clamp(c.mood + 6, 0, 100);
-          this.spawnFloatingText(c.x + 6, c.y - c.z - 12, `😋 尝了口${treat.name}`, '#ffe6a7');
+          this._spawnHearts(c.x + 6, c.y - c.z - 5, 4);
+          this.spawnFloatingText(c.x + 6, c.y - c.z - 12, `${snack.icon} 炫${snack.name}! +${snack.affection}♥`, '#ffd166');
         }
-      }
-
-      if (buryCount > 0 && mehCount > 0) {
-        this.toast(`${treat.icon} ${buryCount} 只猫嫌弃疯狂虚空刨屎，居然有 ${mehCount} 只铁胃猫毫无波澜！`);
-      } else if (buryCount > 0 && loveCount > 0) {
-        this.toast(`${treat.icon} ${loveCount} 只猫爱惨了，${buryCount} 只挑食猫当场虚空刨屎！`);
-      } else if (buryCount > 0) {
-        this.toast(`${treat.icon} 猫猫们嫌弃得直眯眼，当场触发疯狂「虚空刨屎」！`);
-      } else if (loveCount > 0) {
-        this.toast(`${treat.icon} 投喂大成功！${loveCount} 只猫超爱吃 ${treat.name}，好感暴涨！`);
+        this.toast(`${snack.icon} 已给 ${targets.length} 只猫猫投喂「${snack.name}」（消耗 ${targets.length} 份，背包余 ${this.inventory[invKey]} 份）！`);
+      } else if (snack.type === 'hairball') {
+        if (Audio.vetHeal) Audio.vetHeal();
+        else Audio.purr();
+        const healed = [];
+        for (const c of targets) {
+          if (c.sick === 'hairball') {
+            c.sick = null;
+            c.state = 'sit';
+            c.stateTimer = 4.2;
+            c.mood = clamp(c.mood + 20, 0, 100);
+            c.affection = clamp(c.affection + 8, 0, 100);
+            this._spawnSparkles(c.x + 6, c.y - c.z - 4, 8);
+            this.spawnFloatingText(c.x + 6, c.y - c.z - 12, `🌿 ${c.name} 毛球症痊愈!`, '#72efdd');
+            healed.push(c.name);
+          } else {
+            c.hunger = clamp(c.hunger + 6, 0, 100);
+            c.mood = clamp(c.mood + 12, 0, 100);
+            c.affection = clamp(c.affection + 5, 0, 100);
+            this._spawnHearts(c.x + 6, c.y - c.z - 5, 2);
+            this.spawnFloatingText(c.x + 6, c.y - c.z - 12, '🌿 舔化毛膏预防吐毛!', '#95d5b2');
+          }
+        }
+        this.toast(healed.length
+          ? `🌿 喂完化毛膏，${healed.join('、')} 毛球症痊愈啦！（消耗 ${targets.length} 支）`
+          : `🌿 已给 ${targets.length} 只猫喂完化毛膏，预防毛球症 + 好感提升！`);
+      } else if (snack.type === 'catnip') {
+        Audio.purr();
+        for (const c of targets) {
+          c.mood = 100;
+          c.affection = clamp(c.affection + 8, 0, 100);
+          if (c.breedMeta && c.breedMeta.specialDora) {
+            this._setBubble(c, 'heart', 3.5);
+            this.spawnFloatingText(c.x + 6, c.y - c.z - 12, '💙 机器猫: 谢谢好香~', '#90e0ef');
+            continue;
+          }
+          this._setBubble(c, 'catnip', 12);
+          this._spawnHearts(c.x + 6, c.y - c.z - 5, 4);
+          if (c.state !== 'jump' && c.state !== 'fight' && c.state !== 'standoff') {
+            c.state = 'catnip_high';
+            c.stateTimer = 12;
+          }
+          this.spawnFloatingText(c.x + 6, c.y - c.z - 12, '🌿 吸嗨打滚露肚皮!', '#72efdd');
+        }
+        this.toast(`🌿 已给 ${targets.length} 只猫撒上梦幻猫薄荷（消耗 ${targets.length} 包），吸嗨打滚 12 秒！`);
       } else {
-        this.toast(`${treat.icon} 已投喂 ${treat.name}，猫猫们口味档案已更新！`);
+        // 味觉试吃（鲜虾 / 牛肉 / 羊奶 / 酸柠檬 / 红辣椒）
+        Audio.kibble();
+        const tKey = snack.tasteKey || 'shrimp';
+        let buryCount = 0;
+        let loveCount = 0;
+        let mehCount = 0;
+        for (const c of targets) {
+          if (!c.tastes) c.tastes = { sour: 'hate', spicy: 'hate', shrimp: 'love', beef: 'love', milk: 'neutral' };
+          if (!c.revealedTastes) c.revealedTastes = {};
+          c.revealedTastes[tKey] = true;
+          const pref = c.tastes[tKey] || 'neutral';
+
+          if (c.state === 'hide_box' || c.state === 'hide_under' || c.state === 'peek_behind') {
+            this._releaseSpot(c);
+            c.x = clamp(c.x + 12, C.FLOOR_BOUNDS.minX + 6, C.FLOOR_BOUNDS.maxX - 8);
+            c.y = clamp(Math.max(c.y, 126), C.FLOOR_BOUNDS.minY + 4, C.FLOOR_BOUNDS.maxY - 6);
+          }
+          c.jump = null;
+          c.climbQueue = null;
+
+          if (pref === 'hate' || pref === 'dislike') {
+            buryCount++;
+            c.state = 'bury_food';
+            c.stateTimer = 3.4;
+            c.mood = clamp(c.mood - (pref === 'hate' ? 4 : 2), 10, 100);
+            this._setBubble(c, 'angry', 2.4);
+            const msg = tKey === 'sour'
+              ? '🍋 酸死了! 疯狂虚空刨屎!'
+              : tKey === 'spicy'
+                ? '🌶️ 辣眼睛! 虚空刨屎埋掉!'
+                : `💢 不爱吃${snack.name}! 刨空气埋掉!`;
+            this.spawnFloatingText(c.x + 6, c.y - c.z - 12, msg, '#ff8fab');
+          } else if (pref === 'meh') {
+            mehCount++;
+            c.state = 'sit';
+            c.stateTimer = 4.2;
+            const msg = tKey === 'sour' ? '😐 居然不怕酸?! 铁胃猫!' : '😎 居然不怕辣?! 淡定~';
+            this.spawnFloatingText(c.x + 6, c.y - c.z - 12, msg, '#72efdd');
+          } else if (pref === 'love') {
+            loveCount++;
+            c.state = 'sit';
+            c.stateTimer = 4.5;
+            c.squash = 0.25;
+            const isChiMilk = Boolean(c.breedMeta && c.breedMeta.specialChi && tKey === 'milk');
+            const affGain = isChiMilk ? 16 : 8;
+            c.hunger = clamp(c.hunger + 16, 0, 100);
+            c.mood = clamp(c.mood + 20, 0, 100);
+            c.affection = clamp(c.affection + affGain, 0, 100);
+            this._setBubble(c, 'heart', 3.0);
+            this._spawnHearts(c.x + 6, c.y - c.z - 5, isChiMilk ? 6 : 4);
+            this.spawnFloatingText(c.x + 6, c.y - c.z - 12, isChiMilk ? `🍼 小起最爱羊奶! +${affGain}♥` : `❤️ 超爱${snack.name}! +${affGain}♥`, '#ff8fab');
+          } else {
+            c.state = 'sit';
+            c.stateTimer = 3.6;
+            c.hunger = clamp(c.hunger + 10, 0, 100);
+            c.mood = clamp(c.mood + 6, 0, 100);
+            this.spawnFloatingText(c.x + 6, c.y - c.z - 12, `😋 尝了口${snack.name}`, '#ffe6a7');
+          }
+        }
+        if (buryCount > 0 && mehCount > 0) {
+          this.toast(`${snack.icon} ${buryCount} 只猫嫌弃虚空刨屎，${mehCount} 只铁胃猫淡定！（耗 ${targets.length} 份）`);
+        } else if (buryCount > 0 && loveCount > 0) {
+          this.toast(`${snack.icon} ${loveCount} 只猫超爱，${buryCount} 只挑食猫当场虚空刨屎！（耗 ${targets.length} 份）`);
+        } else if (buryCount > 0) {
+          this.toast(`${snack.icon} 猫猫们嫌弃得直眯眼，触发「虚空刨屎」！（耗 ${targets.length} 份）`);
+        } else if (loveCount > 0) {
+          this.toast(`${snack.icon} 投喂大成功！${loveCount} 只猫超爱 ${snack.name}，好感暴涨！（耗 ${targets.length} 份）`);
+        } else {
+          this.toast(`${snack.icon} 已投喂 ${targets.length} 份「${snack.name}」，猫猫口味档案已更新！`);
+        }
       }
       this.save();
       this._notifyUI();
       return true;
+    }
+
+    /** 兼容旧调用：按味觉 ID 投喂背包库存 */
+    feedTreat(treatId, targetCatId = 'all') {
+      const t = (C.TASTE_TREATS || []).find((x) => x.id === treatId);
+      if (!t || !t.invKey) return false;
+      const ids = targetCatId === 'all' ? this.cats.map((c) => c.id) : [targetCatId];
+      return this.feedSnackToCats(t.invKey, ids);
     }
 
     /** 仅限使用背包里的「改名卡」道具选择任意猫猫改名（领养时已完成唯一免费起名） */
@@ -1908,12 +2014,39 @@
         const cnt = this.getOutfitOwnedCount(item.outfitId);
         if (Audio.equipOutfit) Audio.equipOutfit();
         this.toast(`${item.icon} 已购入「${item.name}」×1（当前共 ${cnt} 件），点左侧「👗 换装」给主子穿吧！`);
+      } else if (item.id === 'cat_can') {
+        this.inventory.catCan = (this.inventory.catCan || 0) + 1;
+        this.toast(`🥫 已购入「主食猫罐头」×1 并放入背包（当前 ${this.inventory.catCan} 罐），点底部「🥣 喂食」投喂吧！`);
+      } else if (item.id === 'cat_strip') {
+        this.inventory.catStrip = (this.inventory.catStrip || 0) + 1;
+        this.toast(`🍡 已购入「美味营养猫条」×1 并放入背包（当前 ${this.inventory.catStrip} 条），点底部「🥣 喂食」投喂吧！`);
+      } else if (item.id === 'treat_shrimp') {
+        this.inventory.shrimp = (this.inventory.shrimp || 0) + 1;
+        this.toast(`🍤 已购入「鲜甜大虾仁」×1 并放入背包（当前 ${this.inventory.shrimp} 份），点底部「🥣 喂食」投喂吧！`);
+      } else if (item.id === 'treat_beef') {
+        this.inventory.beef = (this.inventory.beef || 0) + 1;
+        this.toast(`🥩 已购入「鲜嫩牛肉粒」×1 并放入背包（当前 ${this.inventory.beef} 份），点底部「🥣 喂食」投喂吧！`);
+      } else if (item.id === 'treat_milk') {
+        this.inventory.goatMilk = (this.inventory.goatMilk || 0) + 1;
+        this.toast(`🥛 已购入「温热宠物羊奶」×1 并放入背包（当前 ${this.inventory.goatMilk} 瓶），点底部「🥣 喂食」投喂吧！`);
+      } else if (item.id === 'treat_lemon') {
+        this.inventory.lemon = (this.inventory.lemon || 0) + 1;
+        this.toast(`🍋 已购入「酸柠檬片」×1 并放入背包（当前 ${this.inventory.lemon} 片），点底部「🥣 喂食」测试猫咪反应吧！`);
+      } else if (item.id === 'treat_chili') {
+        this.inventory.chili = (this.inventory.chili || 0) + 1;
+        this.toast(`🌶️ 已购入「红辣椒」×1 并放入背包（当前 ${this.inventory.chili} 份），点底部「🥣 喂食」测试猫咪反应吧！`);
+      } else if (item.id === 'pet_wipes') {
+        this.inventory.petWipes = (this.inventory.petWipes || 0) + 1;
+        this.toast(`🧻 已购入「宠物洁毛湿巾」×1 并放入 🎒 背包「🧴 日用」（当前持有 ${this.inventory.petWipes} 包）！`);
+      } else if (item.id === 'nail_clipper') {
+        this.furniture.nailClipper = true;
+        this.toast('✂️ 已购入「宠物安全指甲剪」并放入 🎒 背包「🧴 日用」，去背包一键帮主子剪指甲吧！');
       } else if (item.id === 'catnip_ball') {
         this.inventory.catnipBall = (this.inventory.catnipBall || 0) + 1;
-        this.toast(`🍡 已购入「木天蓼磨牙棒」×1 并放入 🎒 背包「🧸 玩具」（当前持有 ${this.inventory.catnipBall} 个）！`);
+        this.toast(`🍡 已购入「木天蓼磨牙棒」×1 并放入 🎒 背包「🧴 日用」（当前持有 ${this.inventory.catnipBall} 根）！`);
       } else if (item.id === 'hairball_gel') {
         this.inventory.hairballGel = (this.inventory.hairballGel || 0) + 1;
-        this.toast(`🌿 已购入「草本化毛膏」×1 并放入 🎒 背包「💊 药品」（当前持有 ${this.inventory.hairballGel} 支）！`);
+        this.toast(`🌿 已购入「草本化毛膏」×1 并放入背包（当前 ${this.inventory.hairballGel} 支），可在「🥣 喂食」或背包使用！`);
       } else if (item.id === 'cat_meds') {
         this.inventory.catMeds = (this.inventory.catMeds || 0) + 1;
         this.toast(`💊 已购入「猫咪常备药」×1 并放入 🎒 背包「💊 药品」（当前持有 ${this.inventory.catMeds} 盒）！`);
@@ -1928,13 +2061,13 @@
         this.toast(`🏷️ 已购入「猫咪改名卡」×1 并放入 🎒 背包「🧴 日用」（当前持有 ${this.inventory.renameCards} 张）！`);
       } else if (item.id === 'freeze_dried') {
         this.inventory.freezeDried = (this.inventory.freezeDried || 0) + 1;
-        this.toast(`🍗 已购入「冻干双拼粮」×1 并放入 🎒 背包「🧴 日用」（当前持有 ${this.inventory.freezeDried} 袋）！`);
+        this.toast(`🍗 已购入「冻干双拼肉粒」×1 并放入背包（当前 ${this.inventory.freezeDried} 份），可在「🥣 喂食」或背包使用！`);
       } else if (item.id === 'cat_litter') {
         this.inventory.litterBags = (this.inventory.litterBags || 0) + 1;
         this.toast(`🪨 已购入「除臭豆腐猫砂」×1 袋并放入 🎒 背包「🧴 日用」（当前持有 ${this.inventory.litterBags} 袋）！`);
       } else if (item.id === 'catnip') {
         this.inventory.catnip = (this.inventory.catnip || 0) + 1;
-        this.toast(`🌿 已购入「梦幻猫薄荷」×1 并放入 🎒 背包「🧸 玩具」（当前持有 ${this.inventory.catnip} 包）！`);
+        this.toast(`🌿 已购入「梦幻猫薄荷」×1 并放入背包（当前 ${this.inventory.catnip} 包），可在「🥣 喂食」或背包使用！`);
       } else if (item.id === 'pet_brush') {
         this.furniture.petBrush = true;
         Audio.brush();
@@ -1953,7 +2086,11 @@
               this.ownedFurnitureCounts[pKind] = Math.max(1, this.ownedFurnitureCounts[pKind] || 0);
             }
           }
-          if (item.furnitureKey === 'waterFountain') this.water = C.WATER_MAX;
+          if (item.furnitureKey === 'waterFountain') this.water = C.WATER_FOUNTAIN_MAX || 400;
+          if (item.furnitureKey === 'autoFeeder') {
+            this.autoFeederFood = C.AUTO_FEEDER_MAX || 400;
+            this.autoFeederEmptyNotified = false;
+          }
           if (item.furnitureKey === 'heater') {
             this.heaterOn = true;
             const ht = (this.furnitureLayout && this.furnitureLayout.heater) || { x: 48, y: 172 };
@@ -2104,6 +2241,23 @@
         const fd = (this.furnitureLayout && this.furnitureLayout.foodBowl) || { x: 110, y: 127 };
         this.spawnFloatingText(fd.x + 8, fd.y - 5, '🍗 冻干豪华满碗!', '#ffe6a7');
         this.toast('🍗 已倒入冻干双拼粮，全屋猫猫心情 +15！');
+      } else if (invKey === 'petWipes') {
+        this.inventory.petWipes -= 1;
+        const cleared = this.furballs.length;
+        for (const f of this.furballs) this._spawnSparkles(f.x + 2, f.y, 4);
+        this.furballs = [];
+        this.freshAir = clamp((this.freshAir || 80) + 15, 0, 100);
+        Audio.brush();
+        for (const c of this.cats) {
+          if (c.state === 'at_vet' || c.state === 'escaped') continue;
+          c.mood = clamp(c.mood + 12, 0, 100);
+          c.affection = clamp(c.affection + 3, 0, 100);
+          this._spawnSparkles(c.x + 6, c.y - c.z - 4, 4);
+        }
+        this.spawnFloatingText(this.cameraX + 72, 118, '🧻 湿巾洁毛! 新风 +15!', '#72efdd');
+        this.toast(cleared > 0
+          ? `🧻 已用洁毛湿巾帮主子擦香香并清理 ${cleared} 团浮毛！全屋新风 +15、心情 +12！`
+          : '🧻 已用洁毛湿巾帮全屋猫猫擦净爪爪与浮毛！全屋新风 +15、心情 +12！');
       } else if (invKey === 'catSlotCards') {
         if (this.getMaxCats() >= (C.ABS_MAX_CATS || 30)) {
           this.toast(`猫窝收容上限已达最高 ${C.ABS_MAX_CATS || 30} 只啦！`);
@@ -3012,11 +3166,51 @@
       }
     }
 
+    /** ✂️ 使用永久日用工具「宠物安全指甲剪」：给全屋猫修剪尖爪，10 分钟内抓挠沙发/猫爬架/普通纱窗损耗降低 75%！ */
+    trimAllCatClaws() {
+      if (!this.furniture.nailClipper) {
+        this.toast('还没有指甲剪，去商店「🧴 日用」买一把宠物安全指甲剪吧！');
+        return false;
+      }
+      this.clawTrimTimer = 600;
+      Audio.click();
+      for (const c of this.cats) {
+        if (c.state === 'at_vet' || c.state === 'escaped') continue;
+        c.affection = clamp(c.affection + 2, 0, 100);
+        this._spawnSparkles(c.x + 6, c.y - c.z - 4, 4);
+      }
+      this.spawnFloatingText(this.cameraX + 72, 118, '✂️ 尖爪已修剪! 护家具 10 分钟!', '#72efdd');
+      this.toast('✂️ 已帮全屋猫猫安全修剪指甲！接下来 10 分钟内抓挠沙发、猫爬架和普通纱窗损耗大幅降低 75%！');
+      this.save();
+      this._notifyUI();
+      return true;
+    }
+
+    getWaterMax() {
+      return this.furniture && this.furniture.waterFountain ? (C.WATER_FOUNTAIN_MAX || 400) : (C.WATER_MAX || 100);
+    }
+
+    getAutoFeederMax() {
+      return C.AUTO_FEEDER_MAX || 400;
+    }
+
+    hasAnyFood() {
+      const hasBowl = this.getFurnitureCount('foodBowl') > 0;
+      const hasAuto = this.getFurnitureCount('autoFeeder') > 0;
+      if (hasBowl && this.food > 0) return true;
+      if (hasAuto && (this.autoFeederFood || 0) > 0) return true;
+      if (!hasBowl && !hasAuto && this.food > 0) return true;
+      return false;
+    }
+
     refillFood() {
+      if (this.getFurnitureCount('foodBowl') <= 0 && this.getFurnitureCount('autoFeeder') > 0) {
+        return this.refillAutoFeeder();
+      }
       const needFood = this.food < C.FOOD_MAX - 5;
       const needWater = !this.furniture.waterFountain && this.water < C.WATER_MAX - 8;
       if (!needFood && !needWater) {
-        this.toast('猫碗和水碗都满满的，不用添啦~');
+        this.toast('猫粮碗已经满满的，不用添啦~');
         return false;
       }
       if (!needFood && needWater) {
@@ -3047,7 +3241,55 @@
       this.spawnFloatingText(foodSpot.x + 8, foodSpot.y - 4, needWater ? '香粮+净水加满!' : '满碗香粮!', '#ffe6a7');
 
       for (const cat of this.cats) {
-        if (cat.state === 'beg' || (cat.hunger < 60 && cat.state !== 'fight' && cat.state !== 'jump' && cat.state !== 'stress')) {
+        if (cat.state === 'beg' || (cat.hunger < 60 && cat.state !== 'fight' && cat.state !== 'jump' && cat.state !== 'stress' && cat.state !== 'at_vet' && cat.state !== 'escaped')) {
+          this._sendCatToEat(cat);
+        }
+      }
+      this.save();
+      this._notifyUI();
+      return true;
+    }
+
+    /** 🤖 给大容量智能自动喂食器补满 400g 超大粮仓（普通猫碗容量的 4 倍！） */
+    refillAutoFeeder() {
+      if (this.getFurnitureCount('autoFeeder') <= 0) {
+        this.toast('家里还没有摆放智能自动喂食器哦~');
+        return false;
+      }
+      const afMax = this.getAutoFeederMax();
+      if ((this.autoFeederFood || 0) >= afMax - 10) {
+        this.toast(`🤖 自动喂食器粮仓还满满的（${Math.round(this.autoFeederFood)}/${afMax}g）~`);
+        return false;
+      }
+      const cost = C.AUTO_FEEDER_REFILL_COST || 20;
+      if (this.coins < cost) {
+        this.toast(`猫币不够（加满 400g 自动喂食器需要 💰${cost}）`);
+        return false;
+      }
+      this.coins -= cost;
+      this.autoFeederFood = afMax;
+      this.autoFeederEmptyNotified = false;
+      Audio.kibble();
+      Platform.vibrateShort();
+
+      const afItem = this.getAllFurnitureItems().find((f) => f.kind === 'autoFeeder');
+      const afPos = afItem || (this.furnitureLayout && this.furnitureLayout.autoFeeder) || { x: 92, y: 118 };
+      for (let i = 0; i < 12; i++) {
+        this.particles.push({
+          type: 'kibble',
+          x: afPos.x + 3 + rand(0, 8),
+          y: afPos.y - rand(2, 10),
+          vx: rand(-10, 10),
+          vy: rand(-20, -6),
+          life: rand(0.35, 0.65),
+          color: i % 2 === 0 ? '#8d5524' : '#b0723b',
+        });
+      }
+      this.spawnFloatingText(afPos.x + 7, afPos.y - 6, `🤖 粮仓加满 ${afMax}g!`, '#72efdd');
+      this.toast(`🤖 已将智能自动喂食器加满至 ${afMax}g 超大容量（最多 2 只猫一左一右同时吃）！`);
+
+      for (const cat of this.cats) {
+        if (cat.state === 'beg' || (cat.hunger < 60 && cat.state !== 'fight' && cat.state !== 'jump' && cat.state !== 'stress' && cat.state !== 'at_vet' && cat.state !== 'escaped')) {
           this._sendCatToEat(cat);
         }
       }
@@ -3057,26 +3299,25 @@
     }
 
     refillWater() {
-      if (this.furniture.waterFountain) {
-        this.water = C.WATER_MAX;
-        this.toast('💧 自动流动饮水机一直有活水哦~');
+      const isFountain = Boolean(this.furniture.waterFountain);
+      const wMax = this.getWaterMax();
+      const cost = isFountain ? (C.WATER_FOUNTAIN_REFILL_COST || 12) : C.WATER_REFILL_COST;
+      if (this.water >= wMax - 5) {
+        this.toast(isFountain ? `💧 自动饮水机水箱还满满的（${Math.round(this.water)}/${wMax}ml）~` : '水碗里水还满满的~');
         return false;
       }
-      if (this.water >= C.WATER_MAX - 5) {
-        this.toast('水碗里水还满满的~');
+      if (this.coins < cost) {
+        this.toast(`猫币不够（${isFountain ? '加满 400ml 饮水机' : '换水'}需要 💰${cost}）`);
         return false;
       }
-      if (this.coins < C.WATER_REFILL_COST) {
-        this.toast(`猫币不够（换水需要 ${C.WATER_REFILL_COST}）`);
-        return false;
-      }
-      this.coins -= C.WATER_REFILL_COST;
-      this.water = C.WATER_MAX;
+      this.coins -= cost;
+      this.water = wMax;
       Audio.water();
       Platform.vibrateShort();
       const waterSpot = C.SPOTS.waterBowl || { x: 116, y: 150 };
-      this._spawnSparkles(waterSpot.x + 6, waterSpot.y, 7);
-      this.spawnFloatingText(waterSpot.x + 6, waterSpot.y - 6, '💧 清凉净水满碗!', '#72efdd');
+      this._spawnSparkles(waterSpot.x + 6, waterSpot.y, 9);
+      this.spawnFloatingText(waterSpot.x + 6, waterSpot.y - 6, isFountain ? `💧 饮水机加满 ${wMax}ml!` : '💧 清凉净水满碗!', '#72efdd');
+      if (isFountain) this.toast(`💧 已将自动流动饮水机加满至 ${wMax}ml 超大水箱！`);
       this.save();
       this._notifyUI();
       return true;
@@ -3847,7 +4088,7 @@
         }
       }
 
-      // 3.4 检查是否点到已严重破损（冒红感叹号 !，耐久 <= 12%）的家具 → 直接跳转「商店 - 🔧 修补」界面！
+      // 3.4 检查是否点到任意有破损（耐久 < 98%）的家具 → 直接跳转「商店 - 🔧 修补」界面！（耐久 <= 12% 时额外在画布上方闪烁红感叹号 !）
       const allFurnCheck = this.getAllFurnitureItems();
       for (const f of allFurnCheck) {
         let durKey = null;
@@ -3856,12 +4097,13 @@
         else if (f.kind === 'cozyBed') durKey = 'bed';
         if (!durKey) continue;
         const dVal = (this.durability && typeof this.durability[durKey] === 'number') ? this.durability[durKey] : 100;
-        if (dVal <= 12 && pxX >= f.x - 4 && pxX <= f.x + f.w + 4 && pxY >= f.y - 18 && pxY <= f.y + f.h + 4) {
+        const padTop = dVal <= 12 ? 18 : 2;
+        if (dVal < 98 && pxX >= f.x - 4 && pxX <= f.x + f.w + 4 && pxY >= f.y - padTop && pxY <= f.y + f.h + 4) {
           if (Audio.click) Audio.click();
           if (typeof this.onOpenShopTab === 'function') {
             this.onOpenShopTab('repair');
           } else {
-            this.toast('🔧 家具已经严重破损啦！快去商店「🔧 修补」专区修好它吧~');
+            this.toast('🔧 这件家具已经有破损啦！快去商店「🔧 修补」专区翻新吧~');
           }
           return;
         }
@@ -3901,7 +4143,11 @@
           }
           return;
         }
-        if ((f.kind === 'foodBowl' || f.kind === 'autoFeeder') && pxX >= f.x - 6 && pxX <= f.x + f.w + 6 && pxY >= f.y - 8 && pxY <= f.y + f.h + 4) {
+        if (f.kind === 'autoFeeder' && pxX >= f.x - 6 && pxX <= f.x + f.w + 6 && pxY >= f.y - 12 && pxY <= f.y + f.h + 4) {
+          this.refillAutoFeeder();
+          return;
+        }
+        if (f.kind === 'foodBowl' && pxX >= f.x - 6 && pxX <= f.x + f.w + 6 && pxY >= f.y - 8 && pxY <= f.y + f.h + 4) {
           this.refillFood();
           return;
         }
@@ -4560,6 +4806,9 @@
         this.syncLitterLevels();
         const withSand = slots.filter((sl) => this.getBoxLitter(sl.boxUid || sl.stationId || 'base') > 0);
         if (withSand.length > 0) slots = withSand;
+      } else if (type === 'food') {
+        const withFood = slots.filter((sl) => (sl.isAutoFeeder ? (this.autoFeederFood || 0) > 0 : this.food > 0));
+        if (withFood.length > 0) slots = withFood;
       }
       const freeSlots = slots.filter((sl) => !this._isStationSlotBusy(sl.id, cat.id));
       if (freeSlots.length > 0) {
@@ -4582,6 +4831,7 @@
         cat.stationDir = bestSlot.dir || 1;
         cat.stationFacing = bestSlot.facing || (cat.stationDir < 0 ? 'left' : 'right');
         cat.stationBoxUid = bestSlot.boxUid || bestSlot.stationId || 'base';
+        cat.usingAutoFeeder = Boolean(bestSlot.isAutoFeeder);
         cat.pendingSmartLitterId = bestSlot.isSmartLitter ? bestSlot.smartLitterId : null;
         this._goToSpot(cat, { id: bestSlot.id, x: bestSlot.x, y: bestSlot.y, z: 0 }, targetState, 12);
         return true;
@@ -5734,14 +5984,22 @@
         cat.hunger = clamp(cat.hunger - 0.10 * cat.statsMod.hungerDrain * dt, 0, 100);
         cat.mood = clamp(cat.mood + 1.0 * dt, 0, 100);
       } else if (cat.state === 'eat') {
-        const eatAmt = Math.min(this.food, 11 * dt);
-        this.food = Math.max(0, this.food - eatAmt);
-        cat.hunger = clamp(cat.hunger + eatAmt * 1.55, 0, 100);
-        if (!isDoraCat) cat.bladder = clamp(cat.bladder + eatAmt * 0.28, 0, 100);
-        cat.mood = clamp(cat.mood + 3.0 * dt, 0, 100);
+        if (cat.usingAutoFeeder) {
+          const eatAmt = Math.min(this.autoFeederFood || 0, 11 * dt);
+          this.autoFeederFood = Math.max(0, (this.autoFeederFood || 0) - eatAmt);
+          cat.hunger = clamp(cat.hunger + eatAmt * 1.55, 0, 100);
+          if (!isDoraCat) cat.bladder = clamp(cat.bladder + eatAmt * 0.28, 0, 100);
+          cat.mood = clamp(cat.mood + 3.0 * dt, 0, 100);
+        } else {
+          const eatAmt = Math.min(this.food, 11 * dt);
+          this.food = Math.max(0, this.food - eatAmt);
+          cat.hunger = clamp(cat.hunger + eatAmt * 1.55, 0, 100);
+          if (!isDoraCat) cat.bladder = clamp(cat.bladder + eatAmt * 0.28, 0, 100);
+          cat.mood = clamp(cat.mood + 3.0 * dt, 0, 100);
+        }
       } else if (cat.state === 'drink') {
-        const drinkAmt = this.furniture.waterFountain ? 18 * dt : Math.min(this.water, 18 * dt);
-        if (!this.furniture.waterFountain) this.water = Math.max(0, this.water - drinkAmt * 0.55);
+        const drinkAmt = Math.min(this.water, 18 * dt);
+        this.water = Math.max(0, this.water - drinkAmt * 0.55);
         cat.thirst = clamp((cat.thirst || 50) + drinkAmt * 1.7, 0, 100);
         if (!isDoraCat) cat.bladder = clamp(cat.bladder + drinkAmt * 0.22, 0, 100);
         cat.mood = clamp(cat.mood + 2.5 * dt, 0, 100);
@@ -6469,7 +6727,8 @@
             color: '#8d5524',
           });
         }
-        if (this.food <= 0) {
+        const curFoodLeft = cat.usingAutoFeeder ? (this.autoFeederFood || 0) : this.food;
+        if (curFoodLeft <= 0) {
           this._enterEatOrBeg(cat);
         } else if (cat.hunger >= 95) {
           // 吃饱慢慢长一点肉（大橘最容易吃胖！）
@@ -6730,10 +6989,11 @@
             life: 0.75,
           });
         }
-        // 普通防蚊纱窗：调皮猫在窗台吹风时偶尔会手痒抓几下纱窗，消耗耐久！
-        if (this.windowScreen === 'nylon' && !(cat.breedMeta && cat.breedMeta.specialDora) && Math.random() < 0.008) {
+        // 普通防蚊纱窗：调皮猫在窗台吹风时偶尔会手痒抓几下纱窗，消耗耐久！（剪过指甲保护期内损耗降 75%！）
+        if (this.windowScreen === 'nylon' && !(cat.breedMeta && cat.breedMeta.specialDora) && Math.random() < (this.clawTrimTimer > 0 ? 0.002 : 0.008)) {
           const cur = (this.durability && typeof this.durability.screen === 'number') ? this.durability.screen : 100;
-          const nextDur = Math.max(0, Math.round(cur - rand(14, 24)));
+          const clawMult = this.clawTrimTimer > 0 ? 0.25 : 1.0;
+          const nextDur = Math.max(0, Math.round(cur - rand(14, 24) * clawMult));
           this.durability.screen = nextDur;
           if (Audio.scratch) Audio.scratch();
           if (nextDur <= 20 && cur > 20) {
@@ -7148,11 +7408,13 @@
             color: '#90e0ef',
           });
         }
-        if (!this.furniture.waterFountain && this.water <= 0) {
+        if (this.water <= 0) {
           this._releaseSpot(cat);
           this._setBubble(cat, 'thirsty', 2.6);
           Audio.meow(cat.pitch, 'hungry');
-          this.toast(`${cat.name} 口渴了，快点水碗换点清水吧！`);
+          this.toast(this.furniture.waterFountain
+            ? `${cat.name} 口渴了，自动饮水机水箱见底啦，快点它加水吧！`
+            : `${cat.name} 口渴了，快点水碗换点清水吧！`);
           cat.state = 'sit';
           cat.stateTimer = 4.0;
         } else if (cat.thirst >= 95) {
@@ -7174,6 +7436,9 @@
           if (qType === 'litter') {
             const withSand = slots.filter((sl) => this.getBoxLitter(sl.boxUid || sl.stationId || 'base') > 0);
             if (withSand.length > 0) slots = withSand;
+          } else if (qType === 'food') {
+            const withFood = slots.filter((sl) => (sl.isAutoFeeder ? (this.autoFeederFood || 0) > 0 : this.food > 0));
+            if (withFood.length > 0) slots = withFood;
           }
           const freeSlots = slots.filter((sl) => !this._isStationSlotBusy(sl.id, cat.id));
           if (freeSlots.length > 0) {
@@ -7184,6 +7449,7 @@
             cat.stationDir = freeSlot.dir || 1;
             cat.stationFacing = freeSlot.facing || (cat.stationDir < 0 ? 'left' : 'right');
             cat.stationBoxUid = freeSlot.boxUid || freeSlot.stationId || 'base';
+            cat.usingAutoFeeder = Boolean(freeSlot.isAutoFeeder);
             cat.pendingSmartLitterId = freeSlot.isSmartLitter ? freeSlot.smartLitterId : null;
             this._goToSpot(cat, { id: freeSlot.id, x: freeSlot.x, y: freeSlot.y, z: 0 }, nextMap[qType] || 'eat', 12);
             return;
@@ -7199,8 +7465,8 @@
 
       if (cat.state === 'beg') {
         cat.stateTimer -= dt;
-        if (this.food > 0) {
-          this._enterEatOrBeg(cat);
+        if (this.hasAnyFood()) {
+          this._sendCatToEat(cat);
           return;
         }
         if (cat.stateTimer <= 0) {
@@ -7333,7 +7599,8 @@
           : 100;
         const prev = target === 'cactus' ? 100 : curDurVal;
         if (target !== 'cactus') {
-          const drainRate = target === 'sofa' ? (this.furniture.cactusScratcher ? 1.1 : 2.6) : 1.1;
+          const clawMult = this.clawTrimTimer > 0 ? 0.25 : 1.0;
+          const drainRate = (target === 'sofa' ? (this.furniture.cactusScratcher ? 1.1 : 2.6) : 1.1) * clawMult;
           this.durability[target] = Math.max(0, prev - drainRate * dt);
         }
         cat.scratchFxCd = (cat.scratchFxCd || 0) - dt;
@@ -7498,7 +7765,7 @@
 
     _enterDrink(cat) {
       cat.pendingAction = null;
-      if (this.furniture.waterFountain || this.water > 0) {
+      if (this.water > 0) {
         cat.state = 'drink';
         cat.drinkPrep = 0.9; // 先拍两下水面试温！
         cat.dir = cat.stationDir || 1;
@@ -7507,7 +7774,9 @@
         this._releaseSpot(cat);
         this._setBubble(cat, 'thirsty', 2.8);
         Audio.meow(cat.pitch, 'hungry');
-        this.toast(`${cat.name} 蹲在空水碗前抗议：快加水！`);
+        this.toast(this.furniture.waterFountain
+          ? `${cat.name} 蹲在空饮水机前抗议：水箱见底啦，快加水！`
+          : `${cat.name} 蹲在空水碗前抗议：快加水！`);
         cat.state = 'sit';
         cat.stateTimer = 4.0;
       }
@@ -7516,7 +7785,13 @@
 
     _enterEatOrBeg(cat) {
       cat.pendingAction = null;
-      if (this.food > 0) {
+      const curFoodAmt = cat.usingAutoFeeder ? (this.autoFeederFood || 0) : this.food;
+      if (curFoodAmt <= 0 && this.hasAnyFood()) {
+        this._releaseSpot(cat);
+        this._sendCatToEat(cat);
+        return;
+      }
+      if (curFoodAmt > 0) {
         // 梗 #5：🍽️ 偶尔嫌弃猫粮，在碗边刨两下空气假装埋食（机器猫爱吃铜锣烧绝不埋食！）
         const isDora = Boolean(cat.breedMeta && cat.breedMeta.specialDora);
         if (!isDora && cat.hunger > 34 && Math.random() < (cat.mbtiMod && cat.mbtiMod.isJ ? 0.24 : 0.12)) {
@@ -8002,20 +8277,30 @@
       // 🌬️ V0.7.0 屋内新风度 + 开窗飞鸟/飞虫飞入 + 久关窗家具底滋生虫子系统
       this._updateFreshAirAndCritters(dt);
 
-      // 自动饮水机保持满水
-      if (this.furniture.waterFountain) this.water = C.WATER_MAX;
+      // ✂️ 修剪指甲护家具保护倒计时
+      if (this.clawTrimTimer > 0) {
+        this.clawTrimTimer = Math.max(0, this.clawTrimTimer - dt);
+      }
 
-      // 🤖 V0.7.0 智能自动喂食器：猫粮低于 20% 时自动哗啦补满！
+      // 🤖 智能自动喂食器（400g 超大粮仓）：有普通猫粮碗且碗快空时，消耗自身粮仓自动给猫粮碗补满！用光则提醒补粮！
       if (this.getFurnitureCount('autoFeeder') > 0) {
         if (this.autoFeederCd > 0) this.autoFeederCd = Math.max(0, this.autoFeederCd - dt);
-        if (this.food < 20 && this.autoFeederCd <= 0) {
-          this.food = C.FOOD_MAX;
+        if (this.getFurnitureCount('foodBowl') > 0 && this.food < 20 && (this.autoFeederFood || 0) > 0 && this.autoFeederCd <= 0) {
+          const need = C.FOOD_MAX - this.food;
+          const give = Math.min(this.autoFeederFood, need);
+          this.autoFeederFood = Math.max(0, this.autoFeederFood - give);
+          this.food = Math.min(C.FOOD_MAX, this.food + give);
           this.autoFeederCd = 10;
           Audio.kibble();
           const afItem = this.getAllFurnitureItems().find((f) => f.kind === 'autoFeeder');
           const af = afItem || (this.furnitureLayout && this.furnitureLayout.autoFeeder) || { x: 92, y: 118 };
           this._spawnSparkles(af.x + 7, af.y + 8, 8);
-          this.spawnFloatingText(af.x + 7, af.y - 4, '🤖 自动喂食器满粮!', '#72efdd');
+          this.spawnFloatingText(af.x + 7, af.y - 4, `🤖 自动出粮 (仓余 ${Math.round(this.autoFeederFood)}g)`, '#72efdd');
+          this._notifyUI();
+        }
+        if ((this.autoFeederFood || 0) <= 0 && !this.autoFeederEmptyNotified) {
+          this.autoFeederEmptyNotified = true;
+          this.toast('🤖 自动喂食器 400g 粮仓空啦！点击喂食器或在「🥣 喂食」里加满吧~');
           this._notifyUI();
         }
       }
