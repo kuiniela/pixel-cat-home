@@ -891,6 +891,75 @@
     .pill.weather-pill { cursor: pointer; background: #4a3328; color: #fff3d6; border: 1px solid rgba(255, 230, 167, 0.55); }
     .pill.weather-pill.hot { background: #c85232; border-color: #ffd166; color: #fffdf7; }
     .pill.weather-pill.cold { background: #1d4e89; border-color: #90e0ef; color: #e0f7fa; }
+    .pill.season-pill { cursor: pointer; background: #43322a; color: #ffe6a7; border: 1px solid rgba(255, 230, 167, 0.45); padding: 3px 6px; }
+    .pill.season-pill:hover { background: #5a4337; }
+    .decor-dock {
+      height: 74px;
+      padding: 6px 8px 8px;
+      background: #2f1f19;
+      border-top: 2px solid #00f5d4;
+      display: flex;
+      align-items: stretch;
+      gap: 6px;
+      overflow-x: auto;
+      overflow-y: hidden;
+      flex-shrink: 0;
+      scrollbar-width: thin;
+      scrollbar-color: #6b4c3e #261813;
+    }
+    .decor-dock::-webkit-scrollbar { height: 4px; }
+    .decor-dock::-webkit-scrollbar-thumb { background: #6b4c3e; border-radius: 99px; }
+    .decor-item-btn {
+      position: relative;
+      flex: 0 0 62px;
+      border: 1.5px solid #8d6e63;
+      border-radius: 10px;
+      background: #4a3228;
+      color: #fff3d6;
+      padding: 3px 3px 2px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1px;
+      transition: transform 0.08s, border-color 0.15s, opacity 0.15s;
+    }
+    .decor-item-btn:hover:not(:disabled) { border-color: #00f5d4; background: #5a3d31; }
+    .decor-item-btn:active:not(:disabled) { transform: scale(0.95); }
+    .decor-item-btn .di-ico { font-size: 18px; line-height: 1.05; }
+    .decor-item-btn .di-name {
+      font-size: 9.5px;
+      font-weight: 700;
+      line-height: 1.1;
+      max-width: 56px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .decor-item-btn .di-cnt {
+      font-size: 9px;
+      font-weight: 800;
+      padding: 0 4px;
+      border-radius: 99px;
+      background: #2a9d8f;
+      color: #fff;
+      line-height: 1.3;
+    }
+    .decor-item-btn.exhausted,
+    .decor-item-btn:disabled {
+      opacity: 0.42;
+      filter: grayscale(0.88);
+      background: #2e2420;
+      border-color: #4d3e38;
+      cursor: not-allowed;
+      pointer-events: none;
+    }
+    .decor-item-btn.exhausted .di-cnt,
+    .decor-item-btn:disabled .di-cnt {
+      background: #555;
+      color: #ccc;
+    }
     .sick-tag {
       font-size: 10px;
       font-weight: 800;
@@ -926,7 +995,7 @@
     }
     .pan-arrow-btn {
       position: absolute;
-      top: 50%;
+      top: 66%;
       transform: translateY(-50%);
       z-index: 6;
       width: 24px;
@@ -996,7 +1065,8 @@
         <div class="pill coin" title="普通猫币（打工/撸猫/铲屎赚取）">💰<span id="coinVal">60</span></div>
         <div class="pill goldfish" title="金鱼干（看激励广告获得的高级货币）">🐟<span id="goldFishVal">5</span></div>
         <div class="pill" title="家中猫咪数量">🐱<span id="catCountVal">2</span></div>
-        <button id="btnWeatherQuick" class="pill weather-pill" title="IP实时天气与室内温度（点击切换预览晴/酷暑/雨/雪）">☀️ 室内22°C</button>
+        <button id="btnWeatherQuick" class="pill weather-pill" title="室内温度（点击切换预览晴/酷暑/雨/雪）">🌡️ 室内22°C</button>
+        <button id="btnSeasonWeather" class="pill season-pill" title="当前季节与实时天气（点击可切换预览天气）">❄️冬·☀️晴</button>
       </div>
       <div class="hud-group">
         <button id="btnSettings" class="icon-btn" title="设置（时间 / 音效 / 高度线 / 存档与测试）">⚙️</button>
@@ -1038,7 +1108,7 @@
       <button id="btnPanLeft" class="pan-arrow-btn left" title="向左滑动看主房间">◀</button>
       <button id="btnPanRight" class="pan-arrow-btn right" title="向右滑动看扩建新房间">▶</button>
       <div id="editToolbar" class="edit-toolbar">
-        <span id="editToolbarHint">🛠️ 拖动摆设 · 长按家具可删除</span>
+        <span id="editToolbarHint">🛠️ 拖动摆设 · 长按家具收回 · 下方单击放家具</span>
         <div style="display:flex;gap:4px">
           <button id="btnResetLayout" class="mini-btn" style="padding:4px 7px;font-size:11px">🔄 默认</button>
           <button id="btnDoneEdit" class="mini-btn primary" style="padding:4px 8px;font-size:11px">✅ 完成</button>
@@ -1049,7 +1119,7 @@
     </main>
 
     <!-- 底部 5 键高频日常操作栏（喂食 / 铲屎 / 梳毛 / 逗猫 / 猫舍） -->
-    <footer class="bottom-bar">
+    <footer id="normalBottomBar" class="bottom-bar">
       <button id="btnFeed" class="act-btn feed">
         <span id="badgeFeed" class="badge">!</span>
         <span class="act-ico">🥣</span>
@@ -1074,6 +1144,9 @@
         <span>猫舍</span>
       </button>
     </footer>
+
+    <!-- 🛠️ 装修模式专属底部家具仓库栏（进入装修后替换日常操作栏，单击摆放，摆完变灰！） -->
+    <footer id="decorBottomBar" class="decor-dock" style="display:none"></footer>
 
     <!-- 底部弹出面板（打工 / 猫舍 / 领养） -->
     <div id="modalOverlay" class="modal-overlay">

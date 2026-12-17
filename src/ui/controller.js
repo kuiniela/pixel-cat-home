@@ -40,6 +40,10 @@
     const btnResetLayout = document.getElementById('btnResetLayout');
     const btnDoneEdit = document.getElementById('btnDoneEdit');
     const btnWeatherQuick = document.getElementById('btnWeatherQuick');
+    const btnSeasonWeather = document.getElementById('btnSeasonWeather');
+    const normalBottomBar = document.getElementById('normalBottomBar');
+    const decorBottomBar = document.getElementById('decorBottomBar');
+    let lastDecorDockSig = '';
     const btnHeaterQuick = document.getElementById('btnHeaterQuick');
     const btnAirConQuick = document.getElementById('btnAirConQuick');
     const vetStatusChip = document.getElementById('vetStatusChip');
@@ -141,17 +145,32 @@
       if (editToolbar) {
         editToolbar.classList.toggle('show', Boolean(game.editMode));
       }
+      if (normalBottomBar && decorBottomBar) {
+        if (game.editMode) {
+          normalBottomBar.style.display = 'none';
+          decorBottomBar.style.display = 'flex';
+          renderDecorDock();
+        } else {
+          normalBottomBar.style.display = '';
+          decorBottomBar.style.display = 'none';
+          lastDecorDockSig = '';
+        }
+      }
       const maxCam = game.getMaxCameraX ? game.getMaxCameraX() : 0;
       if (btnPanLeft) btnPanLeft.classList.toggle('show', maxCam > 0 && (game.cameraX || 0) > 2);
       if (btnPanRight) btnPanRight.classList.toggle('show', maxCam > 0 && (game.cameraX || 0) < maxCam - 2);
 
-      // 左上角天气与室温 / 暖炉 / 空调快捷芯片
+      // 顶部状态栏：室温 + 右侧当前季节与当前天气
       if (btnWeatherQuick) {
-        const wInfo = PixelCat.Weather ? PixelCat.Weather.getConditionInfo(game.weatherCondition) : { icon: '☀️', label: '晴' };
         const indoor = game.getIndoorTemp();
-        btnWeatherQuick.textContent = `${wInfo.icon} 室内${indoor}°C`;
+        btnWeatherQuick.textContent = `🌡️ 室内${indoor}°C`;
         btnWeatherQuick.classList.toggle('cold', indoor < 16);
         btnWeatherQuick.classList.toggle('hot', indoor >= 30 || Boolean(game.furniture.heater && game.heaterOn));
+      }
+      if (btnSeasonWeather) {
+        const wInfo = PixelCat.Weather ? PixelCat.Weather.getConditionInfo(game.weatherCondition) : { icon: '☀️', label: '晴朗', short: '晴' };
+        const sInfo = (PixelCat.Weather && PixelCat.Weather.getSeasonInfo) ? PixelCat.Weather.getSeasonInfo() : { icon: '❄️', label: '冬季', short: '冬' };
+        btnSeasonWeather.textContent = `${sInfo.icon}${sInfo.label}·${wInfo.icon}${wInfo.short || wInfo.label}`;
       }
       if (btnHeaterQuick) {
         btnHeaterQuick.style.display = game.furniture.heater ? 'flex' : 'none';
@@ -234,18 +253,58 @@
       longPressFurn = null;
     }
 
+    /** 🛠️ 渲染装修模式底部家具仓库栏：展示全部已购家具及数量，摆完自动变灰不可点击，单击即可摆入家中！ */
+    function renderDecorDock() {
+      if (!decorBottomBar || !game.getDecorInventoryList) return;
+      const list = game.getDecorInventoryList();
+      const sig = list.map((x) => `${x.kind}:${x.placed}/${x.owned}`).join('|');
+      if (sig === lastDecorDockSig && decorBottomBar.childElementCount > 0) return;
+      const prevScroll = decorBottomBar.scrollLeft;
+      lastDecorDockSig = sig;
+      decorBottomBar.innerHTML = list.map((item) => {
+        const exhausted = item.available <= 0;
+        const cntText = exhausted ? `已摆${item.placed}/${item.owned}` : `剩${item.available}/${item.owned}`;
+        return `
+          <button
+            class="decor-item-btn ${exhausted ? 'exhausted' : ''}"
+            data-decor-kind="${item.kind}"
+            ${exhausted ? 'disabled' : ''}
+            title="${item.name}（已摆 ${item.placed} / 拥有 ${item.owned}${exhausted ? '，已全部摆完' : '，单击放到家中'}）"
+          >
+            <span class="di-ico">${item.icon}</span>
+            <span class="di-name">${item.name}</span>
+            <span class="di-cnt">${cntText}</span>
+          </button>
+        `;
+      }).join('');
+      decorBottomBar.querySelectorAll('.decor-item-btn:not(:disabled)').forEach((btn) => {
+        btn.onclick = () => {
+          const kind = btn.getAttribute('data-decor-kind');
+          if (kind && game.placeFurnitureFromInventory) {
+            game.placeFurnitureFromInventory(kind);
+          }
+        };
+      });
+      decorBottomBar.scrollLeft = prevScroll;
+    }
+
     function openDeleteFurnitureConfirm(hitItem) {
       if (!hitItem) return;
       game.draggingFurnId = null;
       pointerDown = false;
       Platform.vibrateShort();
-      openModal('🗑️ 删除家具确认', `
-        <p class="modal-tip">确认要撤走这件 <strong>「${hitItem.name}」</strong> 吗？撤走后可获得少量猫币补贴，之后随时可在商店重新购买。</p>
-        <div class="reward-actions" style="margin-top:8px">
-          <button id="btnConfirmDelFurn" class="mini-btn danger">🗑️ 确认删除</button>
+      openModal('📦 收回或删除家具', `
+        <p class="modal-tip">对这件 <strong>「${hitItem.name}」</strong> 要做什么操作？<br/>选择「收回仓库」会保留在底部装修栏，随时可单击重新摆出来哦！</p>
+        <div class="reward-actions" style="margin-top:8px;flex-wrap:wrap">
+          <button id="btnStoreFurn" class="mini-btn primary">📦 收回仓库</button>
+          <button id="btnConfirmDelFurn" class="mini-btn danger">🗑️ 卖掉回收</button>
           <button id="btnCancelDelFurn" class="mini-btn">取消</button>
         </div>
       `);
+      document.getElementById('btnStoreFurn').onclick = () => {
+        game.storeFurniture(hitItem.id);
+        closeModal();
+      };
       document.getElementById('btnConfirmDelFurn').onclick = () => {
         game.deleteFurniture(hitItem.id);
         closeModal();
@@ -422,6 +481,7 @@
     btnCats.onclick = () => openCatsModal();
     btnBrushQuick.onclick = () => game.brushAndSweepFur();
     if (btnWeatherQuick) btnWeatherQuick.onclick = () => game.cycleWeatherMode();
+    if (btnSeasonWeather) btnSeasonWeather.onclick = () => game.cycleWeatherMode();
     if (btnHeaterQuick) btnHeaterQuick.onclick = () => game.toggleHeater();
     if (btnAirConQuick) btnAirConQuick.onclick = () => game.toggleAirCon();
 
@@ -678,7 +738,7 @@
       const stuckWhere = game.rcMouse && game.rcMouse.stuckUnder;
 
       const mouseAction = hasMouse
-        ? `<button id="btnPickMouse" class="mini-btn ${mouseOn ? 'danger' : 'primary'}">${mouseOn ? '提前收回' : '放出乱跑(30s)'}</button>`
+        ? `<button id="btnPickMouse" class="mini-btn ${mouseOn ? 'danger' : 'primary'}">${mouseOn ? '提前收回' : '放出乱跑(40s)'}</button>`
         : `<button id="btnBuyMouseNow" class="mini-btn gold-btn">去商店买 (💰55)</button>`;
 
       const mouseStatusTag = mouseOn

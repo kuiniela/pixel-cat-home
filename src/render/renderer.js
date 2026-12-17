@@ -97,14 +97,30 @@
       this.px(x, y + 2, 3, 1, color);
     }
 
-    _lerpColor(hexA, hexB, f) {
+    _parseRgb(col) {
+      if (!col || typeof col !== 'string') return [0, 0, 0];
+      const s = col.trim();
+      if (s.startsWith('#')) {
+        const hex = s.length === 4
+          ? s[1] + s[1] + s[2] + s[2] + s[3] + s[3]
+          : s.slice(1, 7);
+        const n = parseInt(hex, 16);
+        if (Number.isNaN(n)) return [0, 0, 0];
+        return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+      }
+      const m = s.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+      if (m) return [parseInt(m[1], 10), parseInt(m[2], 10), parseInt(m[3], 10)];
+      return [0, 0, 0];
+    }
+
+    _lerpColor(colA, colB, f) {
       const t = Math.max(0, Math.min(1, f));
-      const a = parseInt(hexA.slice(1), 16);
-      const b = parseInt(hexB.slice(1), 16);
-      const r = Math.round(((a >> 16) & 255) * (1 - t) + ((b >> 16) & 255) * t);
-      const g = Math.round(((a >> 8) & 255) * (1 - t) + ((b >> 8) & 255) * t);
-      const bl = Math.round((a & 255) * (1 - t) + (b & 255) * t);
-      return `rgb(${r},${g},${bl})`;
+      const [ar, ag, ab] = this._parseRgb(colA);
+      const [br, bg, bb] = this._parseRgb(colB);
+      const r = Math.round(ar * (1 - t) + br * t);
+      const g = Math.round(ag * (1 - t) + bg * t);
+      const bl = Math.round(ab * (1 - t) + bb * t);
+      return '#' + ((1 << 24) + (r << 16) + (g << 8) + bl).toString(16).slice(1);
     }
 
     drawBubble(x, y, type, t) {
@@ -207,12 +223,25 @@
       else if (weather === 'rain') { daySky = '#7a94a8'; nightSky = '#1c2838'; }
       else if (weather === 'snow') { daySky = '#b8d0e4'; nightSky = '#2b3d54'; }
       else if (weather === 'storm') { daySky = '#3b4659'; nightSky = '#1e2533'; }
-      let skyColor = this._lerpColor(daySky, nightSky, dl.nightFactor);
+      let skyTop = this._lerpColor(daySky, nightSky, dl.nightFactor);
+      let skyMid = skyTop;
+      let skyLow = skyTop;
       if (dl.sunsetFactor > 0.04 && (weather === 'sunny' || weather === 'hot' || weather === 'cloudy')) {
-        skyColor = this._lerpColor(daySky, '#f48c72', dl.sunsetFactor * 0.85);
-        if (dl.nightFactor > 0.1) skyColor = this._lerpColor(skyColor, nightSky, dl.nightFactor * 0.85);
+        const sf = Math.min(1, dl.sunsetFactor);
+        skyTop = this._lerpColor(skyTop, '#5e548e', sf * 0.55);
+        skyMid = this._lerpColor(skyTop, '#e07a5f', sf * 0.72);
+        skyLow = this._lerpColor(skyMid, '#f6bd60', sf * 0.78);
+        if (dl.nightFactor > 0.35) {
+          const nf = (dl.nightFactor - 0.35) / 0.65;
+          skyTop = this._lerpColor(skyTop, nightSky, nf * 0.85);
+          skyMid = this._lerpColor(skyMid, nightSky, nf * 0.72);
+          skyLow = this._lerpColor(skyLow, '#3d3456', nf * 0.65);
+        }
       }
-      this.px(wx + 2, 16, 42, 34, skyColor);
+      const skyColor = skyTop;
+      this.px(wx + 2, 16, 42, 14, skyTop);
+      this.px(wx + 2, 30, 42, 11, skyMid);
+      this.px(wx + 2, 41, 42, 9, skyLow);
       if (weather === 'hot' && tod !== 'night') {
         this.px(wx + 29, 19, 8, 8, '#ff7b00');
         this.px(wx + 30, 20, 6, 6, '#ffe600');
@@ -223,22 +252,27 @@
         this.px(wx + 16, 25, 4, 2, '#fff7cc');
         this.px(wx + 19, 27, 2, 9, '#fff7cc');
       }
-      if (tod === 'night' && weather === 'sunny') {
+      if (dl.nightFactor >= 0.58 && weather === 'sunny') {
         this.px(wx + 30, 21, 6, 6, '#ffe6a7');
-        this.px(wx + 32, 21, 4, 4, skyColor);
+        this.px(wx + 32, 21, 4, 4, skyTop);
         const blink = Math.floor(t * 2) % 2 === 0;
         this.px(wx + 8, 22, 1, 1, blink ? '#ffffff' : '#a8dadc');
         this.px(wx + 16, 28, 1, 1, blink ? '#a8dadc' : '#ffffff');
-        this.px(wx + 25, 34, 1, 1, '#ffffff');
-        this.px(wx + 10, 38, 1, 1, '#ffe6a7');
+        if (dl.nightFactor >= 0.78) {
+          this.px(wx + 25, 34, 1, 1, '#ffffff');
+          this.px(wx + 10, 38, 1, 1, '#ffe6a7');
+        }
       } else {
         const cx = wx + 4 + ((t * (weather === 'storm' ? 6 : 3) + wx * 0.1) % 28);
-        const cloudC = (weather === 'rain' || weather === 'storm') ? '#5d6d7e' : weather === 'cloudy' ? '#d9e2ec' : '#fffdf7';
+        let cloudC = (weather === 'rain' || weather === 'storm') ? '#5d6d7e' : weather === 'cloudy' ? '#d9e2ec' : '#fffdf7';
+        if (dl.sunsetFactor > 0.08 && weather !== 'rain' && weather !== 'storm') {
+          cloudC = this._lerpColor(cloudC, '#ffd6a5', Math.min(1, dl.sunsetFactor) * 0.68);
+        }
+        if (dl.nightFactor > 0.25) {
+          cloudC = this._lerpColor(cloudC, '#6c7a96', dl.nightFactor * 0.6);
+        }
         this.px(cx, 21, 11, 3, cloudC);
         this.px(cx + 2, 19, 6, 2, cloudC);
-        if (tod === 'sunset' && weather === 'sunny') {
-          this.px(wx + 2, 42, 42, 8, '#ffb703');
-        }
       }
       if (weather === 'rain' || weather === 'storm') {
         const dropCount = weather === 'storm' ? 14 : 9;
@@ -3130,24 +3164,48 @@
       this.px(cx + 2, cy, 1, 2, '#4cc9f0');
     }
 
-    /** 电动小老鼠（参与 2.5D 前后遮挡排序） */
+    /** 电动小老鼠（参与 2.5D 前后遮挡排序，支持高速冲刺、超高腾空跳跃与钻洞穿梭！） */
     drawRcMouse(game, t) {
-      const mx = Math.round(game.rcMouse.x);
-      const my = Math.round(game.rcMouse.y);
-      if (game.rcMouse.stuckUnder) {
+      const m = game.rcMouse;
+      const mx = Math.round(m.x);
+      const my = Math.round(m.y);
+      const mz = Math.max(0, Math.round(m.z || 0));
+      if (m.burrowTimer > 0) {
+        // 正在地下/家具暗洞穿梭：在洞口露出小灰洞和抖动尾尖！
+        const wig = Math.floor(t * 14) % 2;
+        this.px(mx - 3, my - 2, 6, 4, '#2b1d17');
+        this.px(mx - 2, my - 1, 4, 2, '#140c09');
+        if (m.burrowTimer > 0.6) {
+          this.px(mx - 1 + wig, my, 3, 1, '#ff8fab');
+        }
+        return;
+      }
+      if (m.stuckUnder) {
         const wig = Math.floor(t * 10) % 2;
         this.px(mx - 3, my + 1, 5, 1, '#ff8fab');
         this.px(mx + 2, my - 2, 1, 4, '#495057');
         if (wig) this.px(mx + 2, my - 3, 2, 2, '#ff4d6d');
       } else {
-        const right = game.rcMouse.vx >= 0;
-        this.px(mx - 2, my + 2, 6, 1, 'rgba(35,18,10,0.22)');
-        this.px(right ? mx - 4 : mx + 4, my, 2, 1, '#ff8fab');
-        this.px(mx - 2, my - 2, 6, 3, '#9ea7b0');
-        this.px(right ? mx + 4 : mx - 3, my - 1, 1, 1, '#e63946');
-        this.px(right ? mx + 1 : mx - 1, my - 3, 2, 1, '#ff8fab');
-        this.px(mx, my - 5, 1, 3, '#495057');
-        if (Math.floor(t * 8) % 2 === 0) this.px(mx, my - 6, 1, 1, '#ff4d6d');
+        const right = m.vx >= 0;
+        const airborne = mz > 2;
+        const dy = my - mz;
+        // 贴地投影（跳得越高影子越轻巧）
+        const shadowW = airborne ? Math.max(3, 6 - Math.floor(mz / 12)) : 6;
+        this.px(mx - Math.floor(shadowW / 2) + 1, my + 2, shadowW, 1, airborne ? 'rgba(35,18,10,0.16)' : 'rgba(35,18,10,0.24)');
+        // 高速疾跑/飞跃残影尘线
+        if (airborne || Math.hypot(m.vx || 0, m.vy || 0) > 88) {
+          this.px(right ? mx - 6 : mx + 6, dy - 1, 2, 1, 'rgba(255,248,230,0.55)');
+        }
+        // 小粉尾巴（起跳时俏皮翘起）
+        this.px(right ? mx - 4 : mx + 4, dy + (airborne ? -1 : 0), 2, 1, '#ff8fab');
+        // 鼠身（腾空时微微拉长飞扑）
+        this.px(mx - 2, dy - 2, airborne ? 7 : 6, 3, '#9ea7b0');
+        this.px(mx - 1, dy - 2, 4, 1, '#ced4da');
+        // 红鼻尖 + 粉耳朵 + 发射天线
+        this.px(right ? mx + (airborne ? 5 : 4) : mx - 3, dy - 1, 1, 1, '#e63946');
+        this.px(right ? mx + 1 : mx - 1, dy - 3, 2, 1, '#ff8fab');
+        this.px(mx, dy - 5, 1, 3, '#495057');
+        if (Math.floor(t * 10) % 2 === 0) this.px(mx, dy - 6, 1, 1, '#ff4d6d');
       }
     }
 
@@ -3220,8 +3278,10 @@
         queue.push({ sortY: Math.round(game.shelfCup.y) + 2, z: 0, draw: () => this.drawFallenCup(game) });
       }
       if (game.rcMouse && game.rcMouse.active) {
-        const mSortY = game.rcMouse.stuckUnder ? (game.rcMouse.stuckUnder === 'bed' ? 115 : 113) : (game.rcMouse.y + 2);
-        queue.push({ sortY: mSortY, z: 0, draw: () => this.drawRcMouse(game, t) });
+        const mSortY = game.rcMouse.stuckUnder
+          ? (game.rcMouse.stuckUnder === 'bed' ? 115 : game.rcMouse.stuckUnder === 'sofa' ? 113 : (game.rcMouse.y + 1))
+          : (game.rcMouse.y + 2);
+        queue.push({ sortY: mSortY, z: game.rcMouse.z || 0, draw: () => this.drawRcMouse(game, t) });
       }
       // 精准 2.5D 高台家具景深表（同时自动读取所有加购大床/沙发/猫爬架点位的 sp.depthY！）
       const PERCH_DEPTH = {

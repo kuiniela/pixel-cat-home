@@ -72,22 +72,30 @@
       this.weatherCity = '本地猫窝';
       this.coldCheckTimer = 22;
 
-      // 电动小老鼠玩具（限时 30s 电量 + 全屋无规则乱窜 + 会钻进床底/沙发底镂空区！）
+      // 电动小老鼠玩具（限时 40s 电量 + 超高速度/超高弹跳/全屋钻洞乱窜，极大提升猫咪捕捉挑战性！）
       this.rcMouse = {
         active: false,
         x: 72,
         y: 152,
-        vx: 44,
-        vy: 26,
-        turnTimer: 0.9,
+        z: 0,
+        vz: 0,
+        vx: 88,
+        vy: 52,
+        turnTimer: 0.7,
         pauseTimer: 0,
         dashTimer: 0,
         squeakCd: 0,
-        battery: 30,
-        maxBattery: 30,
-        stuckUnder: null, // null | 'bed' | 'sofa'
+        jumpCd: 0.8,
+        dodgeCd: 0,
+        perchTimer: 0,
+        burrowTimer: 0,
+        burrowExitX: 72,
+        burrowExitY: 145,
+        battery: 40,
+        maxBattery: 40,
+        stuckUnder: null, // null | 'bed' | 'sofa' | 'table' | 'box'
         stuckTimer: 0,
-        hideCd: 6,
+        hideCd: 3.5,
       };
       this.shelfCup = { fallen: false, x: 38, y: 122 };
       this.boxMagicTimer = 0;
@@ -141,6 +149,7 @@
       this.draggingFurnId = null;
       this.extraFurniture = [];
       this.hiddenBaseFurniture = {};
+      this.ownedFurnitureCounts = {};
       this._dynamicSpotIds = [];
       this.furnitureLayout = this._makeDefaultLayout();
 
@@ -222,20 +231,185 @@
       return Array.isArray(this.extraFurniture) && this.extraFurniture.some((e) => e.uid === id);
     }
 
-    /** 🗑️ 长按装修删除指定家具（保护最后一件饭碗/水碗/猫砂盆，避免猫猫没法吃喝拉！） */
+    /** 同步全屋「已拥有家具库存」与实际已摆放数量（兼容老存档，保证已拥有的家具绝不丢失！） */
+    syncOwnedFurnitureCounts() {
+      const defs = C.DEFAULT_FURNITURE_LAYOUT || {};
+      if (!this.ownedFurnitureCounts || typeof this.ownedFurnitureCounts !== 'object') {
+        this.ownedFurnitureCounts = {};
+      }
+      for (const kind of Object.keys(defs)) {
+        const placed = this.getFurnitureCount(kind);
+        const cur = Number.isFinite(this.ownedFurnitureCounts[kind]) ? Math.max(0, Math.floor(this.ownedFurnitureCounts[kind])) : 0;
+        const def = defs[kind];
+        let minOwned = placed;
+        if (!def.req && !(this.hiddenBaseFurniture && this.hiddenBaseFurniture[kind])) {
+          minOwned = Math.max(1, minOwned);
+        } else if (def.req && this.furniture[def.req]) {
+          minOwned = Math.max(1, minOwned);
+        }
+        this.ownedFurnitureCounts[kind] = Math.max(cur, minOwned);
+      }
+    }
+
+    getOwnedFurnitureCount(kind) {
+      this.syncOwnedFurnitureCounts();
+      return (this.ownedFurnitureCounts && this.ownedFurnitureCounts[kind]) || 0;
+    }
+
+    getAvailableFurnitureCount(kind) {
+      return Math.max(0, this.getOwnedFurnitureCount(kind) - this.getFurnitureCount(kind));
+    }
+
+    /** 装修底部栏数据源：列出家中已购买/拥有的每类家具、总数量、已摆数量与剩余可摆数量 */
+    getDecorInventoryList() {
+      this.syncOwnedFurnitureCounts();
+      const defs = C.DEFAULT_FURNITURE_LAYOUT || {};
+      const iconMap = {
+        foodBowl: '🥣', waterBowl: '💧', litterBox: '🪨', sofa: '🛋️', cozyBed: '🛏️',
+        catTree: '🏰', rug: '🧶', lamp: '💡', cardboardBox: '📦', fishTank: '🐠',
+        heater: '🔥', airCon: '❄️', table: '🪑', bookshelf: '📚', cactusScratcher: '🌵',
+        catWheel: '🎡', catGrass: '🌱', hammockPod: '🛸', retroTv: '📺', miniPiano: '🎹',
+        plantStand: '🪴', autoFeeder: '🤖', smartLitter: '🛸', catTent: '⛺',
+      };
+      const out = [];
+      for (const kind of Object.keys(defs)) {
+        const owned = this.getOwnedFurnitureCount(kind);
+        if (owned <= 0) continue;
+        const placed = this.getFurnitureCount(kind);
+        const available = Math.max(0, owned - placed);
+        out.push({
+          kind,
+          name: defs[kind].name,
+          icon: iconMap[kind] || '🪑',
+          owned,
+          placed,
+          available,
+        });
+      }
+      return out;
+    }
+
+    /** 📦 装修长按将家具收回仓库（不扣拥有总数，之后可随时在底部装修栏单击重新摆出！） */
+    storeFurniture(id) {
+      const defs = C.DEFAULT_FURNITURE_LAYOUT || {};
+      const essential = ['foodBowl', 'waterBowl', 'litterBox'];
+      // 1) 收回额外加购件
+      const efIdx = (this.extraFurniture || []).findIndex((e) => e.uid === id);
+      if (efIdx >= 0) {
+        const ef = this.extraFurniture[efIdx];
+        const def = defs[ef.kind] || { name: '家具' };
+        if (essential.includes(ef.kind) && this.getFurnitureCount(ef.kind) <= 1) {
+          this.toast(`⚠️ 至少要留 1 个「${def.name}」给主子用哦~`);
+          return false;
+        }
+        this.syncOwnedFurnitureCounts();
+        this.extraFurniture.splice(efIdx, 1);
+        this._releaseCatsFromDeletedFurniture(id);
+        this.syncFurnitureLayout();
+        Audio.click();
+        this.toast(`📦 已将「${def.name}」收回装修仓库，随时可单击放回！`);
+        this.save();
+        this._notifyUI();
+        return true;
+      }
+      // 2) 收回基础件
+      const def = defs[id];
+      if (!def || !this.isFurniturePlaced(id)) return false;
+      if (essential.includes(id) && this.getFurnitureCount(id) <= 1) {
+        this.toast(`⚠️ 至少要留 1 个「${def.name}」给主子用哦~`);
+        return false;
+      }
+      this.syncOwnedFurnitureCounts();
+      if (!this.hiddenBaseFurniture) this.hiddenBaseFurniture = {};
+      this.hiddenBaseFurniture[id] = true;
+      this._releaseCatsFromDeletedFurniture(id);
+      this.syncFurnitureLayout();
+      Audio.click();
+      this.toast(`📦 已将「${def.name}」收回装修仓库，随时可单击放回！`);
+      this.save();
+      this._notifyUI();
+      return true;
+    }
+
+    /** 🛋️ 装修底部栏单击：把一件尚未摆放的已购家具放到当前镜头视野中！ */
+    placeFurnitureFromInventory(kind) {
+      const defs = C.DEFAULT_FURNITURE_LAYOUT || {};
+      const d = defs[kind];
+      if (!d) return null;
+      const avail = this.getAvailableFurnitureCount(kind);
+      if (avail <= 0) {
+        this.toast(`「${d.name}」已经全部摆进屋里啦~`);
+        return null;
+      }
+      const worldW = this.getWorldWidth();
+      const camX = this.cameraX || 0;
+      const viewMinX = clamp(camX + 6, 4, Math.max(4, worldW - d.w - 4));
+      const viewMaxX = clamp(camX + C.WIDTH - d.w - 6, viewMinX, Math.max(viewMinX, worldW - d.w - 4));
+      const all = this.getAllFurnitureItems();
+      const minY = kind === 'airCon' ? 6 : (kind === 'hammockPod' ? 30 : (d.type === 'wall' ? Math.max(10, Math.min(d.y, 82)) : 88));
+      const maxY = kind === 'airCon' ? 30 : (kind === 'hammockPod' ? 76 : (d.type === 'wall' ? Math.min(110, Math.max(d.y + 8, 92)) : (C.HEIGHT - d.h - 8)));
+
+      let best = { x: Math.round((viewMinX + viewMaxX) * 0.5), y: clamp(d.y, minY, maxY) };
+      let bestScore = -1e9;
+      for (let attempt = 0; attempt < 22; attempt++) {
+        const cx = Math.round(rand(viewMinX, viewMaxX));
+        const cy = d.type === 'wall'
+          ? clamp(Math.round(d.y + rand(-6, 6)), minY, maxY)
+          : Math.round(rand(Math.max(114, minY), maxY));
+        let minDist = 999;
+        for (const f of all) {
+          if (f.type !== d.type) continue;
+          const dd = dist(cx + d.w * 0.5, cy + d.h * 0.5, f.x + f.w * 0.5, f.y + f.h * 0.5);
+          if (dd < minDist) minDist = dd;
+        }
+        if (minDist > bestScore) {
+          bestScore = minDist;
+          best = { x: cx, y: cy };
+        }
+      }
+
+      // 若基础槽位空着（先前被收进了仓库），优先还原到基础槽位并落在新坐标
+      if (!this.isFurniturePlaced(kind)) {
+        if (!this.hiddenBaseFurniture) this.hiddenBaseFurniture = {};
+        delete this.hiddenBaseFurniture[kind];
+        if (d.req) this.furniture[d.req] = true;
+        if (!this.furnitureLayout) this.furnitureLayout = this._makeDefaultLayout();
+        this.furnitureLayout[kind] = { x: best.x, y: best.y };
+      } else {
+        if (!Array.isArray(this.extraFurniture)) this.extraFurniture = [];
+        this.extraFurniture.push({
+          uid: `ef_${kind}_${Date.now()}_${Math.floor(Math.random() * 999)}`,
+          kind,
+          x: best.x,
+          y: best.y,
+        });
+      }
+      this.syncFurnitureLayout();
+      if (Audio.furnPlace) Audio.furnPlace();
+      else Audio.click();
+      this._spawnSparkles(best.x + d.w * 0.5, best.y + d.h * 0.5, 10);
+      this.spawnFloatingText(best.x + d.w * 0.5, Math.max(22, best.y - 6), `✨ 摆出 ${d.name}`, '#72efdd');
+      this.save();
+      this._notifyUI();
+      return best;
+    }
+
+    /** 🗑️ 长按装修卖掉删除指定家具（保护最后一件饭碗/水碗/猫砂盆，避免猫猫没法吃喝拉！） */
     deleteFurniture(id) {
       const defs = C.DEFAULT_FURNITURE_LAYOUT || {};
+      this.syncOwnedFurnitureCounts();
       // 1) 删除额外加购家具
       const efIdx = (this.extraFurniture || []).findIndex((e) => e.uid === id);
       if (efIdx >= 0) {
         const ef = this.extraFurniture[efIdx];
         const def = defs[ef.kind] || { name: '家具' };
         this.extraFurniture.splice(efIdx, 1);
+        this.ownedFurnitureCounts[ef.kind] = Math.max(this.getFurnitureCount(ef.kind), (this.ownedFurnitureCounts[ef.kind] || 1) - 1);
         this._releaseCatsFromDeletedFurniture(id);
         this.syncFurnitureLayout();
         this.coins += 12;
         Audio.click();
-        this.toast(`🗑️ 已撤走「${def.name}」（回收补贴 +12💰）`);
+        this.toast(`🗑️ 已卖掉「${def.name}」（回收补贴 +12💰）`);
         this.save();
         this._notifyUI();
         return true;
@@ -254,11 +428,12 @@
         if (!this.hiddenBaseFurniture) this.hiddenBaseFurniture = {};
         this.hiddenBaseFurniture[id] = true;
       }
+      this.ownedFurnitureCounts[id] = Math.max(this.getFurnitureCount(id), (this.ownedFurnitureCounts[id] || 1) - 1);
       this._releaseCatsFromDeletedFurniture(id);
       this.syncFurnitureLayout();
       this.coins += 15;
       Audio.click();
-      this.toast(`🗑️ 已删除「${def.name}」（回收补贴 +15💰，随时可在商店重新购买）`);
+      this.toast(`🗑️ 已卖掉「${def.name}」（回收补贴 +15💰，随时可在商店重新购买）`);
       this.save();
       this._notifyUI();
       return true;
@@ -280,13 +455,9 @@
       }
     }
 
-    /** 统计某类家具当前全屋已摆放总数量（含基础件 + 所有额外加购件） */
+    /** 统计某类家具当前全屋已摆放总数量（含基础件 + 所有额外加购件，排除已收进仓库的基础件！） */
     getFurnitureCount(kind) {
-      const baseDef = C.DEFAULT_FURNITURE_LAYOUT && C.DEFAULT_FURNITURE_LAYOUT[kind];
-      let cnt = 0;
-      if (baseDef) {
-        if (!baseDef.req || this.furniture[baseDef.req]) cnt += 1;
-      }
+      let cnt = this.isFurniturePlaced(kind) ? 1 : 0;
       if (Array.isArray(this.extraFurniture)) {
         for (const ef of this.extraFurniture) {
           if (ef.kind === kind) cnt += 1;
@@ -1037,6 +1208,8 @@
           ? save.extraFurniture.filter((e) => e && e.uid && e.kind && Number.isFinite(e.x) && Number.isFinite(e.y))
           : [];
         this.hiddenBaseFurniture = (save.hiddenBaseFurniture && typeof save.hiddenBaseFurniture === 'object') ? Object.assign({}, save.hiddenBaseFurniture) : {};
+        this.ownedFurnitureCounts = (save.ownedFurnitureCounts && typeof save.ownedFurnitureCounts === 'object') ? Object.assign({}, save.ownedFurnitureCounts) : {};
+        this.syncOwnedFurnitureCounts();
         this.syncFurnitureLayout();
         this.timeMode = save.timeMode || 'realtime';
         this.timeOfDay = this.timeMode === 'realtime' ? this.getRealTimeOfDay() : this.timeMode;
@@ -1111,6 +1284,7 @@
         furnitureLayout: this.furnitureLayout || this._makeDefaultLayout(),
         extraFurniture: this.extraFurniture || [],
         hiddenBaseFurniture: this.hiddenBaseFurniture || {},
+        ownedFurnitureCounts: this.ownedFurnitureCounts || {},
         timeMode: this.timeMode,
         timeOfDay: this.timeOfDay,
         stats: this.stats,
@@ -1209,7 +1383,9 @@
       this.draggingFurnId = null;
       this.extraFurniture = [];
       this.hiddenBaseFurniture = {};
+      this.ownedFurnitureCounts = {};
       this.furnitureLayout = this._makeDefaultLayout();
+      this.syncOwnedFurnitureCounts();
       this.syncFurnitureLayout();
       this.timeMode = 'realtime';
       this.timeOfDay = this.getRealTimeOfDay();
@@ -1660,8 +1836,18 @@
         this.toast('✨ 获得软齿去毛梳！以后梳毛清浮毛团收益翻倍！');
       } else if (item.category === 'furniture') {
         const alreadyHasBase = item.furnitureKey ? Boolean(this.furniture[item.furnitureKey]) : true;
+        const pKind = item.placeKind;
         if (item.furnitureKey && !alreadyHasBase) {
           this.furniture[item.furnitureKey] = true;
+          if (pKind && this.hiddenBaseFurniture && this.hiddenBaseFurniture[pKind]) {
+            delete this.hiddenBaseFurniture[pKind];
+          }
+          if (pKind) {
+            this.syncOwnedFurnitureCounts();
+            if (item.furnitureKey === pKind) {
+              this.ownedFurnitureCounts[pKind] = Math.max(1, this.ownedFurnitureCounts[pKind] || 0);
+            }
+          }
           if (item.furnitureKey === 'waterFountain') this.water = C.WATER_MAX;
           if (item.furnitureKey === 'heater') {
             this.heaterOn = true;
@@ -1692,7 +1878,9 @@
             this._sendCatToFishTank(watcher);
           }
         } else if (item.placeKind) {
-          // 🛋️ 不限量加购！自动安放进最空的新厅，猫猫会就近使用！
+          // 🛋️ 不限量加购！增加已购库存并自动安放进最空的新厅，猫猫会就近使用！
+          this.syncOwnedFurnitureCounts();
+          this.ownedFurnitureCounts[item.placeKind] = (this.ownedFurnitureCounts[item.placeKind] || 0) + 1;
           const added = this.addExtraFurniture(item.placeKind);
           if (item.placeKind === 'heater') this.heaterOn = true;
           if (item.placeKind === 'airCon') {
@@ -1915,22 +2103,35 @@
       this.rcMouse.active = next;
       Audio.click();
       if (next) {
-        this.rcMouse.x = rand(36, 104);
-        this.rcMouse.y = rand(126, 174);
-        this.rcMouse.vx = (Math.random() > 0.5 ? 1 : -1) * 48;
-        this.rcMouse.vy = (Math.random() > 0.5 ? 1 : -1) * 28;
-        this.rcMouse.battery = this.rcMouse.maxBattery || 30;
+        const camX = this.cameraX || 0;
+        const worldW = this.getWorldWidth();
+        this.rcMouse.x = clamp(camX + rand(28, 112), C.FLOOR_BOUNDS.minX + 6, worldW - 18);
+        this.rcMouse.y = rand(124, 176);
+        this.rcMouse.z = 0;
+        this.rcMouse.vz = 0;
+        const ang = rand(0, Math.PI * 2);
+        const spd = rand(88, 118);
+        this.rcMouse.vx = Math.cos(ang) * spd;
+        this.rcMouse.vy = Math.sin(ang) * spd;
+        this.rcMouse.battery = this.rcMouse.maxBattery || 40;
         this.rcMouse.stuckUnder = null;
         this.rcMouse.stuckTimer = 0;
-        this.rcMouse.hideCd = 5;
+        this.rcMouse.burrowTimer = 0;
+        this.rcMouse.perchTimer = 0;
+        this.rcMouse.jumpCd = 0.8;
+        this.rcMouse.dodgeCd = 0;
+        this.rcMouse.hideCd = 2.6;
         Audio.squeak();
-        this.spawnFloatingText(this.rcMouse.x, this.rcMouse.y - 10, '🐭 电动鼠出动 (电量30s)!', '#ffe6a7');
+        this.spawnFloatingText(this.rcMouse.x, this.rcMouse.y - 10, '🐭 极速电动鼠出动 (电量40s)!', '#ffe6a7');
         this._alertCatsToMouse();
       } else {
         this.rcMouse.stuckUnder = null;
+        this.rcMouse.burrowTimer = 0;
+        this.rcMouse.z = 0;
+        this.rcMouse.vz = 0;
         this.spawnFloatingText(this.rcMouse.x, this.rcMouse.y - 10, '🐭 已收回电动小老鼠', '#adb5bd');
         for (const c of this.cats) {
-          if (c.state === 'chase_mouse') {
+          if (c.state === 'chase_mouse' || c.state === 'mouse_release') {
             c.state = 'sit';
             c.stateTimer = 4;
           }
@@ -1940,20 +2141,35 @@
       return next;
     }
 
-    /** 把钻进床底/沙发底的电动小老鼠掏出来继续疯跑！ */
+    /** 把钻进床底/沙发底/桌底/箱底的电动小老鼠掏出来继续疯跑！ */
     pokeOutRcMouse() {
       if (!this.rcMouse.active || !this.rcMouse.stuckUnder) return false;
-      const where = this.rcMouse.stuckUnder === 'bed' ? '床底' : '沙发底';
-      this.rcMouse.x = this.rcMouse.stuckUnder === 'bed' ? 74 : 30;
-      this.rcMouse.y = 124;
-      this.rcMouse.vx = (Math.random() > 0.5 ? 1 : -1) * 62;
-      this.rcMouse.vy = rand(28, 48);
+      const nameMap = { bed: '床底', sofa: '沙发底', table: '桌底', box: '纸箱底' };
+      const where = nameMap[this.rcMouse.stuckUnder] || '家具底';
+      const L = this.furnitureLayout || this._makeDefaultLayout();
+      if (this.rcMouse.stuckUnder === 'bed') {
+        const bd = L.cozyBed || { x: 58, y: 86 };
+        this.rcMouse.x = bd.x + 18;
+        this.rcMouse.y = Math.max(122, bd.y + 34);
+      } else if (this.rcMouse.stuckUnder === 'sofa') {
+        const sf = L.sofa || { x: 8, y: 84 };
+        this.rcMouse.x = sf.x + 22;
+        this.rcMouse.y = Math.max(122, sf.y + 34);
+      } else {
+        this.rcMouse.y = clamp(this.rcMouse.y + 10, C.FLOOR_BOUNDS.minY + 4, C.FLOOR_BOUNDS.maxY - 6);
+      }
+      const ang = rand(-0.7, 0.7) + (Math.random() < 0.5 ? 0 : Math.PI);
+      const spd = rand(105, 138);
+      this.rcMouse.vx = Math.cos(ang) * spd;
+      this.rcMouse.vy = Math.abs(Math.sin(ang)) * spd * 0.7 + 34;
+      this.rcMouse.z = 1;
+      this.rcMouse.vz = rand(95, 135);
       this.rcMouse.stuckUnder = null;
       this.rcMouse.stuckTimer = 0;
-      this.rcMouse.hideCd = 7;
+      this.rcMouse.hideCd = 4.2;
       Audio.squeak();
-      this._spawnDust(this.rcMouse.x, this.rcMouse.y, 4);
-      this.spawnFloatingText(this.rcMouse.x, this.rcMouse.y - 10, `🖐️ 从${where}掏出老鼠!`, '#72efdd');
+      this._spawnDust(this.rcMouse.x, this.rcMouse.y, 5);
+      this.spawnFloatingText(this.rcMouse.x, this.rcMouse.y - 12, `🖐️ 从${where}掏出极速鼠!`, '#72efdd');
       this._alertCatsToMouse();
       this._notifyUI();
       return true;
@@ -2886,9 +3102,10 @@
       const waterP = L.waterBowl || { x: 110, y: 153 };
 
       if (this.rcMouse.active && this.rcMouse.stuckUnder) {
-        const hitBed = this.rcMouse.stuckUnder === 'bed' && pxX >= bedP.x - 2 && pxX <= bedP.x + 38 && pxY >= 102 && pxY <= 122;
-        const hitSofa = this.rcMouse.stuckUnder === 'sofa' && pxX >= sofaP.x && pxX <= sofaP.x + 46 && pxY >= 102 && pxY <= 122;
-        if (hitBed || hitSofa) {
+        const hitBed = this.rcMouse.stuckUnder === 'bed' && pxX >= bedP.x - 2 && pxX <= bedP.x + 38 && pxY >= 102 && pxY <= 126;
+        const hitSofa = this.rcMouse.stuckUnder === 'sofa' && pxX >= sofaP.x && pxX <= sofaP.x + 46 && pxY >= 102 && pxY <= 126;
+        const hitDirect = dist(pxX, pxY, this.rcMouse.x, this.rcMouse.y) <= 18;
+        if (hitBed || hitSofa || hitDirect) {
           this.pokeOutRcMouse();
           return;
         }
@@ -3433,41 +3650,7 @@
         const insideNow = cat.x >= o.minX - 1 && cat.x <= o.maxX + 1 && cat.y >= o.minY - 1 && cat.y <= o.maxY + 1;
         if (!hitLook && !insideNow) continue;
 
-        // 1) 低矮家具挡路：日常走路一律优雅贴地绕开！仅在发疯跑酷(zoomies)/逃跑(flee)时极低概率跨跳，告别动不动就满地乱跳！
-        const distToGoal = dist(cat.x, cat.y, targetX, targetY);
-        const isFrantic = cat.state === 'zoomies' || cat.state === 'flee';
-        const canVault = isFrantic && o.jumpable && (cat.vaultCd || 0) <= 0 && distToGoal > 18 && !insideNow;
-        if (canVault) {
-          if (Math.random() < 0.14) {
-            let land = null;
-            for (let stepD = 18; stepD <= 36; stepD += 3) {
-              const lx = cat.x + ux * stepD;
-              const ly = cat.y + uy * stepD;
-              if (lx < C.FLOOR_BOUNDS.minX + 2 || lx > C.FLOOR_BOUNDS.maxX - 2 || ly < C.FLOOR_BOUNDS.minY + 2 || ly > C.FLOOR_BOUNDS.maxY - 4) break;
-              if (!this._isBlockedByFurniture(lx, ly, cat)) {
-                land = { x: lx, y: ly, z: 0 };
-                break;
-              }
-            }
-            if (land) {
-              cat.vaultCd = 6.5;
-              this._startJump(cat, land, cat.state, 12, null, {
-                skipPrep: true,
-                forceSuccess: true,
-                vaultResume: {
-                  targetX,
-                  targetY,
-                  stateTimer: Math.max(cat.stateTimer || 3, 2.5),
-                },
-              });
-              return { vx: 0, vy: 0, vaulted: true };
-            }
-          } else {
-            cat.vaultCd = 3.5;
-          }
-        }
-
-        // 2) 平滑切向绕开（像真猫一样拐个优雅弧线从家具边绕过去！）
+        // 1) 切向绕行预判 + 跑步遇过不去障碍时主动飞跃跨跳！（平常慢走一律贴地绕行绝不乱跳！）
         const cx = (o.minX + o.maxX) * 0.5;
         const cy = (o.minY + o.maxY) * 0.5;
         const rx = cat.x - cx;
@@ -3476,15 +3659,60 @@
         const rnx = rx / rLen;
         const rny = ry / rLen;
 
-        // 比较顺时针 / 逆时针两个切向，选更朝向目标且不顶墙的一侧
+        // 比较顺时针 / 逆时针两个切向，选更朝向目标且既不顶墙也不撞其他家具的一侧
         const t1x = -rny, t1y = rnx;
         const t2x = rny,  t2y = -rnx;
         const gdx = targetX - cat.x;
         const gdy = targetY - cat.y;
         const score1 = t1x * gdx + t1y * gdy;
         const score2 = t2x * gdx + t2y * gdy;
-        const p1Ok = (cat.x + t1x * 12 >= C.FLOOR_BOUNDS.minX) && (cat.x + t1x * 12 <= C.FLOOR_BOUNDS.maxX) && (cat.y + t1y * 12 >= C.FLOOR_BOUNDS.minY) && (cat.y + t1y * 12 <= C.FLOOR_BOUNDS.maxY);
-        const p2Ok = (cat.x + t2x * 12 >= C.FLOOR_BOUNDS.minX) && (cat.x + t2x * 12 <= C.FLOOR_BOUNDS.maxX) && (cat.y + t2y * 12 >= C.FLOOR_BOUNDS.minY) && (cat.y + t2y * 12 <= C.FLOOR_BOUNDS.maxY);
+        const worldMaxX = Math.max(C.FLOOR_BOUNDS.maxX, this.getWorldWidth() - 16);
+        const p1x = cat.x + t1x * 13;
+        const p1y = cat.y + t1y * 13;
+        const p2x = cat.x + t2x * 13;
+        const p2y = cat.y + t2y * 13;
+        const p1Ok = p1x >= C.FLOOR_BOUNDS.minX && p1x <= worldMaxX && p1y >= C.FLOOR_BOUNDS.minY && p1y <= C.FLOOR_BOUNDS.maxY && !this._isBlockedByFurniture(p1x, p1y, cat);
+        const p2Ok = p2x >= C.FLOOR_BOUNDS.minX && p2x <= worldMaxX && p2y >= C.FLOOR_BOUNDS.minY && p2y <= C.FLOOR_BOUNDS.maxY && !this._isBlockedByFurniture(p2x, p2y, cat);
+
+        // 🏃 猫咪在跑步状态遇见过不去/挡正前方的障碍物时，主动尝试一跃跳过去！
+        const distToGoal = dist(cat.x, cat.y, targetX, targetY);
+        const isRunning = (
+          cat.state === 'zoomies' || cat.state === 'flee' ||
+          cat.state === 'play_chase' || cat.state === 'play_run' ||
+          cat.state === 'chase_mouse' || cat.state === 'chase_pursuit' || cat.state === 'chase_evade' ||
+          spd >= 36
+        );
+        const blockedAround = (!p1Ok && !p2Ok) || ((!p1Ok || !p2Ok) && insideNow);
+        const headOnBlocked = o.jumpable && (score1 * score2 < 0 || Math.abs(rnx * ux + rny * uy) > 0.72);
+        const shouldAttemptJump = isRunning && (cat.vaultCd || 0) <= 0 && distToGoal > 16 && (blockedAround || headOnBlocked);
+        if (shouldAttemptJump) {
+          let land = null;
+          for (let stepD = 16; stepD <= 46; stepD += 3) {
+            const lx = cat.x + ux * stepD;
+            const ly = cat.y + uy * stepD;
+            if (lx < C.FLOOR_BOUNDS.minX + 2 || lx > worldMaxX - 2 || ly < C.FLOOR_BOUNDS.minY + 2 || ly > C.FLOOR_BOUNDS.maxY - 4) break;
+            if (!this._isBlockedByFurniture(lx, ly, cat)) {
+              land = { x: lx, y: ly, z: 0 };
+              break;
+            }
+          }
+          if (land) {
+            cat.vaultCd = 2.6;
+            const arcH = o.jumpable ? 14 : 21;
+            this._startJump(cat, land, cat.state, arcH, null, {
+              skipPrep: true,
+              forceSuccess: true,
+              vaultResume: {
+                targetX,
+                targetY,
+                stateTimer: Math.max(cat.stateTimer || 3, 2.5),
+              },
+            });
+            return { vx: 0, vy: 0, vaulted: true };
+          }
+          cat.vaultCd = 1.6;
+        }
+
         const pick1 = p1Ok && (!p2Ok || score1 >= score2);
         const tx = pick1 ? t1x : t2x;
         const ty = pick1 ? t1y : t2y;
@@ -5757,53 +5985,92 @@
           cat.stateTimer = 4;
           return;
         }
-        // 如果电动小老鼠钻进了床底/沙发底，追击的猫会停在床边/沙发边探头干瞪眼！
-        if (this.rcMouse.stuckUnder) {
-          const waitX = this.rcMouse.stuckUnder === 'bed' ? 74 : 30;
-          const waitY = 123;
+        const m = this.rcMouse;
+        // 如果电动小老鼠钻洞穿梭或钻进了家具底，追击的猫会围在洞口/家具边干瞪眼蹲守！
+        if (m.stuckUnder || (m.burrowTimer || 0) > 0) {
+          const waitX = m.x;
+          const waitY = clamp(m.y + 8, C.FLOOR_BOUNDS.minY + 4, C.FLOOR_BOUNDS.maxY - 6);
           const dx = waitX - cat.x;
           const dy = waitY - cat.y;
           const d = Math.sqrt(dx * dx + dy * dy);
-          if (d > 8) {
-            cat.x += (dx / d) * 34 * dt;
-            cat.y += (dy / d) * 34 * dt;
+          if (d > 10) {
+            const spd = this.getCatMoveSpeed(cat, 'chase_mouse') * 0.8;
+            cat.x = clamp(cat.x + (dx / d) * spd * dt, C.FLOOR_BOUNDS.minX, C.FLOOR_BOUNDS.maxX);
+            cat.y = clamp(cat.y + (dy / d) * spd * dt, C.FLOOR_BOUNDS.minY, C.FLOOR_BOUNDS.maxY);
             cat.dir = dx >= 0 ? 1 : -1;
           }
           return;
         }
         cat.stateTimer -= dt;
         if (cat.tomSkidCd > 0) cat.tomSkidCd -= dt;
-        const dx = this.rcMouse.x - (cat.x + 5);
-        const dy = this.rcMouse.y - (cat.y + 4);
+        const dx = m.x - (cat.x + 5);
+        const dy = m.y - (cat.y + 4);
         const d = Math.sqrt(dx * dx + dy * dy);
+        const dz = Math.abs((m.z || 0) - (cat.z || 0));
         const isFastHunter = (cat.breedMeta && cat.breedMeta.specialTom) || cat.breedId === 'tabby' || cat.breedId === 'bengal';
-        const spd = this.getCatMoveSpeed(cat, 'chase_mouse') * (isFastHunter ? 1.15 : 1.0);
-        if (d > 7) {
-          const nav = this._steerOrVaultFurniture(cat, (dx / d) * spd, (dy / d) * spd, spd, this.rcMouse.x, this.rcMouse.y);
+        const spd = this.getCatMoveSpeed(cat, 'chase_mouse') * (isFastHunter ? 1.18 : 1.02);
+
+        // 老鼠跳到高空/家具高台时，猫在地面够不着，只能奋力起跳扑抓！
+        if (dz > 10) {
+          if (d < 24 && (cat.vaultCd || 0) <= 0 && (cat.z || 0) < 4) {
+            cat.vaultCd = 2.4;
+            const land = { x: clamp(m.x - 4, C.FLOOR_BOUNDS.minX + 4, C.FLOOR_BOUNDS.maxX - 4), y: clamp(m.y, C.FLOOR_BOUNDS.minY + 4, C.FLOOR_BOUNDS.maxY - 6), z: 0 };
+            this._startJump(cat, land, 'chase_mouse', Math.min(34, Math.round((m.z || 14) + 8)), null, { skipPrep: true, forceSuccess: true });
+            return;
+          }
+          if (d > 8) {
+            const nav = this._steerOrVaultFurniture(cat, (dx / d) * spd, (dy / d) * spd, spd, m.x, m.y);
+            if (nav.vaulted) return;
+            cat.x = clamp(cat.x + nav.vx * dt, C.FLOOR_BOUNDS.minX, C.FLOOR_BOUNDS.maxX);
+            cat.y = clamp(cat.y + nav.vy * dt, C.FLOOR_BOUNDS.minY, C.FLOOR_BOUNDS.maxY);
+            cat.dir = dx >= 0 ? 1 : -1;
+          }
+          return;
+        }
+
+        if (d > 5.8) {
+          const nav = this._steerOrVaultFurniture(cat, (dx / d) * spd, (dy / d) * spd, spd, m.x, m.y);
           if (nav.vaulted) return;
           cat.x = clamp(cat.x + nav.vx * dt, C.FLOOR_BOUNDS.minX, C.FLOOR_BOUNDS.maxX);
           cat.y = clamp(cat.y + nav.vy * dt, C.FLOOR_BOUNDS.minY, C.FLOOR_BOUNDS.maxY);
           cat.dir = dx >= 0 ? 1 : -1;
-          if (Math.random() < 0.22) this._spawnDust(cat.x + 5, cat.y + 7, 1);
+          if (Math.random() < 0.24) this._spawnDust(cat.x + 5, cat.y + 7, 1);
           // 汤姆猫追鼠专属彩蛋：偶尔刹不住车打滑！
-          if (cat.breedMeta && cat.breedMeta.specialTom && cat.tomSkidCd <= 0 && (cat.x <= 18 || cat.x >= 116)) {
+          if (cat.breedMeta && cat.breedMeta.specialTom && cat.tomSkidCd <= 0 && (cat.x <= 18 || cat.x >= C.FLOOR_BOUNDS.maxX - 10)) {
             cat.tomSkidCd = 5.5;
             this._spawnDust(cat.x + 5, cat.y + 6, 4);
             this.spawnFloatingText(cat.x + 6, cat.y - 10, '💥 汤姆刹不住滑倒啦!', '#ffe6a7');
           }
         } else {
-          // 🐾 V0.7.0 猫科捉放天性 + 防卡死：扑中电动老鼠后，猫会退开一小步进入伏低观望(mouse_release)，让老鼠重新蹿跑出去再继续追！
+          // 🐭 极速灵巧鼠濒危闪避：快被抓到时大概率凌空起跳或急转甩开猫爪，增加抓捕难度！
+          if ((m.dodgeCd || 0) <= 0 && Math.random() < 0.54) {
+            m.dodgeCd = 2.0;
+            const away = Math.atan2(m.y - (cat.y + 4), m.x - (cat.x + 5)) + rand(-0.9, 0.9);
+            const burst = rand(122, 152);
+            m.vx = Math.cos(away) * burst;
+            m.vy = Math.sin(away) * burst;
+            m.z = Math.max(m.z || 0, 2);
+            m.vz = rand(125, 165);
+            m.turnTimer = rand(0.35, 0.75);
+            Audio.squeak();
+            this._spawnDust(m.x, m.y, 4);
+            this.spawnFloatingText(m.x, m.y - 14, '🐭 凌空闪避!', '#72efdd');
+            return;
+          }
+          // 🐾 真的扑中后：猫退开一步进入伏低观望(mouse_release)，老鼠趁机高速蹿走！
           cat.squash = 0.25;
-          cat.mood = clamp(cat.mood + 6, 0, 100);
-          const awayAngle = Math.atan2(this.rcMouse.y - (cat.y + 4), this.rcMouse.x - (cat.x + 5)) + rand(-0.6, 0.6);
-          const dashSpd = rand(68, 86);
-          this.rcMouse.vx = Math.cos(awayAngle) * dashSpd;
-          this.rcMouse.vy = Math.sin(awayAngle) * dashSpd;
-          this.rcMouse.x = clamp(this.rcMouse.x + Math.cos(awayAngle) * 14, C.FLOOR_BOUNDS.minX + 6, C.FLOOR_BOUNDS.maxX - 6);
-          this.rcMouse.y = clamp(this.rcMouse.y + Math.sin(awayAngle) * 12, C.FLOOR_BOUNDS.minY + 6, C.FLOOR_BOUNDS.maxY - 6);
-          this.rcMouse.turnTimer = rand(0.6, 1.1);
-          this.rcMouse.pauseTimer = 0;
-          // 猫猫自己后退一小步，先放鼠跑再继续扑！
+          cat.mood = clamp(cat.mood + 8, 0, 100);
+          const awayAngle = Math.atan2(m.y - (cat.y + 4), m.x - (cat.x + 5)) + rand(-0.6, 0.6);
+          const dashSpd = rand(110, 140);
+          m.vx = Math.cos(awayAngle) * dashSpd;
+          m.vy = Math.sin(awayAngle) * dashSpd;
+          m.z = 2;
+          m.vz = rand(95, 130);
+          m.x = clamp(m.x + Math.cos(awayAngle) * 16, C.FLOOR_BOUNDS.minX + 6, C.FLOOR_BOUNDS.maxX - 6);
+          m.y = clamp(m.y + Math.sin(awayAngle) * 12, C.FLOOR_BOUNDS.minY + 6, C.FLOOR_BOUNDS.maxY - 6);
+          m.turnTimer = rand(0.45, 0.9);
+          m.pauseTimer = 0;
+          m.dodgeCd = 1.6;
           cat.x = clamp(cat.x - Math.cos(awayAngle) * 10, C.FLOOR_BOUNDS.minX + 4, C.FLOOR_BOUNDS.maxX - 4);
           cat.y = clamp(cat.y - Math.sin(awayAngle) * 8, C.FLOOR_BOUNDS.minY + 4, C.FLOOR_BOUNDS.maxY - 6);
           cat.state = 'mouse_release';
@@ -5811,9 +6078,9 @@
           Audio.squeak();
           if (this.wandRewardCd <= 0) {
             this.wandRewardCd = 2.4;
-            this.coins += 3;
+            this.coins += 5;
             this._spawnHearts(cat.x + 6, cat.y - 6, 2);
-            this.spawnFloatingText(cat.x + 6, cat.y - 12, `🐭 ${cat.name}捉放老鼠 +3`, '#ffd166');
+            this.spawnFloatingText(cat.x + 6, cat.y - 12, `🐭 ${cat.name}神扑捉鼠 +5`, '#ffd166');
             this._notifyUI();
           }
           return;
@@ -6431,114 +6698,224 @@
       }
       if (this.shakeTime > 0) this.shakeTime = Math.max(0, this.shakeTime - dt);
 
-      // 更新电动小老鼠：限时 30s 电量 + 全屋无规则乱跑 + 有概率钻进床底/沙发底！
+      // 🐭 极速灵巧电动小老鼠：全屋扩建区高速乱窜 + 躲猫急转 + 超高凌空跳跃 + 频繁钻洞穿梭，极难捉住！
       if (this.rcMouse.active) {
         const m = this.rcMouse;
+        const worldMaxX = Math.max(C.FLOOR_BOUNDS.maxX, this.getWorldWidth() - 14);
         m.battery = Math.max(0, (m.battery || 0) - dt);
         if (m.hideCd > 0) m.hideCd = Math.max(0, m.hideCd - dt);
+        if (m.jumpCd > 0) m.jumpCd = Math.max(0, m.jumpCd - dt);
+        if (m.dodgeCd > 0) m.dodgeCd = Math.max(0, m.dodgeCd - dt);
+
         if (m.battery <= 0) {
           m.active = false;
           m.stuckUnder = null;
+          m.burrowTimer = 0;
+          m.z = 0;
+          m.vz = 0;
           for (const c of this.cats) {
-            if (c.state === 'chase_mouse') { c.state = 'sit'; c.stateTimer = 4; }
+            if (c.state === 'chase_mouse' || c.state === 'mouse_release') { c.state = 'sit'; c.stateTimer = 4; }
           }
           this.spawnFloatingText(m.x, m.y - 10, '🔋 电动鼠没电自动收回!', '#adb5bd');
           this.toast('🔋 电动小老鼠玩累没电啦，已自动收回充电（去「🎣 逗猫」可随时再放）~');
           this._notifyUI();
+        } else if ((m.burrowTimer || 0) > 0) {
+          // 🕳️ 正在暗洞穿梭中，结束后从房间另一头的家具/墙角突然钻出！
+          m.burrowTimer -= dt;
+          if (m.burrowTimer <= 0) {
+            m.x = clamp(m.burrowExitX || rand(24, worldMaxX - 10), C.FLOOR_BOUNDS.minX + 4, worldMaxX - 4);
+            m.y = clamp(m.burrowExitY || rand(C.FLOOR_BOUNDS.minY + 6, C.FLOOR_BOUNDS.maxY - 8), C.FLOOR_BOUNDS.minY + 4, C.FLOOR_BOUNDS.maxY - 6);
+            const ang = rand(0, Math.PI * 2);
+            const spd = rand(102, 138);
+            m.vx = Math.cos(ang) * spd;
+            m.vy = Math.sin(ang) * spd;
+            m.z = 2;
+            m.vz = rand(95, 135);
+            m.hideCd = 3.2;
+            Audio.squeak();
+            this._spawnDust(m.x, m.y, 5);
+            this.spawnFloatingText(m.x, m.y - 12, '🕳️ 钻洞突袭出现!', '#ffd166');
+            this._alertCatsToMouse();
+          }
         } else if (m.stuckUnder) {
           m.stuckTimer -= dt;
           if (m.stuckTimer <= 0) {
             this.pokeOutRcMouse();
           }
         } else {
+          // 1) 垂直弹跳物理（支持高空跃过家具/猫咪，甚至跳上高台！）
+          if ((m.z || 0) > 0 || (m.vz || 0) > 0) {
+            m.vz = (m.vz || 0) - 270 * dt;
+            m.z = (m.z || 0) + m.vz * dt;
+            if (m.z <= 0) {
+              m.z = 0;
+              m.vz = 0;
+              this._spawnDust(m.x, m.y, 2);
+            }
+          }
+
+          // 2) 扫描最近的追击猫，智能急转躲避 + 濒危高跳 / 钻洞逃生！
+          let nearestCat = null;
+          let nearestDist = 999;
+          for (const c of this.cats) {
+            if (c.state === 'at_vet') continue;
+            const cd = dist(m.x, m.y, c.x + 5, c.y + 4);
+            if (cd < nearestDist) { nearestDist = cd; nearestCat = c; }
+          }
+
+          if (nearestCat && nearestDist < 36) {
+            // 远离猫的方向 + 随机蛇皮变向
+            const escAng = Math.atan2(m.y - (nearestCat.y + 4), m.x - (nearestCat.x + 5)) + rand(-0.55, 0.55);
+            const panicSpd = rand(118, 152);
+            m.vx = m.vx * 0.45 + Math.cos(escAng) * panicSpd * 0.55;
+            m.vy = m.vy * 0.45 + Math.sin(escAng) * panicSpd * 0.55;
+            // 猫逼近时：高概率凌空高跳飞过猫头！
+            if (nearestDist < 24 && (m.z || 0) === 0 && (m.jumpCd || 0) <= 0 && Math.random() < 0.45) {
+              m.vz = rand(130, 175);
+              m.z = 2;
+              m.jumpCd = rand(1.4, 2.3);
+              Audio.squeak();
+              this._spawnDust(m.x, m.y, 3);
+            }
+          }
+
           if (m.pauseTimer > 0) {
             m.pauseTimer -= dt;
-            if (m.pauseTimer <= 0) {
+            if (m.pauseTimer <= 0 || (nearestCat && nearestDist < 34)) {
+              m.pauseTimer = 0;
               const ang = rand(0, Math.PI * 2);
-              const spd = rand(48, 76);
+              const spd = rand(88, 122);
               m.vx = Math.cos(ang) * spd;
               m.vy = Math.sin(ang) * spd;
-              m.turnTimer = rand(0.45, 1.35);
+              m.turnTimer = rand(0.35, 0.9);
             }
           } else {
             m.turnTimer -= dt;
             if (m.turnTimer <= 0) {
-              if (Math.random() < 0.16) {
-                m.pauseTimer = rand(0.28, 0.58);
+              if (Math.random() < 0.08 && (!nearestCat || nearestDist > 42)) {
+                m.pauseTimer = rand(0.18, 0.36);
                 Audio.squeak();
               } else {
                 const curAng = Math.atan2(m.vy, m.vx);
-                const newAng = curAng + rand(-2.2, 2.2);
-                const spd = Math.random() < 0.35 ? rand(66, 86) : rand(38, 60);
+                const newAng = curAng + rand(-2.4, 2.4);
+                const spd = Math.random() < 0.45 ? rand(105, 138) : rand(80, 108);
                 m.vx = Math.cos(newAng) * spd;
                 m.vy = Math.sin(newAng) * spd;
-                m.turnTimer = rand(0.35, 1.15);
+                m.turnTimer = rand(0.28, 0.85);
+                // 奔跑中偶尔自带超强弹跳四处蹦跶！
+                if ((m.z || 0) === 0 && (m.jumpCd || 0) <= 0 && Math.random() < 0.34) {
+                  m.vz = rand(115, 165);
+                  m.z = 2;
+                  m.jumpCd = rand(1.6, 2.8);
+                }
               }
             }
-            const wobble = Math.sin(performance.now() * 0.012) * 14;
+            const wobble = Math.sin(performance.now() * 0.018) * 18;
             const prevMx = m.x;
             const prevMy = m.y;
             m.x += m.vx * dt;
-            m.y += (m.vy + wobble * 0.25) * dt;
-            // 电动小老鼠遇到全屋所有实心立式家具脚底占地立刻机灵反弹绕开！
+            m.y += (m.vy + wobble * 0.28) * dt;
+
+            // 3) 遇家具：高弹跳直接飞越，或在家具底/墙角极速钻洞穿梭！
+            const allFurn = this.getAllFurnitureItems();
             const mouseObs = [];
-            for (const f of this.getAllFurnitureItems()) {
-              if (f.kind === 'fishTank') mouseObs.push({ minX: f.x - 1, maxX: f.x + 20, minY: f.y + 14, maxY: f.y + 26 });
-              else if (f.kind === 'cardboardBox') mouseObs.push({ minX: f.x - 2, maxX: f.x + 28, minY: f.y + 4, maxY: f.y + 20 });
-              else if (f.kind === 'heater') mouseObs.push({ minX: f.x - 1, maxX: f.x + 17, minY: f.y + 4, maxY: f.y + 16 });
-              else if (f.kind === 'foodBowl' || f.kind === 'waterBowl') mouseObs.push({ minX: f.x - 1, maxX: f.x + 17, minY: f.y, maxY: f.y + 10 });
-              else if (f.kind === 'litterBox') mouseObs.push({ minX: f.x - 1, maxX: f.x + 29, minY: f.y, maxY: f.y + 18 });
+            for (const f of allFurn) {
+              if (f.kind === 'fishTank') mouseObs.push({ kind: f.kind, x: f.x, y: f.y, minX: f.x - 1, maxX: f.x + 20, minY: f.y + 14, maxY: f.y + 26 });
+              else if (f.kind === 'cardboardBox') mouseObs.push({ kind: f.kind, x: f.x, y: f.y, minX: f.x - 2, maxX: f.x + 28, minY: f.y + 4, maxY: f.y + 20, burrow: true });
+              else if (f.kind === 'table' || f.kind === 'catTent') mouseObs.push({ kind: f.kind, x: f.x, y: f.y, minX: f.x - 2, maxX: f.x + f.w + 2, minY: f.y + 4, maxY: f.y + f.h, burrow: true });
+              else if (f.kind === 'heater') mouseObs.push({ kind: f.kind, x: f.x, y: f.y, minX: f.x - 1, maxX: f.x + 17, minY: f.y + 4, maxY: f.y + 16 });
+              else if (f.kind === 'foodBowl' || f.kind === 'waterBowl') mouseObs.push({ kind: f.kind, x: f.x, y: f.y, minX: f.x - 1, maxX: f.x + 17, minY: f.y, maxY: f.y + 10 });
+              else if (f.kind === 'litterBox' || f.kind === 'smartLitter') mouseObs.push({ kind: f.kind, x: f.x, y: f.y, minX: f.x - 1, maxX: f.x + f.w + 1, minY: f.y, maxY: f.y + f.h });
             }
-            const L = this.furnitureLayout || this._makeDefaultLayout();
-            const sf = L.sofa || { x: 8, y: 84 };
-            const bd = L.cozyBed || { x: 58, y: 86 };
-            for (const o of mouseObs) {
-              if (!o) continue;
-              if (m.x >= o.minX && m.x <= o.maxX && m.y >= o.minY && m.y <= o.maxY) {
-                m.x = prevMx;
-                m.y = prevMy;
-                const cx = (o.minX + o.maxX) * 0.5;
-                const cy = (o.minY + o.maxY) * 0.5;
-                if (Math.abs(prevMx - cx) > Math.abs(prevMy - cy)) m.vx = -m.vx;
-                else m.vy = -m.vy;
-                m.turnTimer = rand(0.25, 0.7);
-                break;
+            // 在空中 (z > 10) 直接飞过家具！在地面遇障碍则优先起跳或钻洞！
+            if ((m.z || 0) <= 10) {
+              for (const o of mouseObs) {
+                if (m.x >= o.minX && m.x <= o.maxX && m.y >= o.minY && m.y <= o.maxY) {
+                  if (o.burrow && (m.hideCd || 0) <= 0 && Math.random() < 0.55) {
+                    // 钻入桌底/箱底/帐篷暗洞，从屋里另一侧钻出！
+                    m.burrowTimer = rand(1.1, 2.0);
+                    m.burrowExitX = rand(C.FLOOR_BOUNDS.minX + 10, worldMaxX - 10);
+                    m.burrowExitY = rand(C.FLOOR_BOUNDS.minY + 6, C.FLOOR_BOUNDS.maxY - 10);
+                    m.hideCd = 3.5;
+                    Audio.squeak();
+                    this._spawnDust(m.x, m.y, 4);
+                    this.spawnFloatingText(m.x, m.y - 10, '🕳️ 老鼠钻洞逃跑!', '#72efdd');
+                    break;
+                  } else if ((m.jumpCd || 0) <= 0 && Math.random() < 0.68) {
+                    // 直接弹跳飞越家具！
+                    m.vz = rand(125, 168);
+                    m.z = 11;
+                    m.jumpCd = 1.4;
+                    this._spawnDust(m.x, m.y, 2);
+                    break;
+                  } else {
+                    m.x = prevMx;
+                    m.y = prevMy;
+                    const cx = (o.minX + o.maxX) * 0.5;
+                    const cy = (o.minY + o.maxY) * 0.5;
+                    if (Math.abs(prevMx - cx) > Math.abs(prevMy - cy)) m.vx = -m.vx;
+                    else m.vy = -m.vy;
+                    m.turnTimer = rand(0.22, 0.55);
+                    break;
+                  }
+                }
               }
             }
-            // 窜到沙发底或大床底镂空区时，有概率钻进去！
-            if (m.hideCd <= 0 && m.y <= C.FLOOR_BOUNDS.minY + 6) {
-              if (this.furniture.cozyBed && m.x >= bd.x && m.x <= bd.x + 34 && Math.random() < 0.42) {
-                m.stuckUnder = 'bed';
-                m.stuckTimer = 8.5;
-                m.x = bd.x + 16;
-                m.y = 113;
+
+            // 4) 窜到沙发底、大床底或墙根鼠洞时，极高概率钻洞穿梭或躲进家具缝隙！
+            if ((m.burrowTimer || 0) <= 0 && (m.z || 0) <= 6 && (m.hideCd || 0) <= 0 && m.y <= C.FLOOR_BOUNDS.minY + 8) {
+              const L = this.furnitureLayout || this._makeDefaultLayout();
+              const sf = L.sofa || { x: 8, y: 84 };
+              const bd = L.cozyBed || { x: 58, y: 86 };
+              const underBed = this.furniture.cozyBed && m.x >= bd.x && m.x <= bd.x + 36;
+              const underSofa = m.x >= sf.x + 2 && m.x <= sf.x + 44;
+              if ((underBed || underSofa) && Math.random() < 0.58) {
+                if (Math.random() < 0.55) {
+                  // 高能钻洞闪现到房间另一头！
+                  m.burrowTimer = rand(1.1, 2.1);
+                  m.burrowExitX = rand(C.FLOOR_BOUNDS.minX + 10, worldMaxX - 10);
+                  m.burrowExitY = rand(C.FLOOR_BOUNDS.minY + 4, C.FLOOR_BOUNDS.maxY - 12);
+                  m.hideCd = 3.2;
+                  Audio.squeak();
+                  this._spawnDust(m.x, m.y, 5);
+                  this.spawnFloatingText(m.x, 102, `🕳️ 钻进${underBed ? '床底' : '沙发底'}暗洞!`, '#72efdd');
+                } else {
+                  m.stuckUnder = underBed ? 'bed' : 'sofa';
+                  m.stuckTimer = 6.0;
+                  m.x = underBed ? bd.x + 16 : sf.x + 22;
+                  m.y = underBed ? 113 : 112;
+                  Audio.squeak();
+                  this.spawnFloatingText(m.x, 102, `🐭 钻进${underBed ? '床底' : '沙发底'}啦!点它掏出`, '#ff5e7e');
+                }
+              } else if (Math.random() < 0.34) {
+                // 墙根踢脚线鼠洞穿梭！
+                m.burrowTimer = rand(1.0, 1.9);
+                m.burrowExitX = rand(C.FLOOR_BOUNDS.minX + 10, worldMaxX - 10);
+                m.burrowExitY = C.FLOOR_BOUNDS.minY + rand(4, 24);
+                m.hideCd = 3.5;
                 Audio.squeak();
-                this.spawnFloatingText(m.x, 102, '🐭 老鼠钻进床底啦!点它掏出', '#ff5e7e');
-              } else if (m.x >= sf.x + 4 && m.x <= sf.x + 42 && Math.random() < 0.38) {
-                m.stuckUnder = 'sofa';
-                m.stuckTimer = 8.5;
-                m.x = sf.x + 22;
-                m.y = 112;
-                Audio.squeak();
-                this.spawnFloatingText(m.x, 102, '🐭 老鼠钻沙发底啦!点它掏出', '#ff5e7e');
+                this._spawnDust(m.x, m.y, 4);
+                this.spawnFloatingText(m.x, 104, '🕳️ 钻进墙角鼠洞!', '#ffe6a7');
               }
             }
-            if (m.x < C.FLOOR_BOUNDS.minX + 2 || m.x > C.FLOOR_BOUNDS.maxX - 2) {
-              m.vx = -m.vx + rand(-16, 16);
-              m.vy += rand(-22, 22);
-              m.x = clamp(m.x, C.FLOOR_BOUNDS.minX + 2, C.FLOOR_BOUNDS.maxX - 2);
-              m.turnTimer = rand(0.3, 0.9);
+
+            // 5) 全屋边界高速反弹（支持扩建后的双厅/三厅全屋乱窜！）
+            if (m.x < C.FLOOR_BOUNDS.minX + 2 || m.x > worldMaxX - 2) {
+              m.vx = -m.vx + rand(-24, 24);
+              m.vy += rand(-28, 28);
+              m.x = clamp(m.x, C.FLOOR_BOUNDS.minX + 2, worldMaxX - 2);
+              m.turnTimer = rand(0.25, 0.7);
             }
             if (m.y < C.FLOOR_BOUNDS.minY + 2 || m.y > C.FLOOR_BOUNDS.maxY - 4) {
-              m.vy = -m.vy + rand(-16, 16);
-              m.vx += rand(-22, 22);
+              m.vy = -m.vy + rand(-24, 24);
+              m.vx += rand(-28, 28);
               m.y = clamp(m.y, C.FLOOR_BOUNDS.minY + 2, C.FLOOR_BOUNDS.maxY - 4);
-              m.turnTimer = rand(0.3, 0.9);
+              m.turnTimer = rand(0.25, 0.7);
             }
           }
           m.squeakCd -= dt;
           if (m.squeakCd <= 0) {
-            m.squeakCd = rand(3.5, 6.5);
+            m.squeakCd = rand(2.6, 5.2);
             Audio.squeak();
           }
         }

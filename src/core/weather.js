@@ -80,14 +80,22 @@
 
     getConditionInfo(cond) {
       const map = {
-        sunny:  { icon: '☀️', label: '晴朗' },
-        hot:    { icon: '🥵', label: '酷暑' },
-        cloudy: { icon: '⛅', label: '多云' },
-        rain:   { icon: '🌧️', label: '下雨' },
-        snow:   { icon: '❄️', label: '下雪' },
-        storm:  { icon: '⛈️', label: '雷雨' },
+        sunny:  { icon: '☀️', label: '晴朗', short: '晴' },
+        hot:    { icon: '🥵', label: '酷暑', short: '酷暑' },
+        cloudy: { icon: '⛅', label: '多云', short: '多云' },
+        rain:   { icon: '🌧️', label: '下雨', short: '雨' },
+        snow:   { icon: '❄️', label: '下雪', short: '雪' },
+        storm:  { icon: '⛈️', label: '雷雨', short: '雷雨' },
       };
       return map[cond] || map.sunny;
+    },
+
+    getSeasonInfo(date = new Date()) {
+      const m = date.getMonth() + 1;
+      if (m >= 3 && m <= 5) return { id: 'spring', icon: '🌸', label: '春季', short: '春' };
+      if (m >= 6 && m <= 8) return { id: 'summer', icon: '🌿', label: '夏季', short: '夏' };
+      if (m >= 9 && m <= 11) return { id: 'autumn', icon: '🍁', label: '秋季', short: '秋' };
+      return { id: 'winter', icon: '❄️', label: '冬季', short: '冬' };
     },
   };
 
