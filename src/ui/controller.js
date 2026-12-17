@@ -159,11 +159,15 @@
       if (btnPanRight) btnPanRight.classList.toggle('show', maxCam > 0 && (game.cameraX || 0) < maxCam - 2);
 
       // 右侧菜单栏：室内温度 + 季节天气 + 新风开窗 + 暖炉 + 空调
+      // 室内温度 & 新风值：适宜猫咪时统一保持与「冬·多云」一致的沉稳灰底，仅在不适宜猫咪时亮色闪烁警示！
       if (btnWeatherQuick) {
         const indoor = game.getIndoorTemp();
+        const tooCold = indoor < 16;
+        const tooHot = indoor >= 30;
         btnWeatherQuick.innerHTML = `<span class="li-ico">🌡️</span><span class="li-txt">室内${indoor}°</span>`;
-        btnWeatherQuick.classList.toggle('cold', indoor < 16);
-        btnWeatherQuick.classList.toggle('hot', indoor >= 30 || Boolean(game.furniture.heater && game.heaterOn));
+        btnWeatherQuick.classList.toggle('cold', tooCold);
+        btnWeatherQuick.classList.toggle('hot', tooHot);
+        btnWeatherQuick.classList.toggle('alert-blink', tooCold || tooHot);
       }
       if (btnSeasonWeather) {
         const wInfo = PixelCat.Weather ? PixelCat.Weather.getConditionInfo(game.weatherCondition) : { icon: '☀️', label: '晴朗', short: '晴' };
@@ -173,10 +177,11 @@
       }
       if (btnWindowAirQuick) {
         const air = Math.round(Number.isFinite(game.freshAir) ? game.freshAir : 92);
-        const ico = game.windowOpen ? '🌬️' : (air <= 20 ? '🐛' : '🪟');
-        btnWindowAirQuick.innerHTML = `<span class="li-ico">${ico}</span><span class="li-txt">新风${air}</span>`;
-        btnWindowAirQuick.classList.toggle('active', Boolean(game.windowOpen));
-        btnWindowAirQuick.classList.toggle('sick-alert', !game.windowOpen && air <= 20);
+        const badAir = air <= 20;
+        btnWindowAirQuick.innerHTML = `<span class="li-ico">🍃</span><span class="li-txt">新风${air}</span>`;
+        btnWindowAirQuick.classList.remove('active');
+        btnWindowAirQuick.classList.toggle('sick-alert', badAir);
+        btnWindowAirQuick.classList.toggle('alert-blink', badAir);
         btnWindowAirQuick.title = `屋内新风 ${air}%（${game.windowOpen ? '已开窗通风' : '已关窗'} · ${game.curtainClosed ? '窗帘已拉合' : '窗帘已拉开'}）点击开关窗户`;
       }
       if (btnHeaterQuick) {

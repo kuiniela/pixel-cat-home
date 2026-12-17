@@ -8068,9 +8068,9 @@
         const gain = this.curtainClosed ? 1.2 : 2.2;
         this.freshAir = clamp((Number.isFinite(this.freshAir) ? this.freshAir : 92) + gain * dt, 0, 100);
       } else {
-        // 关窗大约每游玩 1 分钟下降 1 点新风（猫多/地上猫毛和便便多时微幅加快！）
-        const extraLoad = Math.min(0.008, (this.cats ? this.cats.length : 1) * 0.00035 + (this.furballs ? this.furballs.length : 0) * 0.0007 + (this.poops ? this.poops.length : 0) * 0.001);
-        const drain = (1 / 60) + extraLoad;
+        // 关窗大约每游玩 0.5 分钟（30 秒）下降 1 点新风（猫多/地上猫毛和便便多时微幅加快！）
+        const extraLoad = Math.min(0.012, (this.cats ? this.cats.length : 1) * 0.0005 + (this.furballs ? this.furballs.length : 0) * 0.001 + (this.poops ? this.poops.length : 0) * 0.0015);
+        const drain = (1 / 30) + extraLoad;
         this.freshAir = clamp((Number.isFinite(this.freshAir) ? this.freshAir : 92) - drain * dt, 0, 100);
       }
       if (Math.abs(Math.round(this.freshAir) - prevAirInt) >= 1) {
