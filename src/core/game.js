@@ -6575,7 +6575,8 @@
           } else {
             // 🪲 吃掉小飞虫 / 小爬虫 → 42% 概率闹肚子生病！
             this._spawnDust(cr.x + 2, fxY, 5);
-            Audio.eat();
+            if (Audio.eat) Audio.eat();
+            else if (Audio.grassCrunch) Audio.grassCrunch();
             const bugLabel = cr.kind === 'crawler' ? '小爬虫' : '小飞虫';
             if (!cat.sick && !(cat.breedMeta && cat.breedMeta.specialDora) && Math.random() < 0.42) {
               cat.sick = 'stomach';
@@ -7789,7 +7790,7 @@
       }
 
       // 定时掉落轻柔像素浮毛团（长期关窗新风低时，空气里猫毛增多、掉毛略加快！）
-      const airShedMult = (this.freshAir < 55) ? 1.45 : 1.0;
+      const airShedMult = (this.freshAir <= 35) ? 1.45 : 1.0;
       this.shedTimer -= dt * airShedMult;
       if (this.shedTimer <= 0) {
         this.shedTimer = rand(85, 135);
@@ -8064,13 +8065,15 @@
       const worldW = this.getWorldWidth();
       const prevAirInt = Math.round(this.freshAir || 0);
       if (this.windowOpen) {
-        const gain = this.curtainClosed ? 1.8 : 3.4;
+        const gain = this.curtainClosed ? 1.2 : 2.2;
         this.freshAir = clamp((Number.isFinite(this.freshAir) ? this.freshAir : 92) + gain * dt, 0, 100);
       } else {
-        const drain = 0.24 + (this.cats ? this.cats.length : 1) * 0.045 + (this.furballs ? this.furballs.length : 0) * 0.05 + (this.poops ? this.poops.length : 0) * 0.07;
+        // 关窗大约每游玩 1 分钟下降 1 点新风（猫多/地上猫毛和便便多时微幅加快！）
+        const extraLoad = Math.min(0.008, (this.cats ? this.cats.length : 1) * 0.00035 + (this.furballs ? this.furballs.length : 0) * 0.0007 + (this.poops ? this.poops.length : 0) * 0.001);
+        const drain = (1 / 60) + extraLoad;
         this.freshAir = clamp((Number.isFinite(this.freshAir) ? this.freshAir : 92) - drain * dt, 0, 100);
       }
-      if (Math.abs(Math.round(this.freshAir) - prevAirInt) >= 5) {
+      if (Math.abs(Math.round(this.freshAir) - prevAirInt) >= 1) {
         this._notifyUI();
       }
 
@@ -8083,14 +8086,16 @@
             const kind = (isDay && !this.curtainClosed && Math.random() < 0.44) ? 'bird' : 'bug';
             this.spawnIndoorCritter(kind, 'window');
           }
-        } else if (this.freshAir < 58) {
-          const factor = clamp((58 - this.freshAir) / 58, 0.15, 1);
-          this.critterSpawnTimer = rand(26, 52) * (1.2 - factor * 0.55);
-          if ((this.indoorCritters ? this.indoorCritters.length : 0) < 3 && Math.random() < (0.38 + factor * 0.45)) {
+        } else if (this.freshAir <= 20) {
+          // 新风 20 以下才开始滋生虫子，且新风越低生虫概率逐步加大！
+          const severity = clamp((20 - this.freshAir) / 20, 0.05, 1);
+          this.critterSpawnTimer = rand(24, 48) * (1.25 - severity * 0.52);
+          const spawnChance = 0.12 + severity * 0.68;
+          if ((this.indoorCritters ? this.indoorCritters.length : 0) < 3 && Math.random() < spawnChance) {
             this.spawnIndoorCritter(Math.random() < 0.62 ? 'crawler' : 'bug', 'furniture');
           }
         } else {
-          this.critterSpawnTimer = rand(28, 45);
+          this.critterSpawnTimer = rand(30, 48);
         }
       }
 

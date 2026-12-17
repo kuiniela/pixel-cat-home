@@ -777,6 +777,7 @@
     .left-icon-btn.hospital { background: rgba(45, 122, 100, 0.9); }
     .left-icon-btn.sick-alert { background: #c1121f; border-color: #ffccd5; }
     .left-icon-btn.hot { background: rgba(217, 93, 57, 0.92); border-color: #ffd166; }
+    .left-icon-btn.cold { background: rgba(29, 78, 137, 0.92); border-color: #90e0ef; }
     .left-icon-btn.active { background: rgba(42, 157, 143, 0.92); border-color: #72efdd; }
     .left-badge {
       position: absolute;
@@ -1148,8 +1149,6 @@
         <div class="pill coin" title="普通猫币（打工/撸猫/铲屎赚取）">💰<span id="coinVal">60</span></div>
         <div class="pill goldfish" title="金鱼干（看激励广告获得的高级货币）">🐟<span id="goldFishVal">5</span></div>
         <div class="pill" title="家中猫咪数量">🐱<span id="catCountVal">2</span></div>
-        <button id="btnWeatherQuick" class="pill weather-pill" title="室内温度（点击切换预览晴/酷暑/雨/雪）">🌡️ 室内22°C</button>
-        <button id="btnSeasonWeather" class="pill season-pill" title="当前季节与实时天气（点击可切换预览天气）">❄️冬·☀️晴</button>
       </div>
       <div class="hud-group">
         <button id="btnSettings" class="icon-btn" title="设置（时间 / 音效 / 高度线 / 存档与测试）">⚙️</button>
@@ -1183,8 +1182,16 @@
           <span class="li-txt">医院</span>
         </button>
       </div>
-      <!-- 屏幕右侧从上到下排列：家具电器交互快捷栏（新风开窗 / 暖炉 / 空调等） -->
+      <!-- 屏幕右侧从上到下排列：环境状态与家具电器交互栏（室温 / 季节天气 / 新风开窗 / 暖炉 / 空调） -->
       <div class="stage-right-dock">
+        <button id="btnWeatherQuick" class="left-icon-btn" title="室内温度（点击切换预览晴/酷暑/雨/雪）">
+          <span class="li-ico">🌡️</span>
+          <span class="li-txt">室内22°</span>
+        </button>
+        <button id="btnSeasonWeather" class="left-icon-btn" title="当前季节与实时天气（点击切换预览天气）">
+          <span class="li-ico">☀️</span>
+          <span class="li-txt">冬·晴</span>
+        </button>
         <button id="btnWindowAirQuick" class="left-icon-btn" title="屋内新风度（点击推开/关上窗户通风；也可直接点画布窗户和窗帘！）">
           <span class="li-ico">🪟</span>
           <span class="li-txt">新风92</span>

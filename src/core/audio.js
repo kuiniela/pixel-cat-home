@@ -274,6 +274,11 @@
       this._tone(710, 420, 0.05, 'square', 0.028, 0.075);
     },
 
+    /** 🪲 猫咪咔嚓咬食小零食/小虫子的咀嚼声 */
+    eat() {
+      this.grassCrunch();
+    },
+
     /** 📂 展开/收起左侧功能抽屉清脆轻弹声 */
     drawerToggle(open = true) {
       this._tone(open ? 440 : 620, open ? 660 : 420, 0.055, 'triangle', 0.045, 0);

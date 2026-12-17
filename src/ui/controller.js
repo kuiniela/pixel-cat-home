@@ -158,24 +158,25 @@
       if (btnPanLeft) btnPanLeft.classList.toggle('show', maxCam > 0 && (game.cameraX || 0) > 2);
       if (btnPanRight) btnPanRight.classList.toggle('show', maxCam > 0 && (game.cameraX || 0) < maxCam - 2);
 
-      // 顶部状态栏：室温 + 右侧当前季节与当前天气
+      // 右侧菜单栏：室内温度 + 季节天气 + 新风开窗 + 暖炉 + 空调
       if (btnWeatherQuick) {
         const indoor = game.getIndoorTemp();
-        btnWeatherQuick.textContent = `🌡️ 室内${indoor}°C`;
+        btnWeatherQuick.innerHTML = `<span class="li-ico">🌡️</span><span class="li-txt">室内${indoor}°</span>`;
         btnWeatherQuick.classList.toggle('cold', indoor < 16);
         btnWeatherQuick.classList.toggle('hot', indoor >= 30 || Boolean(game.furniture.heater && game.heaterOn));
       }
       if (btnSeasonWeather) {
         const wInfo = PixelCat.Weather ? PixelCat.Weather.getConditionInfo(game.weatherCondition) : { icon: '☀️', label: '晴朗', short: '晴' };
         const sInfo = (PixelCat.Weather && PixelCat.Weather.getSeasonInfo) ? PixelCat.Weather.getSeasonInfo() : { icon: '❄️', label: '冬季', short: '冬' };
-        btnSeasonWeather.textContent = `${sInfo.icon}${sInfo.label}·${wInfo.icon}${wInfo.short || wInfo.label}`;
+        btnSeasonWeather.innerHTML = `<span class="li-ico">${wInfo.icon}</span><span class="li-txt">${sInfo.short || sInfo.label.slice(0, 1)}·${wInfo.short || wInfo.label}</span>`;
+        btnSeasonWeather.title = `${sInfo.label} · ${wInfo.label}（点击切换预览天气）`;
       }
       if (btnWindowAirQuick) {
         const air = Math.round(Number.isFinite(game.freshAir) ? game.freshAir : 92);
-        const ico = game.windowOpen ? '🌬️' : (air < 45 ? '🪲' : '🪟');
+        const ico = game.windowOpen ? '🌬️' : (air <= 20 ? '🪲' : '🪟');
         btnWindowAirQuick.innerHTML = `<span class="li-ico">${ico}</span><span class="li-txt">新风${air}</span>`;
         btnWindowAirQuick.classList.toggle('active', Boolean(game.windowOpen));
-        btnWindowAirQuick.classList.toggle('sick-alert', !game.windowOpen && air < 45);
+        btnWindowAirQuick.classList.toggle('sick-alert', !game.windowOpen && air <= 20);
         btnWindowAirQuick.title = `屋内新风 ${air}%（${game.windowOpen ? '已开窗通风' : '已关窗'} · ${game.curtainClosed ? '窗帘已拉合' : '窗帘已拉开'}）点击开关窗户`;
       }
       if (btnHeaterQuick) {
@@ -1776,7 +1777,7 @@
       const btnTestIndoorBird = document.getElementById('btnTestIndoorBird');
       if (btnTestIndoorBird) btnTestIndoorBird.onclick = () => { closeModal(); game.toggleWindow(true); game.spawnIndoorCritter('bird', 'window'); };
       const btnTestIndoorBug = document.getElementById('btnTestIndoorBug');
-      if (btnTestIndoorBug) btnTestIndoorBug.onclick = () => { closeModal(); game.freshAir = Math.min(game.freshAir || 90, 35); game.spawnIndoorCritter('crawler', 'furniture'); game.spawnIndoorCritter('bug', 'furniture'); };
+      if (btnTestIndoorBug) btnTestIndoorBug.onclick = () => { closeModal(); game.freshAir = Math.min(game.freshAir || 90, 15); game.spawnIndoorCritter('crawler', 'furniture'); game.spawnIndoorCritter('bug', 'furniture'); };
       const btnTestPeek = document.getElementById('btnTestPeek');
       if (btnTestPeek) btnTestPeek.onclick = () => { closeModal(); game.triggerPeekBehind(); };
       const btnTestBoxHide = document.getElementById('btnTestBoxHide');
@@ -1936,14 +1937,18 @@
         }
       }
 
-      game.update(dt);
-      renderer.render(game, t);
-      syncFxLayer();
+      try {
+        game.update(dt);
+        renderer.render(game, t);
+        syncFxLayer();
 
-      hudTick += dt;
-      if (hudTick >= 0.4) {
-        hudTick = 0;
-        syncHUD();
+        hudTick += dt;
+        if (hudTick >= 0.4) {
+          hudTick = 0;
+          syncHUD();
+        }
+      } catch (err) {
+        console.error('[PixelCat Loop Error]', err);
       }
       requestAnimationFrame(loop);
     }
