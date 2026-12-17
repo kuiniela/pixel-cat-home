@@ -210,11 +210,20 @@
       }
     }
 
-    /** 🪟 复用晴雨雪实时联动像素大窗户（V0.7.0 丝滑渐进昼夜插值，告别 6 点瞬间切屏！） */
+    /** 🪟 V0.7.0 复用晴雨雪实时联动像素大窗户 + 自然规律单一日月运行轨迹 + 开关窗扇 + 5 款像素窗帘与开窗微风吹起特效！ */
     drawWindow(wx, game, t, hasBird = false) {
-      const dl = game.getDaylightState ? game.getDaylightState() : { nightFactor: game.timeOfDay === 'night' ? 1 : 0, sunsetFactor: game.timeOfDay === 'sunset' ? 1 : 0, tod: game.timeOfDay };
+      const dl = game.getDaylightState ? game.getDaylightState() : { hour: 12, nightFactor: game.timeOfDay === 'night' ? 1 : 0, sunsetFactor: game.timeOfDay === 'sunset' ? 1 : 0, tod: game.timeOfDay };
       const tod = dl.tod;
+      const hour = Number.isFinite(dl.hour) ? dl.hour : (tod === 'night' ? 23 : (tod === 'sunset' ? 18 : 12));
       const weather = game.weatherCondition || 'sunny';
+      const worldW = game.getWorldWidth ? game.getWorldWidth() : this.W;
+      const curtainClosed = Boolean(game.curtainClosed);
+      const windowOpen = Boolean(game.windowOpen);
+      const styleMap = C.CURTAIN_STYLES || {};
+      const cStyle = styleMap[game.curtainStyle] || styleMap.linen_cream || {
+        main: '#efe4cf', fold: '#d6c4a5', edge: '#b8a281', rod: '#7f5539', tie: '#c08552', accent: '#fffaf0', pattern: 'linen',
+      };
+
       this.px(wx, 14, 46, 38, '#8d6e63');
       let daySky = '#9ad1f5';
       let nightSky = '#1d2d44';
@@ -238,31 +247,66 @@
           skyLow = this._lerpColor(skyLow, '#3d3456', nf * 0.65);
         }
       }
-      const skyColor = skyTop;
       this.px(wx + 2, 16, 42, 14, skyTop);
       this.px(wx + 2, 30, 42, 11, skyMid);
       this.px(wx + 2, 41, 42, 9, skyLow);
-      if (weather === 'hot' && tod !== 'night') {
-        this.px(wx + 29, 19, 8, 8, '#ff7b00');
-        this.px(wx + 30, 20, 6, 6, '#ffe600');
+
+      // 🌞🌙 自然规律全屋单一日月轨迹（绝不三窗同时出三个太阳/月亮！从东边左窗升起→正午/午夜中天→西边右窗缓缓落下！）
+      const spanLeft = 52;
+      const spanRight = worldW >= 336 ? 306 : (worldW >= 240 ? 210 : 90);
+      const spanW = Math.max(24, spanRight - spanLeft);
+      const clearForAstro = weather !== 'rain' && weather !== 'storm' && weather !== 'snow';
+
+      this.ctx.save();
+      this.ctx.beginPath();
+      this.ctx.rect(wx + 2, 16, 42, 34);
+      this.ctx.clip();
+
+      // 单一太阳（06:00 东升 ~ 12:15 中天 ~ 18:30 西落）
+      if (clearForAstro && hour >= 6.0 && hour <= 18.5) {
+        const sp = Math.max(0, Math.min(1, (hour - 6.0) / 12.5));
+        const sunX = Math.round(spanLeft + sp * (spanW - 8));
+        const sunY = Math.round(41 - Math.sin(sp * Math.PI) * 23);
+        if (sunX >= wx - 8 && sunX <= wx + 46) {
+          const isLowSun = sp < 0.14 || sp > 0.84;
+          const outerC = weather === 'hot' ? '#ff7b00' : (isLowSun ? '#f77f00' : (weather === 'cloudy' ? 'rgba(255,240,190,0.65)' : '#ffb703'));
+          const innerC = weather === 'hot' ? '#ffe600' : (isLowSun ? '#ffd166' : (weather === 'cloudy' ? 'rgba(255,250,225,0.72)' : '#fff3b0'));
+          this.px(sunX, sunY, 8, 8, outerC);
+          this.px(sunX + 1, sunY + 1, 6, 6, innerC);
+        }
       }
+
+      // 单一弯月（19:00 东升 ~ 00:15 午夜中天 ~ 05:30 西落）+ 每扇窗各自独立闪烁的远方星空
+      if (dl.nightFactor >= 0.45 && clearForAstro) {
+        const blink = Math.floor(t * 2 + wx * 0.07) % 2 === 0;
+        const seed = (wx * 13) % 19;
+        this.px(wx + 6 + (seed % 7), 20 + (seed % 5), 1, 1, blink ? '#ffffff' : '#a8dadc');
+        this.px(wx + 18 + (seed % 9), 26 + ((seed * 3) % 7), 1, 1, blink ? '#a8dadc' : '#ffffff');
+        if (dl.nightFactor >= 0.72) {
+          this.px(wx + 31 + (seed % 6), 31 + ((seed * 2) % 6), 1, 1, '#ffffff');
+          this.px(wx + 10 + ((seed * 5) % 8), 37, 1, 1, '#ffe6a7');
+        }
+        if (hour >= 19.0 || hour <= 5.5) {
+          const mElapsed = hour >= 19.0 ? (hour - 19.0) : (hour + 5.0);
+          const mp = Math.max(0, Math.min(1, mElapsed / 10.5));
+          const moonX = Math.round(spanLeft + mp * (spanW - 6));
+          const moonY = Math.round(40 - Math.sin(mp * Math.PI) * 21);
+          if (moonX >= wx - 8 && moonX <= wx + 46) {
+            const moonBg = moonY < 30 ? skyTop : (moonY < 41 ? skyMid : skyLow);
+            this.px(moonX, moonY, 6, 6, '#ffe6a7');
+            this.px(moonX + 2, moonY, 4, 4, moonBg);
+          }
+        }
+      }
+
       if (weather === 'storm' && Math.floor(t * 7) % 23 === 0) {
         this.px(wx + 2, 16, 42, 34, 'rgba(255,255,230,0.45)');
         this.px(wx + 18, 17, 2, 8, '#fff7cc');
         this.px(wx + 16, 25, 4, 2, '#fff7cc');
         this.px(wx + 19, 27, 2, 9, '#fff7cc');
       }
-      if (dl.nightFactor >= 0.58 && weather === 'sunny') {
-        this.px(wx + 30, 21, 6, 6, '#ffe6a7');
-        this.px(wx + 32, 21, 4, 4, skyTop);
-        const blink = Math.floor(t * 2) % 2 === 0;
-        this.px(wx + 8, 22, 1, 1, blink ? '#ffffff' : '#a8dadc');
-        this.px(wx + 16, 28, 1, 1, blink ? '#a8dadc' : '#ffffff');
-        if (dl.nightFactor >= 0.78) {
-          this.px(wx + 25, 34, 1, 1, '#ffffff');
-          this.px(wx + 10, 38, 1, 1, '#ffe6a7');
-        }
-      } else {
+
+      if (dl.nightFactor < 0.58 || weather !== 'sunny') {
         const cx = wx + 4 + ((t * (weather === 'storm' ? 6 : 3) + wx * 0.1) % 28);
         let cloudC = (weather === 'rain' || weather === 'storm') ? '#5d6d7e' : weather === 'cloudy' ? '#d9e2ec' : '#fffdf7';
         if (dl.sunsetFactor > 0.08 && weather !== 'rain' && weather !== 'storm') {
@@ -289,17 +333,126 @@
         }
         this.px(wx + 2, 47, 42, 3, '#f1f8ff');
       }
-      if (hasBird && game.windowBird) {
+      if (hasBird && !curtainClosed && game.windowBird) {
         const b = game.windowBird;
         const wing = Math.floor(t * 12) % 2;
         this.px(b.x, b.y, 4, 2, b.color);
         this.px(b.x + 1, b.y - 1 + wing * 2, 2, 1, '#ffffff');
         this.px(b.dir > 0 ? b.x + 4 : b.x - 1, b.y, 1, 1, '#ffd166');
       }
-      this.px(wx + 22, 16, 2, 34, '#8d6e63');
-      this.px(wx + 2, 32, 42, 2, '#8d6e63');
+      this.ctx.restore();
+
+      // 窗扇开关状态：推开窗时两侧立起半透窗扇 + 飘进微风丝；关窗时显示经典十字窗框 + 小银把手！
+      if (windowOpen) {
+        this.px(wx + 2, 16, 6, 34, '#7f5539');
+        this.px(wx + 3, 18, 4, 30, 'rgba(218, 242, 255, 0.50)');
+        this.px(wx + 38, 16, 6, 34, '#7f5539');
+        this.px(wx + 39, 18, 4, 30, 'rgba(218, 242, 255, 0.50)');
+        if (!curtainClosed) {
+          const bOff = Math.floor(t * 12 + wx) % 14;
+          this.px(wx + 12 + (bOff % 10), 28, 6, 1, 'rgba(255,255,255,0.62)');
+          this.px(wx + 20 + ((bOff + 5) % 10), 37, 5, 1, 'rgba(202,240,248,0.62)');
+        }
+      } else {
+        this.px(wx + 22, 16, 2, 34, '#8d6e63');
+        this.px(wx + 2, 32, 42, 2, '#8d6e63');
+        this.px(wx + 22, 35, 2, 3, '#e9ecef');
+      }
+      // 窗台
       this.px(wx - 3, 52, 52, 4, '#c89b6e');
       this.px(wx - 3, 56, 52, 2, '#8d5b3e');
+
+      // 🪟 罗马杆 + 5 款像素窗帘（拉开束两侧 / 拉合遮全窗 / 开窗+拉合触发微风波浪吹起特效！）
+      const wy = 14;
+      this.px(wx - 6, wy - 3, 58, 2, cStyle.rod);
+      this.px(wx - 7, wy - 4, 2, 4, cStyle.rod);
+      this.px(wx + 51, wy - 4, 2, 4, cStyle.rod);
+
+      if (curtainClosed) {
+        const billow = windowOpen ? Math.sin(t * 3.4 + wx * 0.05) : 0;
+        const gust = windowOpen ? (Math.sin(t * 2.1 + wx * 0.03) * 0.5 + 0.5) : 0;
+        const totalH = 40;
+        for (let row = 0; row < totalH; row++) {
+          const frac = row / totalH;
+          const waveL = windowOpen ? Math.round(Math.sin(t * 4.5 - frac * 3.2) * (1.2 + frac * 2.3) + gust * frac * 2.1) : 0;
+          const waveR = windowOpen ? Math.round(Math.sin(t * 4.5 - frac * 3.2 + 0.8) * (1.2 + frac * 2.3) - gust * frac * 2.1) : 0;
+          const lift = windowOpen && row >= totalH - 4 ? Math.round(gust * 2) : 0;
+          const y = wy - 1 + row - lift;
+          const lx = wx - 2 + waveL;
+          const rx = wx + 23 + waveR;
+          this.px(lx, y, 25, 1, cStyle.main);
+          this.px(rx, y, 25, 1, cStyle.main);
+          this.px(lx + 4, y, 2, 1, cStyle.fold);
+          this.px(lx + 12, y, 2, 1, cStyle.fold);
+          this.px(lx + 20, y, 2, 1, cStyle.fold);
+          this.px(rx + 3, y, 2, 1, cStyle.fold);
+          this.px(rx + 11, y, 2, 1, cStyle.fold);
+          this.px(rx + 19, y, 2, 1, cStyle.fold);
+          this.px(lx + 24, y, 1, 1, cStyle.fold);
+          this.px(rx, y, 1, 1, cStyle.fold);
+          if (cStyle.pattern === 'plaid' && row % 6 === 0) {
+            this.px(lx, y, 25, 1, cStyle.edge);
+            this.px(rx, y, 25, 1, cStyle.edge);
+          }
+          if (cStyle.pattern === 'lace' && row >= totalH - 3) {
+            for (let k = 0; k < 25; k += 2) {
+              this.px(lx + k, y, 1, 1, cStyle.accent);
+              this.px(rx + k, y, 1, 1, cStyle.accent);
+            }
+          } else if (row === totalH - 1) {
+            this.px(lx, y, 25, 1, cStyle.edge);
+            this.px(rx, y, 25, 1, cStyle.edge);
+          }
+        }
+        const midShift = windowOpen ? Math.round(billow * 2) : 0;
+        if (cStyle.pattern === 'starry') {
+          const tw = Math.floor(t * 2.5) % 2;
+          this.px(wx + 6 + midShift, wy + 8, 2, 2, cStyle.edge);
+          this.px(wx + 7 + midShift, wy + 8, 1, 1, cStyle.main);
+          this.px(wx + 15 + midShift, wy + 18, 1, 1, tw ? cStyle.accent : cStyle.edge);
+          this.px(wx + 32 - midShift, wy + 12, 1, 1, tw ? cStyle.edge : cStyle.accent);
+          this.px(wx + 38 - midShift, wy + 26, 2, 2, cStyle.edge);
+          this.px(wx + 9 + midShift, wy + 29, 1, 1, cStyle.accent);
+        } else if (cStyle.pattern === 'leaf') {
+          for (let k = 0; k < 4; k++) {
+            this.px(wx + 7 + midShift + (k % 2), wy + 6 + k * 8, 3, 2, cStyle.accent);
+            this.px(wx + 35 - midShift - (k % 2), wy + 8 + k * 8, 3, 2, cStyle.accent);
+          }
+        } else if (cStyle.pattern === 'plaid') {
+          const py = wy + 31 - (windowOpen ? Math.round(gust * 2) : 0);
+          this.px(wx + 8 + midShift, py + 2, 3, 2, cStyle.tie);
+          this.px(wx + 7 + midShift, py + 1, 1, 1, cStyle.tie);
+          this.px(wx + 9 + midShift, py, 1, 1, cStyle.tie);
+          this.px(wx + 11 + midShift, py + 1, 1, 1, cStyle.tie);
+          this.px(wx + 34 - midShift, py + 2, 3, 2, cStyle.tie);
+          this.px(wx + 33 - midShift, py + 1, 1, 1, cStyle.tie);
+          this.px(wx + 35 - midShift, py, 1, 1, cStyle.tie);
+          this.px(wx + 37 - midShift, py + 1, 1, 1, cStyle.tie);
+        }
+        if (windowOpen) {
+          const w1 = Math.floor(t * 18 + wx) % 24;
+          this.px(wx + 4 + w1, wy + 39, 7, 1, 'rgba(224,251,252,0.82)');
+          this.px(wx + 18 + ((w1 + 11) % 22), wy + 42, 6, 1, 'rgba(144,224,239,0.72)');
+        }
+      } else {
+        const sway = windowOpen ? Math.round(Math.sin(t * 4 + wx * 0.05) * 1) : 0;
+        // 左侧束带帘布
+        this.px(wx - 4, wy - 1, 9, 20, cStyle.main);
+        this.px(wx - 2, wy - 1, 2, 20, cStyle.fold);
+        this.px(wx + 2, wy - 1, 2, 18, cStyle.fold);
+        this.px(wx - 5, wy + 19, 8, 2, cStyle.tie);
+        this.px(wx - 4 + sway, wy + 21, 9, 18, cStyle.main);
+        this.px(wx - 2 + sway, wy + 21, 2, 18, cStyle.fold);
+        this.px(wx - 4 + sway, wy + 38, 9, 1, cStyle.edge);
+        // 右侧束带帘布
+        this.px(wx + 41, wy - 1, 9, 20, cStyle.main);
+        this.px(wx + 43, wy - 1, 2, 18, cStyle.fold);
+        this.px(wx + 47, wy - 1, 2, 20, cStyle.fold);
+        this.px(wx + 43, wy + 19, 8, 2, cStyle.tie);
+        this.px(wx + 41 - sway, wy + 21, 9, 18, cStyle.main);
+        this.px(wx + 46 - sway, wy + 21, 2, 18, cStyle.fold);
+        this.px(wx + 41 - sway, wy + 38, 9, 1, cStyle.edge);
+      }
     }
 
     drawRoom(game, t) {
@@ -422,8 +575,8 @@
         }
       }
 
-      // 窗外光线投射（每扇窗都投射柔和阳光！）
-      if (tod !== 'night' && (weather === 'sunny' || weather === 'cloudy')) {
+      // 窗外光线投射（拉合窗帘时挡住阳光，拉开窗帘每扇窗柔和透光！）
+      if (!game.curtainClosed && tod !== 'night' && (weather === 'sunny' || weather === 'cloudy')) {
         this.ctx.fillStyle = weather === 'cloudy'
           ? 'rgba(220, 232, 242, 0.10)'
           : (tod === 'sunset' ? 'rgba(255, 190, 118, 0.22)' : 'rgba(255, 245, 185, 0.20)');
@@ -1538,7 +1691,7 @@
       const sq = cat.squash > 0 ? Math.sin((cat.squash / 0.28) * Math.PI) : 0;
       const squishY = sq > 0.1 ? 1 : 0;
 
-      const step = Math.floor(t * (cat.state === 'zoomies' || cat.state === 'chase' || cat.state === 'chase_mouse' || cat.state === 'play_chase' || cat.state === 'play_run' ? 12 : 4.5)) % 2;
+      const step = Math.floor(t * (cat.state === 'zoomies' || cat.state === 'chase' || cat.state === 'chase_mouse' || cat.state === 'chase_critter' || cat.state === 'play_chase' || cat.state === 'play_run' ? 12 : 4.5)) % 2;
 
       const inMidAir = cat.state === 'jump' || cat.state === 'jump_slip' || cat.state === 'jump_fall';
       const shadowY = inMidAir ? gy + 8 : oy + 8;
@@ -2469,7 +2622,7 @@
         if (cat.state === 'jump') {
           this.px(bx, oy + 7, 2, 2, body);
           this.px(bx + 8, oy + 7, 2, 2, body);
-        } else if (cat.state === 'zoomies' || cat.state === 'chase' || cat.state === 'chase_mouse' || cat.state === 'play_chase' || cat.state === 'play_run') {
+        } else if (cat.state === 'zoomies' || cat.state === 'chase' || cat.state === 'chase_mouse' || cat.state === 'chase_critter' || cat.state === 'play_chase' || cat.state === 'play_run') {
           const legOff = step ? 1 : -1;
           this.px(bx + 1 + legOff, oy + 7, 2, 2, body);
           this.px(bx + 7 - legOff, oy + 7, 2, 2, body);
@@ -4435,6 +4588,70 @@
       }
     }
 
+    /** 🐦🪰🪲 绘制屋内乱飞的小鸟、嗡嗡小飞虫、床底爬出的小爬虫（支持点击拍死/赶走与猫咪扑抓！） */
+    drawIndoorCritter(cr, t) {
+      const cx = Math.round(cr.x);
+      const cy = Math.round(cr.y);
+      const cz = Math.max(0, Math.round(cr.z || 0));
+      const dy = cy - cz;
+      const right = (cr.dir || 1) >= 0;
+
+      if (cr.kind === 'bird') {
+        // 地上小投影
+        this.px(cx, cy + 2, 4, 1, 'rgba(35,18,10,0.16)');
+        const flap = Math.floor(t * 14) % 2;
+        this.px(cx, dy + 1, 5, 3, cr.color || '#4ea8de');
+        this.px(cx + 1, dy + 2, 3, 2, '#f8f9fa');
+        this.px(right ? cx + 4 : cx - 1, dy, 2, 2, '#1d3557');
+        this.px(right ? cx + 6 : cx - 2, dy + 1, 2, 1, '#ffd166');
+        this.px(right ? cx - 2 : cx + 5, dy + 1, 2, 1, '#1d3557');
+        if (flap) {
+          this.px(cx + 1, dy - 2, 3, 3, '#90e0ef');
+          this.px(cx + 2, dy - 3, 2, 1, '#ffffff');
+        } else {
+          this.px(cx + 1, dy + 3, 3, 2, '#90e0ef');
+        }
+      } else if (cr.kind === 'bug') {
+        this.px(cx, cy + 2, 2, 1, 'rgba(35,18,10,0.12)');
+        const wUp = Math.floor(t * 24) % 2;
+        this.px(cx, dy, 3, 2, '#22222a');
+        this.px(right ? cx + 2 : cx, dy, 1, 1, '#e63946');
+        if (wUp) {
+          this.px(cx - 1, dy - 2, 2, 2, 'rgba(220,245,255,0.85)');
+          this.px(cx + 2, dy - 2, 2, 2, 'rgba(220,245,255,0.85)');
+        } else {
+          this.px(cx - 2, dy, 2, 2, 'rgba(220,245,255,0.72)');
+          this.px(cx + 3, dy, 2, 2, 'rgba(220,245,255,0.72)');
+        }
+      } else {
+        // 地板爬行小爬虫（6条快速倒腾小腿 + 触角！）
+        const leg = Math.floor(t * 18) % 2;
+        this.px(cx, cy, 5, 3, '#4a2511');
+        this.px(cx + 1, cy + 1, 3, 1, '#7f4222');
+        this.px(right ? cx + 5 : cx - 2, cy - 1, 2, 1, '#2b160a');
+        this.px(right ? cx + 5 : cx - 2, cy + 3, 2, 1, '#2b160a');
+        this.px(cx + leg, cy - 1, 1, 1, '#2b160a');
+        this.px(cx + 2 + (1 - leg), cy - 1, 1, 1, '#2b160a');
+        this.px(cx + (1 - leg), cy + 3, 1, 1, '#2b160a');
+        this.px(cx + 2 + leg, cy + 3, 1, 1, '#2b160a');
+      }
+    }
+
+    /** 💨 长期关窗低新风度时，屋内空气中缓慢飘散的猫毛絮与微尘粒子 */
+    drawLowFreshAirMotes(game, t) {
+      const air = Number.isFinite(game.freshAir) ? game.freshAir : 92;
+      if (air >= 68) return;
+      const worldW = game.getWorldWidth ? game.getWorldWidth() : this.W;
+      const count = Math.min(24, Math.max(4, Math.round((68 - air) * 0.36)));
+      const alpha = Math.min(0.75, 0.22 + ((68 - air) / 68) * 0.52);
+      for (let i = 0; i < count; i++) {
+        const fx = ((i * 37 + Math.sin(t * 0.9 + i * 1.7) * 9 + t * 2.2) % (worldW - 12)) + 6;
+        const fy = 42 + ((i * 23 + Math.cos(t * 0.75 + i * 1.3) * 7 + t * 1.4) % 146);
+        this.px(fx, fy, 2, 1, i % 2 === 0 ? `rgba(255,245,226,${alpha.toFixed(2)})` : `rgba(218,194,166,${alpha.toFixed(2)})`);
+        if (i % 3 === 0) this.px(fx + 1, fy + 1, 1, 1, `rgba(255,245,226,${(alpha * 0.75).toFixed(2)})`);
+      }
+    }
+
     render(game, t) {
       this.ctx.save();
       // 轻微屏震（Screen Shake Juice）
@@ -4515,6 +4732,15 @@
           : (game.rcMouse.y + 2);
         queue.push({ sortY: mSortY, z: game.rcMouse.z || 0, draw: () => this.drawRcMouse(game, t) });
       }
+      if (Array.isArray(game.indoorCritters)) {
+        for (const cr of game.indoorCritters) {
+          queue.push({
+            sortY: cr.kind === 'crawler' ? (cr.y + 2) : 206,
+            z: cr.z || 0,
+            draw: () => this.drawIndoorCritter(cr, t),
+          });
+        }
+      }
       // 精准 2.5D 高台家具景深表（同时自动读取所有加购大床/沙发/猫爬架点位的 sp.depthY！）
       const PERCH_DEPTH = {
         wallShelf: 98,
@@ -4567,6 +4793,7 @@
         this.drawFightCloud(game.activeFight, t);
       }
 
+      this.drawLowFreshAirMotes(game, t);
       this.drawParticles(game);
       this.drawWand(game, t);
 
@@ -4575,6 +4802,16 @@
       }
 
       this.ctx.restore();
+
+      // 🪟 关闭窗帘时的温馨微暗遮光氛围（遮光绒帘更暗一点，保留猫咪清晰度！）
+      if (game.curtainClosed) {
+        const cStyle = (C.CURTAIN_STYLES && C.CURTAIN_STYLES[game.curtainStyle]) || { dimAlpha: 0.14 };
+        const a = Math.max(0.08, Math.min(0.24, cStyle.dimAlpha || 0.14));
+        this.ctx.fillStyle = cStyle.pattern === 'starry'
+          ? `rgba(16, 20, 40, ${a.toFixed(3)})`
+          : `rgba(28, 19, 14, ${a.toFixed(3)})`;
+        this.ctx.fillRect(0, 0, this.W, this.H);
+      }
 
       // 🌅 V0.7.0 丝滑渐进昼夜环境氛围滤镜（按现实分钟平滑淡入淡出，彻底告别 6 点瞬间闪切！）
       const dl = game.getDaylightState ? game.getDaylightState() : { nightFactor: game.timeOfDay === 'night' ? 1 : 0, sunsetFactor: game.timeOfDay === 'sunset' ? 1 : 0 };
@@ -4830,6 +5067,21 @@
     } else if (iconKey === 'outfit_sweater') {
       p(9, 9, 14, 16, '#e07a5f'); p(5, 11, 4, 9, '#e07a5f'); p(23, 11, 4, 9, '#e07a5f');
       p(9, 13, 14, 3, '#fff3d6'); p(9, 19, 14, 3, '#f4a261');
+    } else if (iconKey === 'curtain_sakura' || iconKey === 'curtain_forest' || iconKey === 'curtain_starry' || iconKey === 'curtain_plaid') {
+      const cmap = {
+        curtain_sakura: ['#ffc2d1', '#f497b0', '#ffffff', '#ff758f'],
+        curtain_forest: ['#b7e4c7', '#74c69d', '#2d6a4f', '#40916c'],
+        curtain_starry: ['#2b3a67', '#1c2541', '#ffd166', '#fff3b0'],
+        curtain_plaid:  ['#e9c46a', '#d4a352', '#e76f51', '#f4a261'],
+      };
+      const [m, f, a, t2] = cmap[iconKey];
+      p(3, 5, 26, 3, '#7f5539');
+      p(5, 8, 10, 19, m); p(17, 8, 10, 19, m);
+      p(8, 8, 2, 19, f); p(22, 8, 2, 19, f);
+      p(4, 17, 10, 2, t2); p(18, 17, 10, 2, t2);
+      p(5, 25, 10, 2, a); p(17, 25, 10, 2, a);
+      if (iconKey === 'curtain_starry') { p(7, 11, 2, 2, a); p(21, 13, 2, 2, a); p(10, 21, 2, 2, t2); }
+      if (iconKey === 'curtain_plaid') { p(5, 12, 10, 1, t2); p(17, 12, 10, 1, t2); p(5, 21, 10, 1, t2); p(17, 21, 10, 1, t2); }
     }
   };
 

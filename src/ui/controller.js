@@ -45,6 +45,7 @@
     const normalBottomBar = document.getElementById('normalBottomBar');
     const decorBottomBar = document.getElementById('decorBottomBar');
     let lastDecorDockSig = '';
+    const btnWindowAirQuick = document.getElementById('btnWindowAirQuick');
     const btnHeaterQuick = document.getElementById('btnHeaterQuick');
     const btnAirConQuick = document.getElementById('btnAirConQuick');
     const vetStatusChip = document.getElementById('vetStatusChip');
@@ -168,6 +169,14 @@
         const wInfo = PixelCat.Weather ? PixelCat.Weather.getConditionInfo(game.weatherCondition) : { icon: '☀️', label: '晴朗', short: '晴' };
         const sInfo = (PixelCat.Weather && PixelCat.Weather.getSeasonInfo) ? PixelCat.Weather.getSeasonInfo() : { icon: '❄️', label: '冬季', short: '冬' };
         btnSeasonWeather.textContent = `${sInfo.icon}${sInfo.label}·${wInfo.icon}${wInfo.short || wInfo.label}`;
+      }
+      if (btnWindowAirQuick) {
+        const air = Math.round(Number.isFinite(game.freshAir) ? game.freshAir : 92);
+        const ico = game.windowOpen ? '🌬️' : (air < 45 ? '🪲' : '🪟');
+        btnWindowAirQuick.innerHTML = `<span class="li-ico">${ico}</span><span class="li-txt">新风${air}</span>`;
+        btnWindowAirQuick.classList.toggle('active', Boolean(game.windowOpen));
+        btnWindowAirQuick.classList.toggle('sick-alert', !game.windowOpen && air < 45);
+        btnWindowAirQuick.title = `屋内新风 ${air}%（${game.windowOpen ? '已开窗通风' : '已关窗'} · ${game.curtainClosed ? '窗帘已拉合' : '窗帘已拉开'}）点击开关窗户`;
       }
       if (btnHeaterQuick) {
         btnHeaterQuick.style.display = (game.getFurnitureCount && game.getFurnitureCount('heater') > 0) ? 'flex' : 'none';
@@ -463,6 +472,8 @@
       }
     };
     game.onOpenLitterModal = openLitterModal;
+    game.onOpenShopTab = (tab) => openShopModal(tab);
+    if (btnWindowAirQuick) btnWindowAirQuick.onclick = () => game.toggleWindow();
     btnWand.onclick = () => openPlayModal();
     btnWork.onclick = () => openWorkModal();
     btnShop.onclick = () => openShopModal('furniture', 'all');
@@ -716,8 +727,28 @@
       let content = '';
       if (tab === 'furniture') {
         const list = game.getDecorInventoryList ? game.getDecorInventoryList() : [];
-        content = list.length === 0
-          ? `<p class="modal-tip">背包里还没有家具，去商店挑选吧~</p>`
+        const ownedCurts = Array.isArray(game.ownedCurtains) ? game.ownedCurtains : ['linen_cream'];
+        const curtChips = ownedCurts.map((cid) => {
+          const st = C.CURTAIN_STYLES && C.CURTAIN_STYLES[cid];
+          if (!st) return '';
+          const act = game.curtainStyle === cid;
+          return `<button class="outfit-chip ${act ? 'active' : ''}" data-bag-curtain="${cid}">${st.icon} ${st.name}${act ? ' ✓' : ''}</button>`;
+        }).join('');
+        const curtainBox = `
+          <div class="card-item" style="flex-direction:column;align-items:stretch;gap:6px;margin-bottom:8px">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+              <div class="card-title">🪟 我的窗帘（共 ${ownedCurts.length} 款）</div>
+              <div style="display:flex;gap:4px">
+                <button id="btnBagToggleCurtain" class="mini-btn">${game.curtainClosed ? '拉开窗帘' : '拉合窗帘'}</button>
+                <button id="btnBagToggleWindow" class="mini-btn ${game.windowOpen ? 'primary' : ''}">${game.windowOpen ? '关窗' : '开窗通风'}</button>
+              </div>
+            </div>
+            <div class="card-sub">当前新风度 ${Math.round(game.freshAir ?? 92)}% · 也可直接点房间窗户与窗帘互动~</div>
+            <div class="outfit-chip-row">${curtChips}</div>
+          </div>
+        `;
+        content = curtainBox + (list.length === 0
+          ? `<p class="modal-tip">背包里还没有其他家具，去商店挑选吧~</p>`
           : `
             <p class="modal-tip">展示家中全部已拥有的家具与摆放情况，未摆完的家具可直接单击摆进房间，或进装修模式自由拖拽！</p>
             <div class="card-list">
@@ -733,7 +764,7 @@
                 </div>
               `).join('')}
             </div>
-          `;
+          `);
       } else if (tab === 'toy') {
         const toys = [
           { ico: '🎣', name: '羽毛逗猫棒', sub: '常备互动玩具，随时可逗全屋猫猫跳跃扑抓', actionId: 'bagUseWand', actionTxt: '去逗猫', cls: 'primary' },
@@ -850,6 +881,13 @@
       modalBody.querySelectorAll('[data-bag-decor]').forEach((b) => {
         b.onclick = () => { closeModal(); game.toggleEditMode(true); };
       });
+      modalBody.querySelectorAll('[data-bag-curtain]').forEach((b) => {
+        b.onclick = () => { game.equipCurtain(b.dataset.bagCurtain); openBagModal('furniture'); };
+      });
+      const bCurt = document.getElementById('btnBagToggleCurtain');
+      if (bCurt) bCurt.onclick = () => { game.toggleCurtain(); openBagModal('furniture'); };
+      const bWin = document.getElementById('btnBagToggleWindow');
+      if (bWin) bWin.onclick = () => { game.toggleWindow(); openBagModal('furniture'); };
       modalBody.querySelectorAll('[data-bag-go-cats]').forEach((b) => {
         b.onclick = () => openCatsModal('owned');
       });
@@ -1027,9 +1065,12 @@
         const isCatCapMax = item.id === 'cat_slot_expand' && game.getMaxCats() >= (C.ABS_MAX_CATS || 30);
         const outfitOwnedCnt = item.outfitId && game.getOutfitOwnedCount ? game.getOutfitOwnedCount(item.outfitId) : 0;
         const outfitRemCnt = item.outfitId && game.getOutfitRemainingCount ? game.getOutfitRemainingCount(item.outfitId) : 0;
+        const isCurtainOwned = Boolean(item.curtainId && Array.isArray(game.ownedCurtains) && game.ownedCurtains.includes(item.curtainId));
+        const isCurtainEquipped = Boolean(item.curtainId && game.curtainStyle === item.curtainId);
         const owned =
           isHouseMax ||
           isCatCapMax ||
+          isCurtainEquipped ||
           (!item.repeatable && !item.outfitId && item.furnitureKey && game.furniture[item.furnitureKey]) ||
           (item.specialBreedId && game.cats.some((c) => c.breedId === item.specialBreedId));
         const isGold = item.currency === 'goldfish';
@@ -1037,14 +1078,18 @@
         const nextLv = item.id === 'house_expand' && !isHouseMax ? C.HOUSE_LEVELS[game.houseLevel + 1] : null;
         const placedCount = item.placeKind && game.getFurnitureCount ? game.getFurnitureCount(item.placeKind) : 0;
         const alreadyUpgraded = Boolean(item.repeatable && item.furnitureKey && game.furniture[item.furnitureKey]);
-        const priceLabel = item.id === 'house_expand' && nextLv
-          ? `🐟 ${actualPrice} 升${nextLv.name.slice(0, 4)}`
-          : item.outfitId && outfitOwnedCnt > 0
-            ? (isGold ? `🐟 ${actualPrice} 再买 1 件` : `💰 ${actualPrice} 再买 1 件`)
-            : alreadyUpgraded
-              ? (isGold ? `🐟 ${actualPrice} 再摆 1 件` : `💰 ${actualPrice} 再摆 1 件`)
-              : (isGold ? `🐟 ${actualPrice} 金鱼干` : `💰 ${actualPrice} 猫币`);
-        const btnClass = isGold ? 'shop-buy-btn mini-btn gold-btn' : 'shop-buy-btn mini-btn primary';
+        const priceLabel = isCurtainOwned
+          ? '🪟 换上此窗帘'
+          : item.id === 'house_expand' && nextLv
+            ? `🐟 ${actualPrice} 升${nextLv.name.slice(0, 4)}`
+            : item.outfitId && outfitOwnedCnt > 0
+              ? (isGold ? `🐟 ${actualPrice} 再买 1 件` : `💰 ${actualPrice} 再买 1 件`)
+              : alreadyUpgraded
+                ? (isGold ? `🐟 ${actualPrice} 再摆 1 件` : `💰 ${actualPrice} 再摆 1 件`)
+                : (isGold ? `🐟 ${actualPrice} 金鱼干` : `💰 ${actualPrice} 猫币`);
+        const btnClass = isCurtainOwned
+          ? 'shop-buy-btn mini-btn primary'
+          : (isGold ? 'shop-buy-btn mini-btn gold-btn' : 'shop-buy-btn mini-btn primary');
         const badge = item.id === 'rename_card'
           ? `（持有 ${game.inventory.renameCards || 0}）`
           : item.id === 'cat_litter'
@@ -1063,7 +1108,7 @@
             ? '已扩建至最高级「全景三厅豪宅」：3扇观景窗 + 空中长猫道 + 全屋自由装修！'
             : `当前「${C.HOUSE_LEVELS[game.houseLevel].name}」→ 升级「${nextLv.name}」：${nextLv.desc}`)
           : item.desc;
-        const ownedText = isHouseMax ? '✓ 已满级豪宅' : isCatCapMax ? '✓ 已达上限' : '✓ 已拥有';
+        const ownedText = isHouseMax ? '✓ 已满级豪宅' : isCatCapMax ? '✓ 已达上限' : isCurtainEquipped ? '✓ 当前使用中' : '✓ 已拥有';
         return { owned, isGold, priceLabel, btnClass, badge, descText, ownedText };
       };
 
@@ -1614,6 +1659,8 @@
           <button id="btnTestMouseUnder" class="mini-btn">🕳️ 鼠钻床底</button>
           <button id="btnTestFur" class="mini-btn">🧶 掉浮毛团</button>
           <button id="btnTestHot" class="mini-btn">🥵 酷暑热浪</button>
+          <button id="btnTestIndoorBird" class="mini-btn primary">🐦 飞鸟飞入</button>
+          <button id="btnTestIndoorBug" class="mini-btn primary">🪲 闷屋生虫</button>
         </div>
 
         <div class="test-section-title"><span>😸 猫咪单人动作演示</span><span style="font-size:10px;color:#d6c0aa">选中首只猫展示</span></div>
@@ -1726,6 +1773,10 @@
       if (btnTestJumpFail) btnTestJumpFail.onclick = () => { closeModal(); game.triggerCrouchJump(true); };
       const btnTestHot = document.getElementById('btnTestHot');
       if (btnTestHot) btnTestHot.onclick = () => { closeModal(); game.triggerHeatwave(); };
+      const btnTestIndoorBird = document.getElementById('btnTestIndoorBird');
+      if (btnTestIndoorBird) btnTestIndoorBird.onclick = () => { closeModal(); game.toggleWindow(true); game.spawnIndoorCritter('bird', 'window'); };
+      const btnTestIndoorBug = document.getElementById('btnTestIndoorBug');
+      if (btnTestIndoorBug) btnTestIndoorBug.onclick = () => { closeModal(); game.freshAir = Math.min(game.freshAir || 90, 35); game.spawnIndoorCritter('crawler', 'furniture'); game.spawnIndoorCritter('bug', 'furniture'); };
       const btnTestPeek = document.getElementById('btnTestPeek');
       if (btnTestPeek) btnTestPeek.onclick = () => { closeModal(); game.triggerPeekBehind(); };
       const btnTestBoxHide = document.getElementById('btnTestBoxHide');
