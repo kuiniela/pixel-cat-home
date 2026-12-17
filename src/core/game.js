@@ -118,6 +118,8 @@
       this.food = 75;
       this.autoFeederFood = C.AUTO_FEEDER_MAX || 400;
       this.water = 80;
+      this.waterFountainWater = C.WATER_FOUNTAIN_MAX || 400;
+      this.waterFountainWater = C.WATER_FOUNTAIN_MAX || 400;
       this.litter = C.LITTER_MAX;
       this.litterLevels = { base: C.LITTER_MAX };
       this.poops = [];
@@ -157,6 +159,7 @@
       this.catSlotExpands = 0;
       this.cameraX = 0;
       this.editMode = false;
+      this._editSnapshot = null;
       this.draggingFurnId = null;
       this.extraFurniture = [];
       this.hiddenBaseFurniture = {};
@@ -290,7 +293,7 @@
       this.syncOwnedFurnitureCounts();
       const defs = C.DEFAULT_FURNITURE_LAYOUT || {};
       const iconMap = {
-        foodBowl: '🥣', waterBowl: '💧', litterBox: '🪨', sofa: '🛋️', cozyBed: '🛏️',
+        foodBowl: '🥣', waterBowl: '💧', waterFountain: '⛲', litterBox: '🪨', sofa: '🛋️', cozyBed: '🛏️',
         catTree: '🏰', rug: '🧶', lamp: '💡', cardboardBox: '📦', fishTank: '🐠',
         heater: '🔥', airCon: '❄️', table: '🪑', bookshelf: '📚', cactusScratcher: '🌵',
         catWheel: '🎡', catGrass: '🌱', hammockPod: '🛸', retroTv: '📺', miniPiano: '🎹',
@@ -369,7 +372,7 @@
       this.syncFurnitureLayout();
       Audio.click();
       this.toast(`📦 已将「${def.name}」收回装修仓库，随时可单击放回！`);
-      this.save();
+      if (!this.editMode) this.save();
       this._notifyUI();
       return true;
     }
@@ -432,7 +435,7 @@
       else Audio.click();
       this._spawnSparkles(best.x + d.w * 0.5, best.y + d.h * 0.5, 10);
       this.spawnFloatingText(best.x + d.w * 0.5, Math.max(22, best.y - 6), `✨ 摆出 ${d.name}`, '#72efdd');
-      this.save();
+      if (!this.editMode) this.save();
       this._notifyUI();
       return best;
     }
@@ -458,7 +461,7 @@
         this.coins += 12;
         Audio.click();
         this.toast(`🗑️ 已卖掉「${def.name}」（回收补贴 +12💰）`);
-        this.save();
+        if (!this.editMode) this.save();
         this._notifyUI();
         return true;
       }
@@ -819,12 +822,12 @@
           { id: `${sid}_R`, stationId: sid, isAutoFeeder: true, x: clamp(fx + 13, 10, worldW - 14), y: by, z: 0, dir: -1, facing: 'left' }
         );
       };
-      const regWaterSlots = (sid, wx, wy) => {
+      const regWaterSlots = (sid, wx, wy, isFountain = false) => {
         C.STATION_SLOTS.water.push(
-          { id: `${sid}_L`, stationId: sid, x: clamp(wx - 11, 10, worldW - 14), y: wy - 1, z: 0, dir: 1,  facing: 'right' },
-          { id: `${sid}_R`, stationId: sid, x: clamp(wx + 14, 10, worldW - 14), y: wy - 1, z: 0, dir: -1, facing: 'left' },
-          { id: `${sid}_T`, stationId: sid, x: wx + 2,                          y: clamp(wy - 7, 112, 186), z: 0, dir: 1, facing: 'down' },
-          { id: `${sid}_B`, stationId: sid, x: wx + 2,                          y: clamp(wy + 5, 114, 188), z: 0, dir: 1, facing: 'up' }
+          { id: `${sid}_L`, stationId: sid, isWaterFountain: isFountain, x: clamp(wx - 11, 10, worldW - 14), y: wy - 1, z: 0, dir: 1,  facing: 'right' },
+          { id: `${sid}_R`, stationId: sid, isWaterFountain: isFountain, x: clamp(wx + 14, 10, worldW - 14), y: wy - 1, z: 0, dir: -1, facing: 'left' },
+          { id: `${sid}_T`, stationId: sid, isWaterFountain: isFountain, x: wx + 2,                          y: clamp(wy - 7, 112, 186), z: 0, dir: 1, facing: 'down' },
+          { id: `${sid}_B`, stationId: sid, isWaterFountain: isFountain, x: wx + 2,                          y: clamp(wy + 5, 114, 188), z: 0, dir: 1, facing: 'up' }
         );
       };
       const regSmartLitterSlots = (sid, sx, sy) => {
@@ -836,7 +839,11 @@
       };
 
       if (this.isFurniturePlaced('foodBowl')) regFoodSlots('food', food.x, food.y);
-      if (this.isFurniturePlaced('waterBowl')) regWaterSlots('water', water.x, water.y);
+      if (this.isFurniturePlaced('waterBowl')) regWaterSlots('water', water.x, water.y, false);
+      if (this.isFurniturePlaced('waterFountain')) {
+        const wf = getPos('waterFountain');
+        regWaterSlots('waterFountain', wf.x, wf.y, true);
+      }
       if (this.isFurniturePlaced('litterBox')) {
         C.STATION_SLOTS.litter.push({ id: 'litter_0', stationId: 'base', boxUid: 'base', x: litter.x + 8, y: litter.y + 3, z: 0, dir: 1, facing: 'right' });
       }
@@ -936,8 +943,11 @@
         } else if (ef.kind === 'autoFeeder') {
           regAutoFeederSlots(uid, ef.x, ef.y);
         } else if (ef.kind === 'waterBowl') {
-          regWaterSlots(uid, ef.x, ef.y);
+          regWaterSlots(uid, ef.x, ef.y, false);
           regSpot(`${uid}_waterCool`, { name: '新水碗纳凉位', role: 'waterCool', x: clamp(ef.x - 16, 14, worldW - 16), y: clamp(ef.y + 3, 114, 186), z: 0, elevated: false, cool: true });
+        } else if (ef.kind === 'waterFountain') {
+          regWaterSlots(uid, ef.x, ef.y, true);
+          regSpot(`${uid}_fountainCool`, { name: '新饮水机纳凉位', role: 'waterCool', x: clamp(ef.x - 16, 14, worldW - 16), y: clamp(ef.y + 3, 114, 186), z: 0, elevated: false, cool: true });
         } else if (ef.kind === 'litterBox') {
           C.STATION_SLOTS.litter.push({ id: `${uid}_0`, stationId: uid, boxUid: uid, x: ef.x + 8, y: ef.y + 3, z: 0, dir: 1, facing: 'right' });
         } else if (ef.kind === 'smartLitter') {
@@ -1012,39 +1022,213 @@
 
     toggleEditMode(forceVal = null) {
       const next = forceVal !== null ? Boolean(forceVal) : !this.editMode;
-      this.editMode = next;
-      this.draggingFurnId = null;
-      if (next) {
+      if (next && !this.editMode) {
+        // 📸 进入装修前先完整快照当前摆设状态（仅在点击「✅ 完成」时才写入存档，点「❌ 取消」可一键还原！）
+        this._editSnapshot = JSON.parse(JSON.stringify({
+          furnitureLayout: this.furnitureLayout || this._makeDefaultLayout(),
+          extraFurniture: this.extraFurniture || [],
+          hiddenBaseFurniture: this.hiddenBaseFurniture || {},
+          ownedFurnitureCounts: this.ownedFurnitureCounts || {},
+          furniture: this.furniture || {},
+          coins: this.coins,
+          poops: this.poops || [],
+        }));
+        this.editMode = true;
+        this.draggingFurnId = null;
         this.wandMode = false;
-        this.toast('🛠️ 装修模式已开启！直接按住任意家具拖动摆设，拖到屏幕边缘可自动滑屏搬进新厅~');
-      } else {
-        this.save();
-        this.toast('✅ 家具摆放已保存生效！');
+        this.toast('🛠️ 装修模式已开启！拖动或点「✨ 智能摆好」预览，点「✅ 完成」才会保存~');
+        Audio.click();
+        this._notifyUI();
+        return true;
       }
-      Audio.click();
-      this._notifyUI();
+      if (!next && this.editMode) {
+        return this.confirmEditMode();
+      }
       return this.editMode;
     }
 
-    resetFurnitureLayout() {
-      const prevLitter = this.furnitureLayout.litterBox ? { ...this.furnitureLayout.litterBox } : { x: 106, y: 174 };
-      this.hiddenBaseFurniture = {};
-      this.furnitureLayout = this._makeDefaultLayout();
-      const nextLitter = this.furnitureLayout.litterBox;
-      const dx = nextLitter.x - prevLitter.x;
-      const dy = nextLitter.y - prevLitter.y;
-      for (const p of this.poops) { p.x += dx; p.y += dy; }
+    /** ✅ 完成装修：正式保存所有家具摆设修改！ */
+    confirmEditMode() {
+      this.editMode = false;
+      this.draggingFurnId = null;
+      this._editSnapshot = null;
       this.syncFurnitureLayout();
       this.save();
       Audio.click();
-      this.toast('↩️ 已恢复全屋默认家具布局！');
+      this.toast('✅ 装修摆设已保存生效！');
+      this._notifyUI();
+      return false;
+    }
+
+    /** ❌ 取消装修：彻底撤回本次进入装修后的全部拖动/增删/智能摆好修改！ */
+    cancelEditMode() {
+      if (this._editSnapshot) {
+        const snap = this._editSnapshot;
+        this.furnitureLayout = snap.furnitureLayout || this._makeDefaultLayout();
+        this.extraFurniture = Array.isArray(snap.extraFurniture) ? snap.extraFurniture : [];
+        this.hiddenBaseFurniture = snap.hiddenBaseFurniture || {};
+        this.ownedFurnitureCounts = snap.ownedFurnitureCounts || {};
+        this.furniture = Object.assign(this.furniture || {}, snap.furniture || {});
+        if (typeof snap.coins === 'number') this.coins = snap.coins;
+        if (Array.isArray(snap.poops)) this.poops = snap.poops;
+      }
+      this._editSnapshot = null;
+      this.editMode = false;
+      this.draggingFurnId = null;
+      this.syncFurnitureLayout();
+      Audio.click();
+      this.toast('↩️ 已取消本次装修，家具已还原为进入前的摆设！');
+      this._notifyUI();
+      return false;
+    }
+
+    /** ✨ 一键智能摆好：按功能分区（靠墙休息区 / 右侧吃喝区 / 角落如厕区 / 宽敞玩乐地毯区）与已扩建厅数自动整齐无重叠摆放！ */
+    smartAutoArrangeFurniture() {
+      const defs = C.DEFAULT_FURNITURE_LAYOUT || {};
+      const worldW = this.getWorldWidth();
+      const wings = worldW >= 336 ? 3 : (worldW >= 240 ? 2 : 1);
+      const wingBounds = wings === 1
+        ? [{ x0: 4, x1: 140 }]
+        : wings === 2
+          ? [{ x0: 4, x1: 140 }, { x0: 146, x1: 236 }]
+          : [{ x0: 4, x1: 140 }, { x0: 146, x1: 236 }, { x0: 242, x1: 332 }];
+      const prevLitter = this.furnitureLayout.litterBox ? { ...this.furnitureLayout.litterBox } : { x: 106, y: 174 };
+      const all = this.getAllFurnitureItems();
+
+      const placedWall = [];
+      const placedFloor = [];
+      const overlaps = (list, x, y, w, h, pad = 2) => list.some((r) => (
+        x < r.x + r.w + pad && x + w + pad > r.x && y < r.y + r.h + pad && y + h + pad > r.y
+      ));
+
+      const applyPos = (item, x, y) => {
+        const d = defs[item.kind] || { w: 16, h: 16 };
+        const cx = clamp(Math.round(x), 2, Math.max(2, worldW - d.w - 2));
+        const cy = clamp(Math.round(y), 4, C.HEIGHT - d.h - 2);
+        if (item.isExtra) {
+          const ef = (this.extraFurniture || []).find((e) => e.uid === item.id);
+          if (ef) { ef.x = cx; ef.y = cy; }
+        } else {
+          if (!this.furnitureLayout) this.furnitureLayout = this._makeDefaultLayout();
+          this.furnitureLayout[item.kind] = { x: cx, y: cy };
+        }
+        return { x: cx, y: cy, w: d.w, h: d.h };
+      };
+
+      const findFreeSpot = (list, prefX, prefY, w, h, minX, maxX, minY, maxY, stepX = 8, stepY = 10) => {
+        const cx0 = clamp(prefX, minX, Math.max(minX, maxX - w));
+        const cy0 = clamp(prefY, minY, Math.max(minY, maxY - h));
+        if (!overlaps(list, cx0, cy0, w, h, 2)) return { x: cx0, y: cy0 };
+        let best = { x: cx0, y: cy0 };
+        let bestDist = 1e9;
+        for (let y = minY; y <= maxY - h; y += stepY) {
+          for (let x = minX; x <= maxX - w; x += stepX) {
+            if (!overlaps(list, x, y, w, h, 2)) {
+              const dd = dist(x, y, cx0, cy0);
+              if (dd < bestDist) { bestDist = dd; best = { x, y }; }
+            }
+          }
+        }
+        return best;
+      };
+
+      // 1) 靠墙与高空家具（空调 / 猫爬架 / 书架 / 吊篮 / 暖灯 / 沙发 / 大床）
+      const wallOrder = ['airCon', 'catTree', 'bookshelf', 'hammockPod', 'lamp', 'sofa', 'cozyBed'];
+      const kindIdx = {};
+      for (const k of wallOrder) {
+        const group = all.filter((f) => f.kind === k);
+        for (const f of group) {
+          const idx = kindIdx[k] || 0;
+          kindIdx[k] = idx + 1;
+          const wb = wingBounds[idx % wings];
+          const d = defs[k];
+          let px = wb.x0 + 4, py = d.y;
+          if (k === 'airCon') { px = wb.x1 - d.w - 4; py = 10; }
+          else if (k === 'catTree') { px = wb.x1 - d.w - 4; py = 40; }
+          else if (k === 'bookshelf') { px = wb.x0 + 2; py = 42; }
+          else if (k === 'hammockPod') { px = wb.x0 + 24; py = 46; }
+          else if (k === 'lamp') { px = wb.x0 + 50; py = 63; }
+          else if (k === 'sofa') { px = wb.x0 + 4; py = 84; }
+          else if (k === 'cozyBed') { px = wb.x0 + 54; py = 86; }
+          const pos = (k === 'airCon' || k === 'lamp')
+            ? { x: clamp(px, wb.x0, wb.x1 - d.w), y: py }
+            : findFreeSpot(placedWall, px, py, d.w, d.h, 2, worldW - 2, Math.max(8, py - 4), Math.min(114, py + 4), 6, 4);
+          placedWall.push(applyPos(f, pos.x, pos.y));
+        }
+      }
+
+      // 2) 地毯优先铺在各厅中心地板（不阻挡其他地板家具落位！）
+      const rugs = all.filter((f) => f.kind === 'rug');
+      rugs.forEach((f, idx) => {
+        const wb = wingBounds[idx % wings];
+        const d = defs.rug;
+        applyPos(f, Math.round((wb.x0 + wb.x1 - d.w) * 0.5) - 6, 136);
+      });
+
+      // 3) 吃喝区（右侧整洁干饭饮水角）与 如厕区（右下角远离饭盆！）
+      const diningSlots = [
+        { x: 112, y: 120 }, { x: 92, y: 118 }, { x: 112, y: 146 }, { x: 92, y: 146 },
+        { x: 214, y: 122 }, { x: 194, y: 120 }, { x: 214, y: 148 }, { x: 194, y: 148 },
+        { x: 310, y: 122 }, { x: 290, y: 120 }, { x: 310, y: 148 }, { x: 290, y: 148 },
+      ].filter((s) => s.x <= worldW - 18);
+      const diningKinds = ['foodBowl', 'autoFeeder', 'waterBowl', 'waterFountain', 'catGrass'];
+      let dSlotIdx = 0;
+      for (const k of diningKinds) {
+        for (const f of all.filter((x) => x.kind === k)) {
+          const d = defs[k];
+          const pref = diningSlots[dSlotIdx % diningSlots.length] || { x: worldW - 26, y: 124 };
+          dSlotIdx++;
+          const pos = findFreeSpot(placedFloor, pref.x, pref.y, d.w, d.h, 6, worldW - 4, 114, 166, 8, 8);
+          placedFloor.push(applyPos(f, pos.x, pos.y));
+        }
+      }
+
+      const litterKinds = ['litterBox', 'smartLitter'];
+      let lIdx = 0;
+      for (const k of litterKinds) {
+        for (const f of all.filter((x) => x.kind === k)) {
+          const d = defs[k];
+          const wb = wingBounds[lIdx % wings];
+          const prefX = lIdx % 2 === 0 ? (wb.x1 - d.w - 4) : (wb.x1 - d.w - 32);
+          lIdx++;
+          const pos = findFreeSpot(placedFloor, prefX, 174, d.w, d.h, 4, worldW - 4, 168, C.HEIGHT - 2, 6, 4);
+          placedFloor.push(applyPos(f, pos.x, pos.y));
+        }
+      }
+
+      // 4) 休闲与娱乐家具（均匀错落分布到所有已解锁房间，绝不扎堆重叠！）
+      const playKinds = ['fishTank', 'table', 'catWheel', 'cactusScratcher', 'retroTv', 'miniPiano', 'cardboardBox', 'catTent', 'heater', 'plantStand'];
+      let pIdx = 0;
+      for (const k of playKinds) {
+        for (const f of all.filter((x) => x.kind === k)) {
+          const d = defs[k];
+          const wb = wingBounds[pIdx % wings];
+          const rowY = (pIdx % 3 === 0) ? 118 : (pIdx % 3 === 1 ? 146 : 170);
+          const colX = wb.x0 + 4 + ((Math.floor(pIdx / wings) % 3) * 28);
+          pIdx++;
+          const pos = findFreeSpot(placedFloor, colX, rowY, d.w, d.h, 4, worldW - 4, 112, C.HEIGHT - 2, 8, 8);
+          placedFloor.push(applyPos(f, pos.x, pos.y));
+        }
+      }
+
+      const nextLitter = this.furnitureLayout.litterBox || { x: 106, y: 174 };
+      const dx = nextLitter.x - prevLitter.x;
+      const dy = nextLitter.y - prevLitter.y;
+      for (const p of this.poops) { p.x = clamp(p.x + dx, 6, worldW - 6); p.y = clamp(p.y + dy, 114, C.HEIGHT - 6); }
+
+      this.syncFurnitureLayout();
+      if (!this.editMode) this.save();
+      if (Audio.furnPlace) Audio.furnPlace();
+      else Audio.click();
+      this._spawnSparkles(this.cameraX + 72, 132, 14);
+      this.toast('✨ 已一键智能摆好全屋家具！满意点「✅ 完成」保存，不满意点「❌ 取消」撤回~');
       this._notifyUI();
     }
 
     getHitFurniture(wx, wy) {
       const priority = [
         'catGrass', 'miniPiano', 'cactusScratcher', 'autoFeeder', 'smartLitter', 'catTent',
-        'retroTv', 'catWheel', 'plantStand', 'table', 'heater', 'litterBox', 'waterBowl',
+        'retroTv', 'catWheel', 'plantStand', 'table', 'heater', 'litterBox', 'waterFountain', 'waterBowl',
         'foodBowl', 'cardboardBox', 'fishTank', 'hammockPod', 'bookshelf', 'airCon', 'lamp',
         'catTree', 'cozyBed', 'sofa', 'rug',
       ];
@@ -1124,7 +1308,8 @@
       this.ownedCurtains = Object.keys(C.CURTAIN_STYLES || { linen_cream: 1 });
       this.ownedScreens = ['nylon_a', 'nylon_c', 'steel_a', 'steel_b', 'steel_c'];
       this.syncOutfitInventory();
-      this.water = C.WATER_FOUNTAIN_MAX || 400;
+      this.water = C.WATER_MAX;
+      this.waterFountainWater = C.WATER_FOUNTAIN_MAX || 400;
       this.autoFeederFood = C.AUTO_FEEDER_MAX || 400;
       this.airConMode = 'auto';
       this.airConOn = true;
@@ -1347,8 +1532,13 @@
           ? clamp(save.autoFeederFood, 0, C.AUTO_FEEDER_MAX || 400)
           : (C.AUTO_FEEDER_MAX || 400);
         this.water = typeof save.water === 'number'
-          ? clamp(save.water, 0, this.getWaterMax())
-          : (this.furniture.waterFountain ? (C.WATER_FOUNTAIN_MAX || 400) : 80);
+          ? clamp(save.water, 0, C.WATER_MAX)
+          : 80;
+        this.waterFountainWater = typeof save.waterFountainWater === 'number'
+          ? clamp(save.waterFountainWater, 0, C.WATER_FOUNTAIN_MAX || 400)
+          : (this.furniture.waterFountain && typeof save.water === 'number' && save.water > C.WATER_MAX
+            ? clamp(save.water, 0, C.WATER_FOUNTAIN_MAX || 400)
+            : (C.WATER_FOUNTAIN_MAX || 400));
         this.clawTrimTimer = typeof save.clawTrimTimer === 'number' ? Math.max(0, save.clawTrimTimer) : 0;
         this.litter = typeof save.litter === 'number' ? clamp(save.litter, 0, C.LITTER_MAX) : C.LITTER_MAX;
         this.litterLevels = (save.litterLevels && typeof save.litterLevels === 'object')
@@ -1460,6 +1650,7 @@
         food: Math.round(this.food),
         autoFeederFood: Math.round(Number.isFinite(this.autoFeederFood) ? this.autoFeederFood : (C.AUTO_FEEDER_MAX || 400)),
         water: Math.round(this.water),
+        waterFountainWater: Math.round(Number.isFinite(this.waterFountainWater) ? this.waterFountainWater : (C.WATER_FOUNTAIN_MAX || 400)),
         clawTrimTimer: Math.round(Number.isFinite(this.clawTrimTimer) ? this.clawTrimTimer : 0),
         litter: Math.round(Number.isFinite(this.litter) ? this.litter : C.LITTER_MAX),
         litterLevels: this.litterLevels || { base: C.LITTER_MAX },
@@ -1570,6 +1761,7 @@
       this.food = 75;
       this.autoFeederFood = C.AUTO_FEEDER_MAX || 400;
       this.water = 80;
+      this.waterFountainWater = C.WATER_FOUNTAIN_MAX || 400;
       this.clawTrimTimer = 0;
       this.litter = C.LITTER_MAX;
       this.litterLevels = { base: C.LITTER_MAX };
@@ -1584,6 +1776,7 @@
       this.catSlotExpands = 0;
       this.cameraX = 0;
       this.editMode = false;
+      this._editSnapshot = null;
       this.draggingFurnId = null;
       this.extraFurniture = [];
       this.hiddenBaseFurniture = {};
@@ -2092,7 +2285,7 @@
               this.ownedFurnitureCounts[pKind] = Math.max(1, this.ownedFurnitureCounts[pKind] || 0);
             }
           }
-          if (item.furnitureKey === 'waterFountain') this.water = C.WATER_FOUNTAIN_MAX || 400;
+          if (item.furnitureKey === 'waterFountain') this.waterFountainWater = C.WATER_FOUNTAIN_MAX || 400;
           if (item.furnitureKey === 'autoFeeder') {
             this.autoFeederFood = C.AUTO_FEEDER_MAX || 400;
             this.autoFeederEmptyNotified = false;
@@ -3260,17 +3453,19 @@
       }
     }
 
-    /** ⚡ 统计全屋所有喂食碗/自动喂食器/饮水机/猫砂盆需要补充的清单与总价，供「喂食弹窗一键买并加满」使用！ */
+    /** ⚡ 统计全屋所有喂食碗/自动喂食器/普通水碗/自动饮水机/猫砂盆需要补充的清单与总价，供「喂食弹窗一键买并加满」使用！ */
     getRefillAllSummary() {
       const hasBowl = this.getFurnitureCount('foodBowl') > 0;
       const hasAutoFeeder = this.getFurnitureCount('autoFeeder') > 0;
-      const isFountain = Boolean(this.furniture && this.furniture.waterFountain);
-      const wMax = this.getWaterMax();
+      const hasWaterBowl = this.getFurnitureCount('waterBowl') > 0;
+      const hasWaterFountain = this.getFurnitureCount('waterFountain') > 0;
       const afMax = this.getAutoFeederMax();
+      const wfMax = this.getWaterFountainMax();
 
       const needFoodBowl = (hasBowl || !hasAutoFeeder) && this.food < C.FOOD_MAX - 5;
       const needAutoFeeder = hasAutoFeeder && (this.autoFeederFood || 0) < afMax - 10;
-      const needWater = this.water < wMax - 5;
+      const needWaterBowl = (hasWaterBowl || !hasWaterFountain) && this.water < C.WATER_MAX - 5;
+      const needWaterFountain = hasWaterFountain && (this.waterFountainWater || 0) < wfMax - 10;
 
       this.syncLitterLevels && this.syncLitterLevels();
       const litVals = Object.values(this.litterLevels || { base: this.litter || 0 });
@@ -3282,22 +3477,23 @@
       const labels = [];
       if (needFoodBowl) { totalCost += C.FOOD_REFILL_COST; labels.push('猫粮碗'); }
       if (needAutoFeeder) { totalCost += (C.AUTO_FEEDER_REFILL_COST || 20); labels.push('自动喂食器'); }
-      if (needWater) { totalCost += (isFountain ? (C.WATER_FOUNTAIN_REFILL_COST || 12) : C.WATER_REFILL_COST); labels.push(isFountain ? '饮水机' : '水碗'); }
+      if (needWaterBowl) { totalCost += C.WATER_REFILL_COST; labels.push('普通水碗'); }
+      if (needWaterFountain) { totalCost += (C.WATER_FOUNTAIN_REFILL_COST || 12); labels.push('自动饮水机'); }
       if (needLitter) {
         if (!useLitterBag) totalCost += (C.LITTER_BAG_PRICE || 24);
         labels.push(useLitterBag ? '猫砂(用背包1袋)' : '猫砂盆/智能猫砂机');
       }
       return {
-        needFoodBowl, needAutoFeeder, needWater, needLitter, useLitterBag,
+        needFoodBowl, needAutoFeeder, needWaterBowl, needWaterFountain, needLitter, useLitterBag,
         totalCost, labels, anyNeed: labels.length > 0, minLitter: Math.round(minLitter),
       };
     }
 
-    /** ⚡ 一键购买并加满全屋所有猫粮碗、自动喂食器、饮水机与猫砂盆/智能猫砂机！ */
+    /** ⚡ 一键购买并加满全屋所有猫粮碗、自动喂食器、普通水碗、自动饮水机与猫砂盆/智能猫砂机！ */
     refillAllSupplies() {
       const s = this.getRefillAllSummary();
       if (!s.anyNeed) {
-        this.toast('✨ 全屋粮碗、自动喂食器、饮水机和猫砂盆都满满当当的，不需要补货啦~');
+        this.toast('✨ 全屋粮碗、自动喂食器、水碗、饮水机和猫砂盆都满满当当的，不需要补货啦~');
         return false;
       }
       if (this.coins < s.totalCost) {
@@ -3310,7 +3506,8 @@
         this.autoFeederFood = this.getAutoFeederMax();
         this.autoFeederEmptyNotified = false;
       }
-      if (s.needWater) this.water = this.getWaterMax();
+      if (s.needWaterBowl) this.water = C.WATER_MAX;
+      if (s.needWaterFountain) this.waterFountainWater = this.getWaterFountainMax();
       if (s.needLitter) {
         if (s.useLitterBag) this.inventory.litterBags = Math.max(0, (this.inventory.litterBags || 1) - 1);
         this.litter = C.LITTER_MAX;
@@ -3320,7 +3517,7 @@
         }
       }
       Audio.kibble();
-      if (s.needWater) Audio.water();
+      if (s.needWaterBowl || s.needWaterFountain) Audio.water();
       Platform.vibrateShort();
       this._spawnSparkles(this.cameraX + 72, 132, 14);
       this.spawnFloatingText(this.cameraX + 72, 118, `⚡ 一键补满全屋余量! (-💰${s.totalCost})`, '#72efdd');
@@ -3356,7 +3553,20 @@
     }
 
     getWaterMax() {
-      return this.furniture && this.furniture.waterFountain ? (C.WATER_FOUNTAIN_MAX || 400) : (C.WATER_MAX || 100);
+      return C.WATER_MAX || 100;
+    }
+
+    getWaterFountainMax() {
+      return C.WATER_FOUNTAIN_MAX || 400;
+    }
+
+    hasAnyWater() {
+      const hasBowl = this.getFurnitureCount('waterBowl') > 0;
+      const hasFountain = this.getFurnitureCount('waterFountain') > 0;
+      if (hasBowl && this.water > 0) return true;
+      if (hasFountain && (this.waterFountainWater || 0) > 0) return true;
+      if (!hasBowl && !hasFountain && this.water > 0) return true;
+      return false;
     }
 
     getAutoFeederMax() {
@@ -3468,15 +3678,17 @@
     }
 
     refillWater() {
-      const isFountain = Boolean(this.furniture.waterFountain);
-      const wMax = this.getWaterMax();
-      const cost = isFountain ? (C.WATER_FOUNTAIN_REFILL_COST || 12) : C.WATER_REFILL_COST;
+      if (this.getFurnitureCount('waterBowl') <= 0 && this.getFurnitureCount('waterFountain') > 0) {
+        return this.refillWaterFountain();
+      }
+      const wMax = C.WATER_MAX || 100;
+      const cost = C.WATER_REFILL_COST;
       if (this.water >= wMax - 5) {
-        this.toast(isFountain ? `💧 自动饮水机水箱还满满的（${Math.round(this.water)}/${wMax}ml）~` : '水碗里水还满满的~');
+        this.toast('💧 普通猫水碗里水还满满的~');
         return false;
       }
       if (this.coins < cost) {
-        this.toast(`猫币不够（${isFountain ? '加满 400ml 饮水机' : '换水'}需要 💰${cost}）`);
+        this.toast(`猫币不够（换水需要 💰${cost}）`);
         return false;
       }
       this.coins -= cost;
@@ -3484,9 +3696,38 @@
       Audio.water();
       Platform.vibrateShort();
       const waterSpot = C.SPOTS.waterBowl || { x: 116, y: 150 };
-      this._spawnSparkles(waterSpot.x + 6, waterSpot.y, 9);
-      this.spawnFloatingText(waterSpot.x + 6, waterSpot.y - 6, isFountain ? `💧 饮水机加满 ${wMax}ml!` : '💧 清凉净水满碗!', '#72efdd');
-      if (isFountain) this.toast(`💧 已将自动流动饮水机加满至 ${wMax}ml 超大水箱！`);
+      this._spawnSparkles(waterSpot.x + 6, waterSpot.y, 7);
+      this.spawnFloatingText(waterSpot.x + 6, waterSpot.y - 6, '💧 清凉净水满碗!', '#72efdd');
+      this.save();
+      this._notifyUI();
+      return true;
+    }
+
+    /** ⛲ 给独立大容量自动流动饮水机加满 400ml 超大水箱（普通水碗的 4 倍！） */
+    refillWaterFountain() {
+      if (this.getFurnitureCount('waterFountain') <= 0) {
+        this.toast('家里还没有摆放自动流动饮水机哦~');
+        return false;
+      }
+      const wfMax = this.getWaterFountainMax();
+      const cost = C.WATER_FOUNTAIN_REFILL_COST || 12;
+      if ((this.waterFountainWater || 0) >= wfMax - 10) {
+        this.toast(`⛲ 自动饮水机水箱还满满的（${Math.round(this.waterFountainWater)}/${wfMax}ml）~`);
+        return false;
+      }
+      if (this.coins < cost) {
+        this.toast(`猫币不够（加满 400ml 自动饮水机需要 💰${cost}）`);
+        return false;
+      }
+      this.coins -= cost;
+      this.waterFountainWater = wfMax;
+      Audio.water();
+      Platform.vibrateShort();
+      const wfItem = this.getAllFurnitureItems().find((f) => f.kind === 'waterFountain');
+      const wfPos = wfItem || (this.furnitureLayout && this.furnitureLayout.waterFountain) || { x: 92, y: 150 };
+      this._spawnSparkles(wfPos.x + 8, wfPos.y, 10);
+      this.spawnFloatingText(wfPos.x + 8, wfPos.y - 8, `⛲ 饮水机加满 ${wfMax}ml!`, '#72efdd');
+      this.toast(`⛲ 已将自动流动饮水机加满至 ${wfMax}ml 超大水箱！`);
       this.save();
       this._notifyUI();
       return true;
@@ -4329,7 +4570,11 @@
           this.refillFood();
           return;
         }
-        if (f.kind === 'waterBowl' && pxX >= f.x - 6 && pxX <= f.x + 22 && pxY >= f.y - 16 && pxY <= f.y + 12) {
+        if (f.kind === 'waterFountain' && pxX >= f.x - 6 && pxX <= f.x + 22 && pxY >= f.y - 16 && pxY <= f.y + 12) {
+          this.refillWaterFountain();
+          return;
+        }
+        if (f.kind === 'waterBowl' && pxX >= f.x - 6 && pxX <= f.x + 22 && pxY >= f.y - 10 && pxY <= f.y + 12) {
           this.refillWater();
           return;
         }
@@ -4987,6 +5232,9 @@
       } else if (type === 'food') {
         const withFood = slots.filter((sl) => (sl.isAutoFeeder ? (this.autoFeederFood || 0) > 0 : this.food > 0));
         if (withFood.length > 0) slots = withFood;
+      } else if (type === 'water') {
+        const withWater = slots.filter((sl) => (sl.isWaterFountain ? (this.waterFountainWater || 0) > 0 : this.water > 0));
+        if (withWater.length > 0) slots = withWater;
       }
       const freeSlots = slots.filter((sl) => !this._isStationSlotBusy(sl.id, cat.id));
       if (freeSlots.length > 0) {
@@ -5010,6 +5258,7 @@
         cat.stationFacing = bestSlot.facing || (cat.stationDir < 0 ? 'left' : 'right');
         cat.stationBoxUid = bestSlot.boxUid || bestSlot.stationId || 'base';
         cat.usingAutoFeeder = Boolean(bestSlot.isAutoFeeder);
+        cat.usingWaterFountain = Boolean(bestSlot.isWaterFountain);
         cat.pendingSmartLitterId = bestSlot.isSmartLitter ? bestSlot.smartLitterId : null;
         this._goToSpot(cat, { id: bestSlot.id, x: bestSlot.x, y: bestSlot.y, z: 0 }, targetState, 12);
         return true;
@@ -6189,11 +6438,19 @@
           cat.mood = clamp(cat.mood + 3.0 * dt, 0, 100);
         }
       } else if (cat.state === 'drink') {
-        const drinkAmt = Math.min(this.water, 18 * dt);
-        this.water = Math.max(0, this.water - drinkAmt * 0.55);
-        cat.thirst = clamp((cat.thirst || 50) + drinkAmt * 1.7, 0, 100);
-        if (!isDoraCat) cat.bladder = clamp(cat.bladder + drinkAmt * 0.22, 0, 100);
-        cat.mood = clamp(cat.mood + 2.5 * dt, 0, 100);
+        if (cat.usingWaterFountain) {
+          const drinkAmt = Math.min(this.waterFountainWater || 0, 18 * dt);
+          this.waterFountainWater = Math.max(0, (this.waterFountainWater || 0) - drinkAmt * 0.55);
+          cat.thirst = clamp((cat.thirst || 50) + drinkAmt * 1.7, 0, 100);
+          if (!isDoraCat) cat.bladder = clamp(cat.bladder + drinkAmt * 0.22, 0, 100);
+          cat.mood = clamp(cat.mood + 2.5 * dt, 0, 100);
+        } else {
+          const drinkAmt = Math.min(this.water, 18 * dt);
+          this.water = Math.max(0, this.water - drinkAmt * 0.55);
+          cat.thirst = clamp((cat.thirst || 50) + drinkAmt * 1.7, 0, 100);
+          if (!isDoraCat) cat.bladder = clamp(cat.bladder + drinkAmt * 0.22, 0, 100);
+          cat.mood = clamp(cat.mood + 2.5 * dt, 0, 100);
+        }
       } else if (cat.state === 'zoomies') {
         cat.energy = clamp(cat.energy - 4.0 * dt, 0, 100);
         cat.hunger = clamp(cat.hunger - 0.55 * dt, 0, 100);
@@ -7600,11 +7857,17 @@
             color: '#90e0ef',
           });
         }
-        if (this.water <= 0) {
+        const curWaterLeft = cat.usingWaterFountain ? (this.waterFountainWater || 0) : this.water;
+        if (curWaterLeft <= 0) {
+          if (this.hasAnyWater()) {
+            this._releaseSpot(cat);
+            this._sendCatToDrink(cat);
+            return;
+          }
           this._releaseSpot(cat);
           this._setBubble(cat, 'thirsty', 2.6);
           Audio.meow(cat.pitch, 'hungry');
-          this.toast(this.furniture.waterFountain
+          this.toast(cat.usingWaterFountain
             ? `${cat.name} 口渴了，自动饮水机水箱见底啦，快点它加水吧！`
             : `${cat.name} 口渴了，快点水碗换点清水吧！`);
           cat.state = 'sit';
@@ -7631,6 +7894,9 @@
           } else if (qType === 'food') {
             const withFood = slots.filter((sl) => (sl.isAutoFeeder ? (this.autoFeederFood || 0) > 0 : this.food > 0));
             if (withFood.length > 0) slots = withFood;
+          } else if (qType === 'water') {
+            const withWater = slots.filter((sl) => (sl.isWaterFountain ? (this.waterFountainWater || 0) > 0 : this.water > 0));
+            if (withWater.length > 0) slots = withWater;
           }
           const freeSlots = slots.filter((sl) => !this._isStationSlotBusy(sl.id, cat.id));
           if (freeSlots.length > 0) {
@@ -7642,6 +7908,7 @@
             cat.stationFacing = freeSlot.facing || (cat.stationDir < 0 ? 'left' : 'right');
             cat.stationBoxUid = freeSlot.boxUid || freeSlot.stationId || 'base';
             cat.usingAutoFeeder = Boolean(freeSlot.isAutoFeeder);
+            cat.usingWaterFountain = Boolean(freeSlot.isWaterFountain);
             cat.pendingSmartLitterId = freeSlot.isSmartLitter ? freeSlot.smartLitterId : null;
             this._goToSpot(cat, { id: freeSlot.id, x: freeSlot.x, y: freeSlot.y, z: 0 }, nextMap[qType] || 'eat', 12);
             return;
@@ -7982,7 +8249,13 @@
 
     _enterDrink(cat) {
       cat.pendingAction = null;
-      if (this.water > 0) {
+      const curWater = cat.usingWaterFountain ? (this.waterFountainWater || 0) : this.water;
+      if (curWater <= 0 && this.hasAnyWater()) {
+        this._releaseSpot(cat);
+        this._sendCatToDrink(cat);
+        return;
+      }
+      if (curWater > 0) {
         cat.state = 'drink';
         cat.drinkPrep = 0.9; // 先拍两下水面试温！
         cat.dir = cat.stationDir || 1;
@@ -7991,7 +8264,7 @@
         this._releaseSpot(cat);
         this._setBubble(cat, 'thirsty', 2.8);
         Audio.meow(cat.pitch, 'hungry');
-        this.toast(this.furniture.waterFountain
+        this.toast(cat.usingWaterFountain
           ? `${cat.name} 蹲在空饮水机前抗议：水箱见底啦，快加水！`
           : `${cat.name} 蹲在空水碗前抗议：快加水！`);
         cat.state = 'sit';

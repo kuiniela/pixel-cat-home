@@ -244,7 +244,10 @@
         dayBands = ['#313b4d', '#3a465b', '#445269', '#4f5e77', '#5a6a85', '#657692'];
         nightBands = ['#131824', '#192030', '#20293d', '#27324a', '#2e3b56', '#364463'];
       }
+      const winIdx = wx < 120 ? 0 : (wx < 220 ? 1 : 2);
+      const maxWinIdx = worldW >= 336 ? 2 : (worldW >= 240 ? 1 : 0);
       const sunsetBands = ['#d85d4d', '#ea7b52', '#f49959', '#f9b965', '#ffd478', '#ffe9a8'];
+      const antiSunsetBands = ['#6a6494', '#8f7ba6', '#c48ea0', '#e3a598', '#f3c59e', '#fce0b6'];
       const bandYs = [16, 22, 28, 34, 40, 45];
       const bandHs = [6, 6, 6, 6, 5, 5];
       const computedSky = [];
@@ -253,8 +256,16 @@
         if (dl.sunsetFactor > 0.04 && (weather === 'sunny' || weather === 'hot' || weather === 'cloudy')) {
           const sf = Math.min(1, dl.sunsetFactor);
           const duskFade = dl.nightFactor > 0.42 ? Math.min(1, (dl.nightFactor - 0.42) / 0.58) : 0;
-          const sunsetMix = sf * (1 - duskFade * 0.85) * (weather === 'cloudy' ? 0.65 : 0.96);
-          c = this._lerpColor(c, sunsetBands[bi], sunsetMix);
+          // 🧭 不同窗户呈现真实方位视角：日出东窗最炽金、西窗淡紫霞；黄昏西窗最炽橙金、东窗温柔紫粉背霞！
+          let dirStrength = 1.0;
+          if (maxWinIdx > 0) {
+            const isMorning = hour < 12;
+            const facingSun = isMorning ? (1 - winIdx / maxWinIdx) : (winIdx / maxWinIdx);
+            dirStrength = 0.52 + facingSun * 0.48;
+          }
+          const targetBand = (maxWinIdx > 0 && dirStrength < 0.72) ? antiSunsetBands[bi] : sunsetBands[bi];
+          const sunsetMix = sf * (1 - duskFade * 0.85) * (weather === 'cloudy' ? 0.65 : 0.96) * dirStrength;
+          c = this._lerpColor(c, targetBand, sunsetMix);
         }
         computedSky.push(c);
         this.px(wx + 2, bandYs[bi], 42, bandHs[bi], c);
@@ -263,7 +274,7 @@
       const skyMid = computedSky[2];
       const skyLow = computedSky[4];
 
-      // 🌞🌙 自然规律全屋单一日月轨迹（绝不三窗同时出三个太阳/月亮！手动预览黄昏时把唯一夕阳温柔落在当前视野窗！）
+      // 🌞🌙 自然规律全屋单一日月轨迹（绝不同时出现太阳和月亮，也绝不多个窗户同时重复看到太阳/月亮！）
       const spanLeft = 52;
       const spanRight = worldW >= 336 ? 306 : (worldW >= 240 ? 210 : 90);
       const spanW = Math.max(24, spanRight - spanLeft);
@@ -274,28 +285,15 @@
       this.ctx.rect(wx + 2, 16, 42, 34);
       this.ctx.clip();
 
-      // 单一太阳（06:00 东升 ~ 12:15 中天 ~ 18:30 西落；黄昏带温柔金光晕！）
+      // 单一太阳（06:00 东窗升起 → 12:15 中窗中天 → 18:30 西窗西落；严格只在对应方位的那 1 扇窗可见！）
       if (clearForAstro && hour >= 6.0 && hour <= 18.5) {
         const sp = Math.max(0, Math.min(1, (hour - 6.0) / 12.5));
-        let sunX = Math.round(spanLeft + sp * (spanW - 8));
-        let sunY = Math.round(41 - Math.sin(sp * Math.PI) * 23);
-        // 手动预览「黄昏」时，让全屋唯一夕阳正好悬在当前镜头所望窗户的地平线树梢上方！
-        if (game.timeMode === 'sunset') {
-          const winsAll = game.getWindowXs ? game.getWindowXs() : [50];
-          const camMid = (game.cameraX || 0) + 72;
-          let focusWx = winsAll[0];
-          let bestD = 1e9;
-          for (const w0 of winsAll) {
-            const d0 = Math.abs((w0 + 23) - camMid);
-            if (d0 < bestD) { bestD = d0; focusWx = w0; }
-          }
-          sunX = focusWx + 19;
-          sunY = 36;
-        }
-        if (sunX >= wx - 10 && sunX <= wx + 46) {
-          const isLowSun = sp < 0.14 || sp > 0.80 || game.timeMode === 'sunset';
+        const sunX = Math.round(spanLeft + sp * (spanW - 8));
+        const sunY = Math.round(41 - Math.sin(sp * Math.PI) * 23);
+        if (sunX >= wx - 8 && sunX <= wx + 46) {
+          const isLowSun = sp < 0.16 || sp > 0.80 || game.timeMode === 'sunset';
           if (isLowSun) {
-            this.px(sunX - 2, sunY - 1, 12, 10, 'rgba(255, 198, 102, 0.32)');
+            this.px(sunX - 2, sunY - 1, 12, 10, 'rgba(255, 198, 102, 0.34)');
             this.px(sunX - 1, sunY, 10, 8, 'rgba(255, 166, 66, 0.55)');
           }
           const outerC = weather === 'hot' ? '#ff7b00' : (isLowSun ? '#ff9f1c' : (weather === 'cloudy' ? 'rgba(255,240,190,0.68)' : '#ffb703'));
@@ -359,7 +357,7 @@
         this.px(cx2, 31, 7, 2, cloudC);
       }
 
-      // 🌳 窗外远景像素树冠剪影（白天翠绿 / 黄昏暖棕背光+金边 / 夜晚深蓝松林 / 下雪银白雪坡！）
+      // 🌳 不同窗户专属远景剪影（东窗：远山与小屋屋檐；中窗：公园连绵树冠；西窗：湖面反光与高松林！）
       if (weather === 'snow') {
         this.px(wx + 2, 46, 42, 4, '#e2f1ff');
         this.px(wx + 5, 44, 10, 3, '#f1f8ff');
@@ -372,15 +370,32 @@
           treeBase = dl.nightFactor >= 0.6 ? '#142030' : '#3d6e5c';
           treeTop = dl.nightFactor >= 0.6 ? '#1b2a3d' : '#2f5748';
         }
-        this.px(wx + 2, 46, 42, 4, treeBase);
-        this.px(wx + 5, 43, 9, 4, treeTop);
-        this.px(wx + 7, 42, 5, 2, treeTop);
-        this.px(wx + 17, 45, 7, 2, treeBase);
-        this.px(wx + 29, 44, 10, 3, treeTop);
-        this.px(wx + 31, 43, 6, 2, treeTop);
-        if (isSunsetScene && weather !== 'rain' && weather !== 'storm') {
-          this.px(wx + 7, 42, 5, 1, '#f4a261');
-          this.px(wx + 31, 43, 6, 1, '#f4a261');
+        if (winIdx === 0) {
+          // 东窗：远山丘陵 + 温暖小镇小红屋檐 + 树冠
+          this.px(wx + 2, 46, 42, 4, treeBase);
+          this.px(wx + 5, 43, 9, 4, treeTop);
+          this.px(wx + 7, 42, 5, 2, treeTop);
+          this.px(wx + 18, 44, 7, 4, dl.nightFactor >= 0.65 ? '#26344f' : '#d8c3a5');
+          this.px(wx + 17, 43, 9, 2, dl.nightFactor >= 0.65 ? '#3d2c3e' : '#c85a3a');
+          if (dl.nightFactor >= 0.55) this.px(wx + 20, 46, 2, 2, '#ffd166'); // 夜晚远屋小暖灯
+          this.px(wx + 29, 44, 10, 3, treeTop);
+          if (isSunsetScene && weather !== 'rain' && weather !== 'storm') this.px(wx + 7, 42, 5, 1, '#f4a261');
+        } else if (winIdx === 1) {
+          // 中窗：宽阔公园起伏树海
+          this.px(wx + 2, 46, 42, 4, treeBase);
+          this.px(wx + 4, 43, 12, 4, treeTop);
+          this.px(wx + 18, 42, 11, 5, treeTop);
+          this.px(wx + 31, 44, 11, 3, treeBase);
+          if (isSunsetScene && weather !== 'rain' && weather !== 'storm') this.px(wx + 20, 42, 7, 1, '#f4a261');
+        } else {
+          // 西窗：平静湖面晚霞倒影 + 高挑松柏林
+          const lakeC = dl.nightFactor >= 0.65 ? '#1b3152' : (isSunsetScene ? '#f4a261' : '#74c0fc');
+          this.px(wx + 2, 47, 42, 3, lakeC);
+          this.px(wx + 12, 48, 16, 1, isSunsetScene ? '#ffe680' : '#caf0f8');
+          this.px(wx + 3, 42, 4, 6, treeTop); this.px(wx + 4, 40, 2, 2, treeTop);
+          this.px(wx + 8, 44, 5, 4, treeBase);
+          this.px(wx + 34, 41, 4, 7, treeTop); this.px(wx + 35, 39, 2, 2, treeTop);
+          this.px(wx + 39, 43, 4, 5, treeBase);
         }
       }
 
@@ -4715,45 +4730,51 @@
       }
     }
 
-    /** 独立立式道具 5：饮水碗 / 自动流动饮水机（支持多台独立摆放！） */
+    /** 独立立式道具 5A：普通陶瓷猫水碗（100ml 容量，对标猫粮碗和猫砂盆！） */
     drawWaterBowl(game, t, posOverride = null) {
       const pos = posOverride || (game.furnitureLayout && game.furnitureLayout.waterBowl) || { x: 110, y: 153 };
       const waterX = pos.x;
       const waterY = pos.y;
-      if (game.furniture && game.furniture.waterFountain) {
-        const wMax = C.WATER_FOUNTAIN_MAX || 400;
-        const wRatio = Math.max(0, Math.min(1, (game.water || 0) / wMax));
-        const isEmpty = wRatio <= 0;
-        this.px(waterX, waterY - 2, 16, 10, isEmpty ? '#dee2e6' : '#e9ecef');
-        this.px(waterX + 2, waterY, 12, 5, '#2b2d42');
-        if (!isEmpty) {
-          const wh = Math.max(1, Math.round(wRatio * 5));
-          this.px(waterX + 2, waterY + 5 - wh, 12, wh, '#48cae4');
-          this.px(waterX + 4, waterY + 5 - wh, 4, 1, '#caf0f8');
-          this.px(waterX + 6, waterY - 6, 4, 6, '#adb5bd');
-          const drip = Math.floor(t * 7) % 2;
-          this.px(waterX + 7, waterY - 8 + drip, 2, 2, '#90e0ef');
-          this.px(waterX + 5, waterY - 4 + drip, 1, 4, '#90e0ef');
-          this.px(waterX + 10, waterY - 4 + drip, 1, 4, '#90e0ef');
-          this.px(waterX + 7, waterY + 6, 2, 1, wRatio <= 0.15 ? '#ffb703' : '#52b788');
-        } else {
-          // 自动饮水机空箱专属贴图：彻底干涸深灰空槽 + 干涩暗灰出水柱（零水流滴落！）+ 闪烁红灯 + 上方感叹号！
-          this.px(waterX + 3, waterY + 2, 10, 2, '#3a3f51');
-          this.px(waterX + 4, waterY + 3, 3, 1, '#495057');
-          this.px(waterX + 6, waterY - 6, 4, 6, '#8d99ae');
-          this.px(waterX + 7, waterY - 6, 2, 1, '#495057'); // 干涸出水口
-          this.px(waterX + 7, waterY + 6, 2, 1, Math.floor(t * 4.5) % 2 === 0 ? '#e63946' : '#ff8fa3');
-          this._drawAlertBadge(waterX + 8, waterY - 17, t);
-        }
+      this.px(waterX, waterY - 2, 16, 9, '#90e0ef');
+      this.px(waterX + 1, waterY, 14, 6, '#48cae4');
+      this.px(waterX + 2, waterY + 1, 12, 4, '#2b2d42');
+      if (game.water > 0) {
+        const wh = Math.max(2, Math.round((game.water / C.WATER_MAX) * 4));
+        this.px(waterX + 2, waterY + 5 - wh, 12, wh, '#4cc9f0');
+        this.px(waterX + 4, waterY + 5 - wh, 4, 1, '#caf0f8');
       } else {
-        this.px(waterX, waterY - 2, 16, 9, '#90e0ef');
-        this.px(waterX + 1, waterY, 14, 6, '#48cae4');
-        this.px(waterX + 2, waterY + 1, 12, 4, '#2b2d42');
-        if (game.water > 0) {
-          const wh = Math.max(2, Math.round((game.water / C.WATER_MAX) * 4));
-          this.px(waterX + 2, waterY + 5 - wh, 12, wh, '#4cc9f0');
-          this.px(waterX + 4, waterY + 5 - wh, 4, 1, '#caf0f8');
-        }
+        this._drawAlertBadge(waterX + 8, waterY - 12, t);
+      }
+    }
+
+    /** 独立立式道具 5B：自动流动饮水机（400ml 超大容量，与普通猫水碗彻底独立！） */
+    drawWaterFountain(game, t, posOverride = null) {
+      const pos = posOverride || (game.furnitureLayout && game.furnitureLayout.waterFountain) || { x: 92, y: 150 };
+      const waterX = pos.x;
+      const waterY = pos.y;
+      const wMax = C.WATER_FOUNTAIN_MAX || 400;
+      const wfVal = (game && typeof game.waterFountainWater === 'number') ? game.waterFountainWater : wMax;
+      const wRatio = Math.max(0, Math.min(1, wfVal / wMax));
+      const isEmpty = wRatio <= 0;
+      this.px(waterX, waterY - 2, 16, 10, isEmpty ? '#dee2e6' : '#e9ecef');
+      this.px(waterX + 2, waterY, 12, 5, '#2b2d42');
+      if (!isEmpty) {
+        const wh = Math.max(1, Math.round(wRatio * 5));
+        this.px(waterX + 2, waterY + 5 - wh, 12, wh, '#48cae4');
+        this.px(waterX + 4, waterY + 5 - wh, 4, 1, '#caf0f8');
+        this.px(waterX + 6, waterY - 6, 4, 6, '#adb5bd');
+        const drip = Math.floor(t * 7) % 2;
+        this.px(waterX + 7, waterY - 8 + drip, 2, 2, '#90e0ef');
+        this.px(waterX + 5, waterY - 4 + drip, 1, 4, '#90e0ef');
+        this.px(waterX + 10, waterY - 4 + drip, 1, 4, '#90e0ef');
+        this.px(waterX + 7, waterY + 6, 2, 1, wRatio <= 0.15 ? '#ffb703' : '#52b788');
+      } else {
+        this.px(waterX + 3, waterY + 2, 10, 2, '#3a3f51');
+        this.px(waterX + 4, waterY + 3, 3, 1, '#495057');
+        this.px(waterX + 6, waterY - 6, 4, 6, '#8d99ae');
+        this.px(waterX + 7, waterY - 6, 2, 1, '#495057');
+        this.px(waterX + 7, waterY + 6, 2, 1, Math.floor(t * 4.5) % 2 === 0 ? '#e63946' : '#ff8fa3');
+        this._drawAlertBadge(waterX + 8, waterY - 17, t);
       }
     }
 
@@ -4995,6 +5016,8 @@
           queue.push({ sortY: f.y + 6, z: 0, draw: () => this.drawFoodBowl(game, t, pos) });
         } else if (f.kind === 'waterBowl') {
           queue.push({ sortY: f.y + 6, z: 0, draw: () => this.drawWaterBowl(game, t, pos) });
+        } else if (f.kind === 'waterFountain') {
+          queue.push({ sortY: f.y + 6, z: 0, draw: () => this.drawWaterFountain(game, t, pos) });
         } else if (f.kind === 'litterBox') {
           queue.push({ sortY: f.y + 18, z: 0, draw: () => this.drawLitterFrontLip(game, pos) });
         } else if (f.kind === 'bookshelf') {
@@ -5157,6 +5180,10 @@
     } else if (iconKey === 'fountain') {
       p(7, 17, 18, 9, '#e9ecef'); p(9, 15, 14, 4, '#48cae4'); p(14, 9, 4, 7, '#adb5bd');
       p(15, 7, 2, 3, '#90e0ef'); p(12, 11, 2, 5, '#90e0ef'); p(18, 11, 2, 5, '#90e0ef');
+    } else if (iconKey === 'water_bowl') {
+      // 💧 普通陶瓷猫水碗 32x32 像素图标
+      p(6, 15, 20, 10, '#90e0ef'); p(7, 17, 18, 7, '#48cae4');
+      p(8, 16, 16, 5, '#00b4d8'); p(10, 17, 7, 2, '#caf0f8'); p(14, 9, 4, 4, '#4cc9f0'); p(15, 7, 2, 2, '#90e0ef');
     } else if (iconKey === 'sofa') {
       p(4, 12, 24, 13, '#e6ccb2'); p(6, 9, 20, 5, '#f5ebe0'); p(7, 15, 18, 7, '#fffaf3');
       p(8, 12, 5, 4, '#ffcad4'); p(19, 12, 5, 4, '#bde0fe');

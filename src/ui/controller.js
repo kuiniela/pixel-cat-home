@@ -40,7 +40,8 @@
     const btnPanRight = document.getElementById('btnPanRight');
     const editToolbar = document.getElementById('editToolbar');
     const editToolbarHint = document.getElementById('editToolbarHint');
-    const btnResetLayout = document.getElementById('btnResetLayout');
+    const btnSmartArrange = document.getElementById('btnSmartArrange');
+    const btnCancelEdit = document.getElementById('btnCancelEdit');
     const btnDoneEdit = document.getElementById('btnDoneEdit');
     const btnWeatherQuick = document.getElementById('btnWeatherQuick');
     const btnSeasonWeather = document.getElementById('btnSeasonWeather');
@@ -465,8 +466,7 @@
         if (wasDraggingFurn) {
           game.draggingFurnId = null;
           if (didDragFurnMove && Audio.furnPlace) Audio.furnPlace();
-          game.save();
-          if (editToolbarHint) editToolbarHint.textContent = '🛠️ 拖动摆设 · 长按家具可删除';
+          if (editToolbarHint) editToolbarHint.textContent = '🛠️ 拖动摆设 · 长按可删除（点完成保存）';
         }
         didDragFurnMove = false;
         syncHUD();
@@ -495,10 +495,16 @@
       if (game.wandMode) game.updateWandPos((game.cameraX || 0) + 72, 144, false);
     });
 
-    // 快捷滑屏箭头 & 装修按钮
-    if (btnEditLayout) btnEditLayout.onclick = () => { game.toggleEditMode(); };
-    if (btnDoneEdit) btnDoneEdit.onclick = () => { game.toggleEditMode(false); };
-    if (btnResetLayout) btnResetLayout.onclick = () => { game.resetFurnitureLayout(); };
+    // 快捷滑屏箭头 & 装修按钮（仅点「✅ 完成」才保存，点「❌ 取消」撤回本次全部装修修改！）
+    if (btnEditLayout) {
+      btnEditLayout.onclick = () => {
+        if (!game.editMode) game.toggleEditMode(true);
+        else game.toast('请点击上方「✅ 完成」保存装修，或「❌ 取消」撤回修改~');
+      };
+    }
+    if (btnDoneEdit) btnDoneEdit.onclick = () => { game.confirmEditMode(); };
+    if (btnCancelEdit) btnCancelEdit.onclick = () => { game.cancelEditMode(); };
+    if (btnSmartArrange) btnSmartArrange.onclick = () => { game.smartAutoArrangeFurniture(); };
     if (btnPanLeft) {
       btnPanLeft.onclick = () => {
         Audio.click();
@@ -701,12 +707,14 @@
 
       const hasBowl = game.getFurnitureCount ? game.getFurnitureCount('foodBowl') > 0 : true;
       const hasAutoFeeder = game.getFurnitureCount ? game.getFurnitureCount('autoFeeder') > 0 : false;
+      const hasWaterBowl = game.getFurnitureCount ? game.getFurnitureCount('waterBowl') > 0 : true;
+      const hasWaterFountain = game.getFurnitureCount ? game.getFurnitureCount('waterFountain') > 0 : false;
       const afMax = game.getAutoFeederMax ? game.getAutoFeederMax() : (C.AUTO_FEEDER_MAX || 400);
       const afCur = Math.round(Number.isFinite(game.autoFeederFood) ? game.autoFeederFood : afMax);
-      const isFountain = Boolean(game.furniture && game.furniture.waterFountain);
-      const wMax = game.getWaterMax ? game.getWaterMax() : C.WATER_MAX;
+      const wfMax = game.getWaterFountainMax ? game.getWaterFountainMax() : (C.WATER_FOUNTAIN_MAX || 400);
+      const wfCur = Math.round(Number.isFinite(game.waterFountainWater) ? game.waterFountainWater : wfMax);
+      const wMax = C.WATER_MAX || 100;
       const wCur = Math.round(Number.isFinite(game.water) ? game.water : 0);
-      const wCost = isFountain ? (C.WATER_FOUNTAIN_REFILL_COST || 12) : C.WATER_REFILL_COST;
       const refillAll = game.getRefillAllSummary ? game.getRefillAllSummary() : { anyNeed: false, totalCost: 0, labels: [], minLitter: Math.round(game.litter || 100) };
       const litBags = (game.inventory && game.inventory.litterBags) || 0;
       const litBtnLabel = refillAll.minLitter >= 95
@@ -782,13 +790,24 @@
               <button id="btnModalRefillAutoFeeder" class="mini-btn ${afCur < afMax - 10 ? 'primary' : ''}">${afCur >= afMax - 10 ? '粮仓已满' : `加满 💰${C.AUTO_FEEDER_REFILL_COST || 20}`}</button>
             </div>
           ` : ''}
-          <div class="card-item">
-            <div class="card-left">
-              <div class="card-title">💧 ${isFountain ? '自动流动饮水机' : '日常清水碗'}（${wCur}/${wMax}ml）</div>
-              <div class="card-sub">${isFountain ? '4 倍超大水箱活水循环，画布点击也可直接购买补满~' : '换上清凉鲜水，猫猫喝前还会伸爪拍两下水面'}</div>
+          ${hasWaterBowl || !hasWaterFountain ? `
+            <div class="card-item">
+              <div class="card-left">
+                <div class="card-title">💧 普通猫水碗（${wCur}/${wMax}ml）</div>
+                <div class="card-sub">经典陶瓷水碗，画布点击也可直接换满清凉鲜水</div>
+              </div>
+              <button id="btnModalRefillWater" class="mini-btn ${wCur < wMax - 5 ? 'primary' : ''}">${wCur >= wMax - 5 ? '水碗已满' : `加水 💰${C.WATER_REFILL_COST}`}</button>
             </div>
-            <button id="btnModalRefillWater" class="mini-btn ${wCur < wMax - 5 ? 'primary' : ''}">${wCur >= wMax - 5 ? '水箱已满' : `加水 💰${wCost}`}</button>
-          </div>
+          ` : ''}
+          ${hasWaterFountain ? `
+            <div class="card-item">
+              <div class="card-left">
+                <div class="card-title">⛲ 自动流动饮水机（${wfCur}/${wfMax}ml）</div>
+                <div class="card-sub">4 倍超大活水水箱！与普通水碗独立，画布点击也可直接购买加满</div>
+              </div>
+              <button id="btnModalRefillFountain" class="mini-btn ${wfCur < wfMax - 10 ? 'primary' : ''}">${wfCur >= wfMax - 10 ? '水箱已满' : `加满 💰${C.WATER_FOUNTAIN_REFILL_COST || 12}`}</button>
+            </div>
+          ` : ''}
           <div class="card-item">
             <div class="card-left">
               <div class="card-title">🪨 猫砂盆 / 智能猫砂机（最低余砂 ${refillAll.minLitter}%）</div>
@@ -811,6 +830,8 @@
       if (btnAF) btnAF.onclick = () => { if (game.refillAutoFeeder()) closeModal(); };
       const btnW = document.getElementById('btnModalRefillWater');
       if (btnW) btnW.onclick = () => { if (game.refillWater()) closeModal(); };
+      const btnWF = document.getElementById('btnModalRefillFountain');
+      if (btnWF) btnWF.onclick = () => { if (game.refillWaterFountain()) closeModal(); };
       const btnL = document.getElementById('btnModalRefillLitter');
       if (btnL) btnL.onclick = () => {
         const ok = (game.inventory && game.inventory.litterBags > 0) ? game.pourLitter() : game.quickBuyAndPourLitter();
