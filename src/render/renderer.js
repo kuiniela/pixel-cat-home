@@ -437,32 +437,12 @@
           }
         }
       };
-      drawLampAt((L.lamp || { x: 55 }).x);
+      if (!game.isFurniturePlaced || game.isFurniturePlaced('lamp')) {
+        drawLampAt((L.lamp || { x: 55 }).x);
+      }
       for (const ef of game.extraFurniture || []) { if (ef.kind === 'lamp') drawLampAt(ef.x); }
 
-      // === 商店家具：珊瑚绒像素大床（基础件 + 额外加购大床！） ===
-      const drawBedAt = (bx, by) => {
-        this.px(bx, by - 7, 36, 9, '#7f4f24');
-        this.px(bx + 2, by - 5, 32, 6, '#9c6644');
-        this.px(bx, by + 2, 36, 22, '#fff8f0');
-        this.px(bx + 3, by + 3, 13, 6, '#ffffff');
-        this.px(bx + 20, by + 3, 13, 6, '#ffffff');
-        this.px(bx + 4, by + 4, 11, 4, '#ffe5ec');
-        this.px(bx + 21, by + 4, 11, 4, '#e0fbfc');
-        this.px(bx + 1, by + 10, 34, 14, '#e58e8e');
-        this.px(bx + 1, by + 10, 34, 3, '#f7c6c6');
-        this.px(bx + 3, by + 15, 30, 1, '#d67676');
-        this.px(bx + 1, by + 24, 3, 5, '#582f0e');
-        this.px(bx + 32, by + 24, 3, 5, '#582f0e');
-        this.px(bx + 4, by + 24, 28, 5, 'rgba(26, 14, 8, 0.56)');
-      };
-      if (game.furniture && game.furniture.cozyBed) {
-        const bedP = L.cozyBed || { x: 58, y: 86 };
-        drawBedAt(bedP.x, bedP.y);
-      }
-      for (const ef of game.extraFurniture || []) { if (ef.kind === 'cozyBed') drawBedAt(ef.x, ef.y); }
-
-      // === 中心编织地毯（基础件 + 额外加购地毯！） ===
+      // === 中心编织地毯（基础件 + 额外加购地毯！沙发与大床移入下方 Y 轴排序队列以实现完美暗中观察遮挡！） ===
       const drawRugAt = (rx, ry) => {
         this.px(rx, ry, 56, 30, '#e9c46a');
         this.px(rx + 4, ry - 3, 48, 36, '#e9c46a');
@@ -470,42 +450,11 @@
         this.px(rx + 10, ry + 6, 36, 18, '#e76f51');
         this.px(rx + 14, ry + 9, 28, 12, '#f4d58d');
       };
-      const rugP = L.rug || { x: 42, y: 132 };
-      drawRugAt(rugP.x, rugP.y);
+      if (!game.isFurniturePlaced || game.isFurniturePlaced('rug')) {
+        const rugP = L.rug || { x: 42, y: 132 };
+        drawRugAt(rugP.x, rugP.y);
+      }
       for (const ef of game.extraFurniture || []) { if (ef.kind === 'rug') drawRugAt(ef.x, ef.y); }
-
-      // === 毛绒大沙发 (基础件 + 额外加购沙发！) ===
-      const isCream = game.furniture && game.furniture.creamSofa;
-      const sofaDur = (game.durability && typeof game.durability.sofa === 'number') ? game.durability.sofa : 100;
-      const drawSofaAt = (sx, sy) => {
-        this.px(sx, sy, 46, 25, isCream ? '#e6ccb2' : '#d66853');
-        this.px(sx + 2, sy - 4, 42, 8, isCream ? '#f5ebe0' : '#e07a5f');
-        this.px(sx, sy + 7, 6, 18, isCream ? '#d5bdaf' : '#b8503d');
-        this.px(sx + 40, sy + 7, 6, 18, isCream ? '#d5bdaf' : '#b8503d');
-        this.px(sx + 6, sy + 9, 34, 12, isCream ? '#fffaf3' : '#f29e86');
-        this.px(sx + 23, sy + 9, 1, 12, isCream ? '#d5bdaf' : '#d66853');
-        if (isCream) {
-          this.px(sx + 7, sy + 2, 7, 6, '#ffcad4');
-          this.px(sx + 32, sy + 2, 7, 6, '#bde0fe');
-        }
-        this.px(sx + 1, sy + 25, 3, 4, '#582f0e');
-        this.px(sx + 42, sy + 25, 3, 4, '#582f0e');
-        this.px(sx + 4, sy + 25, 38, 4, 'rgba(26, 14, 8, 0.54)');
-        if (sofaDur < 62) {
-          this.px(sx + 40, sy + 11, 5, 1, '#fff3d6');
-          this.px(sx + 41, sy + 14, 4, 1, '#6b2c20');
-          this.px(sx + 39, sy + 17, 5, 1, '#fff3d6');
-          this.px(sx + 44, sy + 19, 2, 2, isCream ? '#f5ebe0' : '#f29e86');
-        }
-        if (sofaDur < 32) {
-          this.px(sx + 6, sy + 12, 6, 1, '#6b2c20');
-          this.px(sx + 7, sy + 15, 5, 1, '#fff3d6');
-          this.px(sx + 27, sy + 13, 5, 1, '#6b2c20');
-        }
-      };
-      const sofaP = L.sofa || { x: 8, y: 84 };
-      drawSofaAt(sofaP.x, sofaP.y);
-      for (const ef of game.extraFurniture || []) { if (ef.kind === 'sofa') drawSofaAt(ef.x, ef.y); }
 
       // === 多层高猫爬架 (基础件 + 额外加购猫爬架！) ===
       const isCastle = game.furniture && game.furniture.castleTree;
@@ -542,7 +491,9 @@
           this.px(tx - 1 + ballSw, 81, 3, 3, '#ff8fab');
         }
       };
-      drawTreeAt((L.catTree || { x: 102 }).x);
+      if (!game.isFurniturePlaced || game.isFurniturePlaced('catTree')) {
+        drawTreeAt((L.catTree || { x: 102 }).x);
+      }
       for (const ef of game.extraFurniture || []) { if (ef.kind === 'catTree') drawTreeAt(ef.x); }
 
       // === 打翻在地上的水渍 ===
@@ -1394,7 +1345,7 @@
       const indoorTemp = game.getIndoorTemp ? game.getIndoorTemp() : 22;
       let { body, stripe, belly, ear, eye } = cat.palette;
 
-      // 👀 V0.7.0 重绘：真实家具自然遮挡半个完整猫头暗中观察（鼻在内缘居中，无内侧黑边缝隙，无莫名下巴！）
+      // 👀 V0.7.0 重绘 + 严格家具边沿裁切：只有家具真实在身边才画半脸，并精准沿家具边缘 clip 绝不漏出隐藏半脸！
       if (cat.state === 'peek_behind') {
         const edgeX = Math.round(cat.x);
         const py0 = Math.round(cat.y);
@@ -1455,7 +1406,14 @@
           }
           this.px(hx + 3, py0 + 4, 2, 1, '#ff9ebb');
         }
+        // 严格沿家具立边裁切，确保隐藏那半张脸绝不漏到空地上！
+        this.ctx.save();
+        this.ctx.beginPath();
+        if (side > 0) this.ctx.rect(edgeX, py0 - 10, 24, 26);
+        else this.ctx.rect(edgeX - 24, py0 - 10, 24, 26);
+        this.ctx.clip();
         this._endCatBuffer(true);
+        this.ctx.restore();
         return;
       }
 
@@ -1540,10 +1498,11 @@
         this.px(gx + 1, oy + 9, 10, 1, 'rgba(255, 230, 167, 0.8)');
       }
 
-      // 🌟 隐藏款「未来蓝胖子(机器猫)」全状态走专属像素绘师 + 统一 1px 像素黑边！
+      // 🌟 隐藏款「未来蓝胖子(机器猫)」全状态走专属像素绘师 + 穿戴套装 + 统一 1px 像素黑边！
       if (meta.specialDora) {
         this._beginCatBuffer(gx, oy);
         this.drawDoraemon(cat, gx, oy, squishY, t);
+        this.drawCatOutfit(cat, gx, oy, squishY, t);
         if (game.getAlphaCatId && game.getAlphaCatId() === cat.id && cat.state !== 'sleep') {
           this.px(gx + 4, oy - 9, 5, 2, '#ffd166');
           this.px(gx + 4, oy - 10, 1, 1, '#ffd166');
@@ -1557,10 +1516,11 @@
         return;
       }
 
-      // 🐼 隐藏款「国宝大熊猫(滚滚)」全状态走专属像素绘师 + 统一 1px 像素黑边！
+      // 🐼 隐藏款「国宝大熊猫(滚滚)」全状态走专属像素绘师 + 穿戴套装 + 统一 1px 像素黑边！
       if (meta.specialPanda) {
         this._beginCatBuffer(gx, oy);
         this.drawPanda(cat, gx, oy, squishY, t);
+        this.drawCatOutfit(cat, gx, oy, squishY, t);
         if (game.getAlphaCatId && game.getAlphaCatId() === cat.id && cat.state !== 'sleep') {
           this.px(gx + 4, oy - 9, 5, 2, '#ffd166');
           this.px(gx + 4, oy - 10, 1, 1, '#ffd166');
@@ -1574,13 +1534,14 @@
         return;
       }
 
-      // 🌟 7 大全新隐藏限定款（加菲猫 / 凯蒂猫 / 罗小黑 / 招财猫 / 露娜 / 小起 / 龙猫）全状态走专属像素绘师！
+      // 🌟 7 大全新隐藏限定款（加菲猫 / 凯蒂猫 / 罗小黑 / 招财猫 / 露娜 / 小起 / 龙猫）全状态走专属像素绘师 + 穿戴套装！
       if (
         meta.specialGarfield || meta.specialKitty || meta.specialXiaohei ||
         meta.specialManeki || meta.specialLuna || meta.specialChi || meta.specialTotoro
       ) {
         this._beginCatBuffer(gx, oy);
         this.drawLegendSpecial(cat, gx, oy, squishY, game, t);
+        this.drawCatOutfit(cat, gx, oy, squishY, t);
         if (game.getAlphaCatId && game.getAlphaCatId() === cat.id && cat.state !== 'sleep') {
           const cy = meta.specialTotoro ? oy - 12 : oy - 9;
           this.px(gx + 4, cy, 5, 2, '#ffd166');
@@ -2474,42 +2435,8 @@
         }
       }
 
-      // 🧣 V0.7.0 猫猫穿戴套装贴图层（围巾 / 领结 / 草莓披风 / 霸总墨镜 / 星空巫师帽 / 暖冬毛衣）
-      if (cat.outfitId && cat.state !== 'sleep' && cat.state !== 'belly_up' && cat.state !== 'side_stretch' && cat.state !== 'grapple') {
-        const oid = cat.outfitId;
-        const isFront = (cat.state === 'sit' || cat.state === 'loaf' || cat.state === 'wait_queue' || cat.state === 'beg' || cat.state === 'watch_tv' || cat.state === 'play_piano' || cat.state === 'eat_grass' || cat.state === 'mouse_release' || cat.state === 'groom' || cat.state === 'cuddle' || cat.state === 'sniff_greet' || cat.state === 'play_perch');
-        const headX = isFront ? gx + 2 : (cat.dir < 0 ? gx - 1 : gx + 7);
-        const headY = isFront ? (oy - 1 + squishY) : (oy + squishY);
-        if (oid === 'red_scarf') {
-          this.px(gx + 2, oy + 3 + squishY, 8, 2, '#e63946');
-          this.px(gx + 3, oy + 3 + squishY, 2, 1, '#ffffff');
-          this.px(gx + 7, oy + 3 + squishY, 2, 1, '#ffffff');
-          this.px(gx + 8, oy + 5 + squishY, 2, 2, '#e63946');
-        } else if (oid === 'bowtie') {
-          this.px(gx + 3, oy + 3 + squishY, 2, 2, '#e63946');
-          this.px(gx + 7, oy + 3 + squishY, 2, 2, '#e63946');
-          this.px(gx + 5, oy + 3 + squishY, 2, 2, '#ff8fa3');
-        } else if (oid === 'berry_cape') {
-          this.px(gx + 2, oy + 3 + squishY, 8, 2, '#52b788');
-          this.px(gx + 1, oy + 4 + squishY, 10, 4, '#e63946');
-          this.px(gx + 3, oy + 5 + squishY, 1, 1, '#ffe6a7');
-          this.px(gx + 6, oy + 6 + squishY, 1, 1, '#ffe6a7');
-          this.px(gx + 8, oy + 5 + squishY, 1, 1, '#ffe6a7');
-        } else if (oid === 'stripe_sweater') {
-          this.px(gx + 2, oy + 3 + squishY, 8, 5 - squishY, '#e07a5f');
-          this.px(gx + 2, oy + 4 + squishY, 8, 1, '#fff3d6');
-          this.px(gx + 2, oy + 6 + squishY, 8, 1, '#f4a261');
-        } else if (oid === 'cool_shades') {
-          this.px(headX + 1, headY + 2, 6, 2, '#111111');
-          this.px(headX + 2, headY + 2, 1, 1, '#90e0ef');
-          this.px(headX + 5, headY + 2, 1, 1, '#90e0ef');
-        } else if (oid === 'wizard_hat') {
-          this.px(headX - 1, headY - 1, 8, 1, '#5a189a');
-          this.px(headX + 1, headY - 3, 4, 2, '#7b2cbf');
-          this.px(headX + 2, headY - 5, 2, 2, '#5a189a');
-          this.px(headX + 2, headY - 2, 2, 1, '#ffd166');
-        }
-      }
+      // 🧣 统一精准全姿态穿戴套装层（自动按当前动作锚点精准贴合头/眼/颈/身！）
+      this.drawCatOutfit(cat, gx, oy, squishY, t);
 
       // 领地老大专属迷你金皇冠 👑
       if (game.getAlphaCatId && game.getAlphaCatId() === cat.id && cat.state !== 'sleep') {
@@ -2536,6 +2463,171 @@
       // 头顶心情/状态气泡
       if (cat.bubble) {
         this.drawBubble(gx + 1, oy - 13, cat.bubble, t);
+      }
+    }
+
+    /**
+     * 🧣 全猫全姿态精准穿戴系统（同时支持普通猫 + 全部 10 位隐藏款，并在坐/走/跑/吃/站/揣手/伸腰/睡觉等所有动作下严丝合缝贴合头/眼/颈/身！）
+     */
+    _getOutfitAnchor(cat, gx, oy, squishY, t) {
+      const st = cat.state;
+      const meta = cat.breedMeta || {};
+      const by = oy + squishY;
+      const flip = cat.dir < 0;
+      const isLying = (st === 'sleep' || st === 'belly_up' || st === 'side_stretch' || st === 'catnip_high' || st === 'grapple');
+
+      // 1) 隐藏款专属精准骨骼锚点
+      if (meta.specialDora) {
+        if (isLying) return { lying: true, bodyX: gx + 8, bodyY: oy + 1, bodyW: 6, bodyH: 6, neckX: gx + 7, neckY: oy + 1, verticalNeck: true };
+        return { headX: gx + 1, headY: by - 6, headW: 10, eyeY: by - 4, neckX: gx + 2, neckY: by + 2, neckW: 8, bodyX: gx + 2, bodyY: by + 2, bodyW: 8, bodyH: 6 - squishY };
+      }
+      if (meta.specialPanda) {
+        if (st === 'panda_roll' || st === 'zoomies' || st === 'catnip_high' || st === 'play_chase' || st === 'play_run') return { hidden: true };
+        if (isLying) return { lying: true, bodyX: gx + 3, bodyY: by + 2, bodyW: 9, bodyH: 5, neckX: gx + 3, neckY: by + 2, verticalNeck: true };
+        return { headX: gx + 1, headY: by - 6, headW: 11, eyeY: by - 3, neckX: gx + 2, neckY: by + 2, neckW: 9, bodyX: gx + 2, bodyY: by + 2, bodyW: 9, bodyH: 6 - squishY };
+      }
+      if (meta.specialTotoro) {
+        if (isLying) return { lying: true, bodyX: gx + 4, bodyY: by, bodyW: 10, bodyH: 7, neckX: gx + 4, neckY: by + 1, verticalNeck: true };
+        return { headX: gx + 1, headY: by - 3, headW: 10, eyeY: by - 2, neckX: gx + 1, neckY: by + 1, neckW: 10, bodyX: gx + 1, bodyY: by + 1, bodyW: 10, bodyH: 7 - squishY };
+      }
+      if (meta.specialGarfield || meta.specialKitty || meta.specialManeki) {
+        if (isLying) return { lying: true, bodyX: gx + 4, bodyY: by + 2, bodyW: 9, bodyH: 6, neckX: gx + 4, neckY: by + 2, verticalNeck: true };
+        return { headX: gx + 1, headY: by - 6, headW: 10, eyeY: by - 3, neckX: gx + 2, neckY: by + 2, neckW: 8, bodyX: gx + 2, bodyY: by + 2, bodyW: 8, bodyH: 6 - squishY };
+      }
+      if (meta.specialXiaohei || meta.specialLuna) {
+        if (isLying) return { lying: true, bodyX: gx + 2, bodyY: by + 3, bodyW: 8, bodyH: 5 };
+        return { headX: gx + 2, headY: by - 4, headW: 8, eyeY: by - 1, neckX: gx + 3, neckY: by + 2, neckW: 6, bodyX: gx + 3, bodyY: by + 2, bodyW: 6, bodyH: 6 - squishY };
+      }
+      if (meta.specialChi) {
+        if (isLying) return { lying: true, bodyX: gx + 2, bodyY: by + 4, bodyW: 8, bodyH: 5 };
+        return { headX: gx + 2, headY: by - 2, headW: 8, eyeY: by, neckX: gx + 3, neckY: by + 4, neckW: 6, bodyX: gx + 3, bodyY: by + 4, bodyW: 6, bodyH: 5 - squishY };
+      }
+      if (meta.specialTom) {
+        if (isLying) return { lying: true, bodyX: gx + 2, bodyY: oy + 3, bodyW: 9, bodyH: 5 };
+      }
+
+      // 2) 普通猫 / 汤姆猫 全姿态精准锚点
+      if (isLying) {
+        return { lying: true, bodyX: gx + 2, bodyY: oy + 3, bodyW: 9, bodyH: 5 };
+      }
+      if (st === 'stand' || st === 'watch_bird' || st === 'scratch_furn') {
+        return { headX: gx + 3, headY: oy - 5, headW: 6, eyeY: oy - 3, neckX: gx + 3, neckY: oy, neckW: 6, bodyX: gx + 3, bodyY: oy, bodyW: 6, bodyH: 7 };
+      }
+      if (st === 'sit' || st === 'wait_queue' || st === 'beg' || st === 'poop' || st === 'cuddle' || st === 'sniff_greet' || st === 'play_perch' || st === 'watch_tv' || st === 'play_piano' || st === 'eat_grass' || st === 'mouse_release' || st === 'groom' || st === 'chew_pause') {
+        return { headX: gx + 2, headY: by - 1, headW: 8, eyeY: by + 1, neckX: gx + 2, neckY: by + 3, neckW: 8, bodyX: gx + 2, bodyY: by + 3, bodyW: 8, bodyH: 5 - squishY };
+      }
+      if (st === 'loaf' || st === 'shiver' || st === 'warm_heater' || st === 'knead' || st === 'bury' || st === 'stress' || st === 'sick') {
+        return { headX: gx + 1, headY: oy - 1, headW: 7, eyeY: oy + 1, neckX: gx + 2, neckY: oy + 3, neckW: 8, bodyX: gx + 1, bodyY: oy + 3, bodyW: 10, bodyH: 5 };
+      }
+      if (st === 'eat' || st === 'drink') {
+        const f = cat.stationFacing || (flip ? 'left' : 'right');
+        const dip = Math.floor(t * 6) % 2;
+        if (f === 'down') return { headX: gx + 2, headY: oy + 3 + dip, headW: 8, eyeY: oy + 5 + dip, neckX: gx + 2, neckY: oy + 2, neckW: 8, bodyX: gx + 2, bodyY: oy + 1, bodyW: 8, bodyH: 6 };
+        if (f === 'up') return { headX: gx + 3, headY: oy - 1 + dip, headW: 6, backView: true, neckX: gx + 2, neckY: oy + 2, neckW: 8, bodyX: gx + 2, bodyY: oy + 2, bodyW: 8, bodyH: 6 };
+        const bx = f === 'left' ? gx + 3 : gx;
+        const hx = f === 'left' ? bx - 4 : bx + 7;
+        return { headX: hx, headY: oy + 1 + dip, headW: 6, eyeY: oy + 3 + dip, sideView: true, flip: f === 'left', neckX: f === 'left' ? bx : bx + 6, neckY: oy + 2, neckW: 3, bodyX: bx + 1, bodyY: oy + 2, bodyW: 7, bodyH: 5 };
+      }
+      if (st === 'scratch_ear') {
+        const hx = flip ? gx + 1 : gx + 5;
+        return { headX: hx, headY: oy + 1, headW: 6, eyeY: oy + 3, neckX: flip ? gx + 2 : gx + 5, neckY: oy + 4, neckW: 5, bodyX: flip ? gx + 2 : gx + 3, bodyY: oy + 4, bodyW: 7, bodyH: 4 };
+      }
+      if (st === 'stretch') {
+        return { headX: gx + 1, headY: oy + 2, headW: 5, eyeY: oy + 4, sideView: true, flip: true, neckX: gx + 4, neckY: oy + 4, neckW: 3, bodyX: gx + 4, bodyY: oy + 3, bodyW: 7, bodyH: 4 };
+      }
+      if (st === 'hiss' || st === 'standoff' || st === 'crab_walk') {
+        const hx = flip ? gx - 2 : gx + 7;
+        return { headX: hx, headY: oy + 1, headW: 6, eyeY: oy + 2, sideView: true, flip, neckX: flip ? gx + 1 : gx + 7, neckY: oy + 2, neckW: 3, bodyX: gx + 2, bodyY: oy + 1, bodyW: 7, bodyH: 5 };
+      }
+      if (st === 'jump_prep') {
+        const hx = flip ? gx - 1 : gx + 7;
+        return { headX: hx, headY: oy - 1, headW: 6, eyeY: oy, sideView: true, flip, neckX: flip ? gx + 2 : gx + 6, neckY: oy + 3, neckW: 3, bodyX: gx + 2, bodyY: oy + 3, bodyW: 7, bodyH: 4 };
+      }
+      // 走动 / 跑酷 / 飞跃 / 追逐 / 跑轮默认侧身姿势
+      const hx = flip ? gx - 1 : gx + 7;
+      return { headX: hx, headY: by, headW: 6, eyeY: by + 1, sideView: true, flip, neckX: flip ? gx + 3 : gx + 6, neckY: by + 2, neckW: 3, bodyX: gx + 2, bodyY: by + 2, bodyW: 8, bodyH: 5 - squishY };
+    }
+
+    drawCatOutfit(cat, gx, oy, squishY, t) {
+      if (!cat.outfitId) return;
+      const a = this._getOutfitAnchor(cat, gx, oy, squishY, t);
+      if (!a || a.hidden) return;
+      const oid = cat.outfitId;
+
+      if (a.lying) {
+        // 躺倒/蜷睡状态：毛衣/披风/围巾贴合横卧身体，帽子与墨镜自动收起绝不浮空错位！
+        if (oid === 'stripe_sweater') {
+          this.px(a.bodyX + 1, a.bodyY + 1, Math.max(4, a.bodyW - 2), Math.max(3, a.bodyH - 2), '#e07a5f');
+          this.px(a.bodyX + 1, a.bodyY + 2, Math.max(4, a.bodyW - 2), 1, '#fff3d6');
+        } else if (oid === 'berry_cape') {
+          this.px(a.bodyX + 1, a.bodyY + 1, Math.max(4, a.bodyW - 2), Math.max(3, a.bodyH - 2), '#e63946');
+          this.px(a.bodyX + 2, a.bodyY + 2, 1, 1, '#ffe6a7');
+          this.px(a.bodyX + 5, a.bodyY + 2, 1, 1, '#ffe6a7');
+        } else if (oid === 'red_scarf') {
+          const sx = a.verticalNeck ? a.neckX : a.bodyX;
+          this.px(sx, a.bodyY, 2, a.bodyH, '#e63946');
+          this.px(sx, a.bodyY + 1, 2, 1, '#ffffff');
+          this.px(sx, a.bodyY + 3, 2, 1, '#ffffff');
+        } else if (oid === 'bowtie') {
+          const sx = a.verticalNeck ? a.neckX : a.bodyX + 1;
+          this.px(sx, a.bodyY + 1, 2, 3, '#e63946');
+          this.px(sx, a.bodyY + 2, 2, 1, '#ff8fa3');
+        }
+        return;
+      }
+
+      const cx = Math.round(a.headX + a.headW * 0.5);
+      if (oid === 'red_scarf') {
+        if (a.sideView) {
+          this.px(a.neckX, a.neckY, 3, 4, '#e63946');
+          this.px(a.neckX, a.neckY + 1, 3, 1, '#ffffff');
+          this.px(a.flip ? a.neckX + 2 : a.neckX - 1, a.neckY + 3, 2, 2, '#e63946');
+        } else {
+          this.px(a.neckX, a.neckY, a.neckW, 2, '#e63946');
+          this.px(a.neckX + 1, a.neckY, 2, 1, '#ffffff');
+          this.px(a.neckX + a.neckW - 3, a.neckY, 2, 1, '#ffffff');
+          this.px(a.neckX + a.neckW - 2, a.neckY + 2, 2, 2, '#e63946');
+        }
+      } else if (oid === 'bowtie') {
+        if (a.sideView) {
+          this.px(a.neckX, a.neckY + 1, 3, 2, '#e63946');
+          this.px(a.neckX + 1, a.neckY + 1, 1, 2, '#ff8fa3');
+        } else {
+          const bx = Math.round(a.neckX + a.neckW * 0.5) - 3;
+          this.px(bx, a.neckY, 2, 2, '#e63946');
+          this.px(bx + 4, a.neckY, 2, 2, '#e63946');
+          this.px(bx + 2, a.neckY, 2, 2, '#ff8fa3');
+        }
+      } else if (oid === 'berry_cape') {
+        this.px(a.bodyX, a.bodyY, a.bodyW, 2, '#52b788');
+        this.px(a.bodyX, a.bodyY + 1, a.bodyW, Math.max(3, a.bodyH - 1), '#e63946');
+        this.px(a.bodyX + 1, a.bodyY + 2, 1, 1, '#ffe6a7');
+        this.px(a.bodyX + Math.floor(a.bodyW / 2), a.bodyY + 3, 1, 1, '#ffe6a7');
+        this.px(a.bodyX + a.bodyW - 2, a.bodyY + 2, 1, 1, '#ffe6a7');
+      } else if (oid === 'stripe_sweater') {
+        this.px(a.bodyX, a.bodyY, a.bodyW, Math.max(3, a.bodyH), '#e07a5f');
+        this.px(a.bodyX, a.bodyY + 1, a.bodyW, 1, '#fff3d6');
+        if (a.bodyH >= 4) this.px(a.bodyX, a.bodyY + 3, a.bodyW, 1, '#f4a261');
+      } else if (oid === 'cool_shades' && !a.backView) {
+        if (a.sideView) {
+          const sx = a.flip ? a.headX : a.headX + a.headW - 4;
+          this.px(sx, a.eyeY, 4, 2, '#111111');
+          this.px(sx + (a.flip ? 1 : 2), a.eyeY, 1, 1, '#90e0ef');
+        } else {
+          const sw = Math.min(8, a.headW - 2);
+          const sx = Math.round(cx - sw * 0.5);
+          this.px(sx, a.eyeY, sw, 2, '#111111');
+          this.px(sx + 1, a.eyeY, 1, 1, '#90e0ef');
+          this.px(sx + sw - 2, a.eyeY, 1, 1, '#90e0ef');
+        }
+      } else if (oid === 'wizard_hat') {
+        const brimW = Math.min(10, a.headW + 2);
+        const bx = Math.round(cx - brimW * 0.5);
+        const hy = a.headY - 1;
+        this.px(bx, hy, brimW, 1, '#5a189a');
+        this.px(cx - 2, hy - 2, 4, 2, '#7b2cbf');
+        this.px(cx - 1, hy - 4, 2, 2, '#5a189a');
+        this.px(cx - 1, hy - 1, 2, 1, '#ffd166');
       }
     }
 
@@ -2622,6 +2714,54 @@
         this.ctx.fillText(ft.text, Math.round(ft.x), Math.round(ft.y));
       }
       this.ctx.globalAlpha = 1;
+    }
+
+    /** 🛋️ 独立 2.5D 大沙发与大床（移入 Y 轴排序队列，确保暗中观察猫真正在沙发/大床后面被自然遮挡！） */
+    drawSofa(game, pos) {
+      const sx = pos.x, sy = pos.y;
+      const isCream = game.furniture && game.furniture.creamSofa;
+      const sofaDur = (game.durability && typeof game.durability.sofa === 'number') ? game.durability.sofa : 100;
+      this.px(sx, sy, 46, 25, isCream ? '#e6ccb2' : '#d66853');
+      this.px(sx + 2, sy - 4, 42, 8, isCream ? '#f5ebe0' : '#e07a5f');
+      this.px(sx, sy + 7, 6, 18, isCream ? '#d5bdaf' : '#b8503d');
+      this.px(sx + 40, sy + 7, 6, 18, isCream ? '#d5bdaf' : '#b8503d');
+      this.px(sx + 6, sy + 9, 34, 12, isCream ? '#fffaf3' : '#f29e86');
+      this.px(sx + 23, sy + 9, 1, 12, isCream ? '#d5bdaf' : '#d66853');
+      if (isCream) {
+        this.px(sx + 7, sy + 2, 7, 6, '#ffcad4');
+        this.px(sx + 32, sy + 2, 7, 6, '#bde0fe');
+      }
+      this.px(sx + 1, sy + 25, 3, 4, '#582f0e');
+      this.px(sx + 42, sy + 25, 3, 4, '#582f0e');
+      this.px(sx + 4, sy + 25, 38, 4, 'rgba(26, 14, 8, 0.54)');
+      if (sofaDur < 62) {
+        this.px(sx + 40, sy + 11, 5, 1, '#fff3d6');
+        this.px(sx + 41, sy + 14, 4, 1, '#6b2c20');
+        this.px(sx + 39, sy + 17, 5, 1, '#fff3d6');
+        this.px(sx + 44, sy + 19, 2, 2, isCream ? '#f5ebe0' : '#f29e86');
+      }
+      if (sofaDur < 32) {
+        this.px(sx + 6, sy + 12, 6, 1, '#6b2c20');
+        this.px(sx + 7, sy + 15, 5, 1, '#fff3d6');
+        this.px(sx + 27, sy + 13, 5, 1, '#6b2c20');
+      }
+    }
+
+    drawCozyBed(pos) {
+      const bx = pos.x, by = pos.y;
+      this.px(bx, by - 7, 36, 9, '#7f4f24');
+      this.px(bx + 2, by - 5, 32, 6, '#9c6644');
+      this.px(bx, by + 2, 36, 22, '#fff8f0');
+      this.px(bx + 3, by + 3, 13, 6, '#ffffff');
+      this.px(bx + 20, by + 3, 13, 6, '#ffffff');
+      this.px(bx + 4, by + 4, 11, 4, '#ffe5ec');
+      this.px(bx + 21, by + 4, 11, 4, '#e0fbfc');
+      this.px(bx + 1, by + 10, 34, 14, '#e58e8e');
+      this.px(bx + 1, by + 10, 34, 3, '#f7c6c6');
+      this.px(bx + 3, by + 15, 30, 1, '#d67676');
+      this.px(bx + 1, by + 24, 3, 5, '#582f0e');
+      this.px(bx + 32, by + 24, 3, 5, '#582f0e');
+      this.px(bx + 4, by + 24, 28, 5, 'rgba(26, 14, 8, 0.56)');
     }
 
     /** 🪵 V0.7.0 全新 12 款家具像素绘制集（全部支持 2.5D 遮挡 + 多件自由摆设！） */
@@ -3032,7 +3172,11 @@
       const allItems = game.getAllFurnitureItems ? game.getAllFurnitureItems() : [];
       for (const f of allItems) {
         const pos = { x: f.x, y: f.y };
-        if (f.kind === 'fishTank') {
+        if (f.kind === 'sofa') {
+          queue.push({ sortY: f.y + 23.5, z: 0, draw: () => this.drawSofa(game, pos) });
+        } else if (f.kind === 'cozyBed') {
+          queue.push({ sortY: f.y + 22.5, z: 0, draw: () => this.drawCozyBed(pos) });
+        } else if (f.kind === 'fishTank') {
           queue.push({ sortY: f.y + 24, z: 0, draw: () => this.drawFishTank(game, t, pos) });
         } else if (f.kind === 'cardboardBox') {
           const boxSpotId = f.isExtra ? `${f.id}_box` : 'cardboardBox';

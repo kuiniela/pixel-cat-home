@@ -884,6 +884,9 @@
     .stage-chip.hot { background: #d95d39; border-color: #ffd166; color: #fffdf7; }
     .stage-chip.cold { background: #1d4e89; border-color: #90e0ef; color: #e0f7fa; }
     .stage-chip.active { background: #2a9d8f; border-color: #72efdd; color: #fffdf7; }
+    .pill.weather-pill { cursor: pointer; background: #4a3328; color: #fff3d6; border: 1px solid rgba(255, 230, 167, 0.55); }
+    .pill.weather-pill.hot { background: #c85232; border-color: #ffd166; color: #fffdf7; }
+    .pill.weather-pill.cold { background: #1d4e89; border-color: #90e0ef; color: #e0f7fa; }
     .sick-tag {
       font-size: 10px;
       font-weight: 800;
@@ -988,8 +991,8 @@
       <div class="hud-group">
         <div class="pill coin" title="普通猫币（打工/撸猫/铲屎赚取）">💰<span id="coinVal">60</span></div>
         <div class="pill goldfish" title="金鱼干（看激励广告获得的高级货币）">🐟<span id="goldFishVal">5</span></div>
-        <div class="pill" title="猫碗余粮">🥣<span id="foodPctVal">75%</span></div>
         <div class="pill" title="家中猫咪数量">🐱<span id="catCountVal">2</span></div>
+        <button id="btnWeatherQuick" class="pill weather-pill" title="IP实时天气与室内温度（点击切换预览晴/酷暑/雨/雪）">☀️ 室内22°C</button>
       </div>
       <div class="hud-group">
         <button id="btnSettings" class="icon-btn" title="设置（时间 / 音效 / 高度线 / 存档与测试）">⚙️</button>
@@ -1002,7 +1005,6 @@
       <div id="fxLayer" class="fx-layer"></div>
       <div class="stage-left-dock">
         <div class="stage-left-row">
-          <button id="btnWeatherQuick" class="stage-chip" title="IP实时天气与室温（点击切换预览晴/酷暑/雨/雪）">☀️ 室内22°C</button>
           <button id="btnDrawerToggle" class="stage-chip" title="展开/收起左侧功能菜单">📂 菜单 ▾</button>
           <button id="vetStatusChip" class="stage-chip active" style="display:none" title="查看宠物医院住院进度">🏥 住院中</button>
         </div>
@@ -1018,7 +1020,7 @@
       <button id="btnPanLeft" class="pan-arrow-btn left" title="向左滑动看主房间">◀</button>
       <button id="btnPanRight" class="pan-arrow-btn right" title="向右滑动看扩建新房间">▶</button>
       <div id="editToolbar" class="edit-toolbar">
-        <span id="editToolbarHint">🛠️ 拖家具自由摆(拖边缘自动滑屏)</span>
+        <span id="editToolbarHint">🛠️ 拖动摆设 · 长按家具可删除</span>
         <div style="display:flex;gap:4px">
           <button id="btnResetLayout" class="mini-btn" style="padding:4px 7px;font-size:11px">🔄 默认</button>
           <button id="btnDoneEdit" class="mini-btn primary" style="padding:4px 8px;font-size:11px">✅ 完成</button>

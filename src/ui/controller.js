@@ -93,7 +93,7 @@
       coinVal.textContent = Math.floor(game.coins);
       goldFishVal.textContent = Math.floor(game.goldFish);
       catCountVal.textContent = game.cats.length;
-      foodPctVal.textContent = `${Math.round(game.food)}%`;
+      if (foodPctVal) foodPctVal.textContent = `${Math.round(game.food)}%`;
 
       badgeFeed.style.display = (game.food <= 20 || (!game.furniture.waterFountain && game.water <= 20)) ? 'flex' : 'none';
       if (game.poops.length > 0) {
@@ -211,6 +211,36 @@
     let dragFurnOffset = { x: 0, y: 0 };
     let lastPointerViewportPt = null;
     let panGlideTarget = null;
+    let longPressTimer = null;
+    let longPressFurn = null;
+    let didDragFurnMove = false;
+
+    function cancelLongPress() {
+      if (longPressTimer) {
+        clearTimeout(longPressTimer);
+        longPressTimer = null;
+      }
+      longPressFurn = null;
+    }
+
+    function openDeleteFurnitureConfirm(hitItem) {
+      if (!hitItem) return;
+      game.draggingFurnId = null;
+      pointerDown = false;
+      Platform.vibrateShort();
+      openModal('🗑️ 删除家具确认', `
+        <p class="modal-tip">确认要撤走这件 <strong>「${hitItem.name}」</strong> 吗？撤走后可获得少量猫币补贴，之后随时可在商店重新购买。</p>
+        <div class="reward-actions" style="margin-top:8px">
+          <button id="btnConfirmDelFurn" class="mini-btn danger">🗑️ 确认删除</button>
+          <button id="btnCancelDelFurn" class="mini-btn">取消</button>
+        </div>
+      `);
+      document.getElementById('btnConfirmDelFurn').onclick = () => {
+        game.deleteFurniture(hitItem.id);
+        closeModal();
+      };
+      document.getElementById('btnCancelDelFurn').onclick = () => closeModal();
+    }
 
     canvas.addEventListener('pointerdown', (e) => {
       const pt = getLogicalCoords(e);
@@ -226,6 +256,8 @@
       const wy = pt.y;
 
       if (game.editMode) {
+        cancelLongPress();
+        didDragFurnMove = false;
         const hitId = game.getHitFurniture(wx, wy);
         if (hitId) {
           game.draggingFurnId = hitId;
@@ -233,8 +265,14 @@
           const hitItem = all.find((f) => f.id === hitId);
           if (hitItem) {
             dragFurnOffset = { x: wx - hitItem.x, y: wy - hitItem.y };
+            longPressFurn = hitItem;
+            longPressTimer = setTimeout(() => {
+              if (pointerDown && !didDragFurnMove && longPressFurn && game.editMode) {
+                openDeleteFurnitureConfirm(longPressFurn);
+              }
+            }, 650);
             if (editToolbarHint) {
-              editToolbarHint.textContent = `✋ 拖动：${hitItem.name}${hitItem.type === 'wall' ? '(沿墙横移)' : '(地板任摆)'}`;
+              editToolbarHint.textContent = `✋ 拖动：${hitItem.name}（原地长按可删除）`;
             }
           }
           Audio.click();
@@ -254,8 +292,14 @@
       if (game.editMode) {
         if (!pointerDown) return;
         if (game.draggingFurnId) {
-          const wx = pt.x + (game.cameraX || 0);
-          game.moveFurniture(game.draggingFurnId, wx - dragFurnOffset.x, pt.y - dragFurnOffset.y);
+          if (downPt && (Math.abs(pt.x - downPt.x) > 3 || Math.abs(pt.y - downPt.y) > 3)) {
+            didDragFurnMove = true;
+            cancelLongPress();
+          }
+          if (didDragFurnMove) {
+            const wx = pt.x + (game.cameraX || 0);
+            game.moveFurniture(game.draggingFurnId, wx - dragFurnOffset.x, pt.y - dragFurnOffset.y);
+          }
           return;
         }
         if (downPt && game.getMaxCameraX() > 0) {
@@ -283,6 +327,7 @@
     });
 
     function finishPointer(e) {
+      cancelLongPress();
       if (!pointerDown) return;
       const pt = e ? getLogicalCoords(e) : lastPointerViewportPt;
       const wasDraggingFurn = Boolean(game.draggingFurnId);
@@ -292,10 +337,11 @@
       if (game.editMode) {
         if (wasDraggingFurn) {
           game.draggingFurnId = null;
-          if (Audio.furnPlace) Audio.furnPlace();
+          if (didDragFurnMove && Audio.furnPlace) Audio.furnPlace();
           game.save();
-          if (editToolbarHint) editToolbarHint.textContent = '🛠️ 拖家具自由摆(拖边缘自动滑屏)';
+          if (editToolbarHint) editToolbarHint.textContent = '🛠️ 拖动摆设 · 长按家具可删除';
         }
+        didDragFurnMove = false;
         syncHUD();
         return;
       }

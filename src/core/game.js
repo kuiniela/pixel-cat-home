@@ -140,6 +140,7 @@
       this.editMode = false;
       this.draggingFurnId = null;
       this.extraFurniture = [];
+      this.hiddenBaseFurniture = {};
       this._dynamicSpotIds = [];
       this.furnitureLayout = this._makeDefaultLayout();
 
@@ -214,10 +215,69 @@
     isFurniturePlaced(id) {
       const def = C.DEFAULT_FURNITURE_LAYOUT && C.DEFAULT_FURNITURE_LAYOUT[id];
       if (def) {
+        if (this.hiddenBaseFurniture && this.hiddenBaseFurniture[id]) return false;
         if (def.req) return Boolean(this.furniture[def.req]);
         return true;
       }
       return Array.isArray(this.extraFurniture) && this.extraFurniture.some((e) => e.uid === id);
+    }
+
+    /** 🗑️ 长按装修删除指定家具（保护最后一件饭碗/水碗/猫砂盆，避免猫猫没法吃喝拉！） */
+    deleteFurniture(id) {
+      const defs = C.DEFAULT_FURNITURE_LAYOUT || {};
+      // 1) 删除额外加购家具
+      const efIdx = (this.extraFurniture || []).findIndex((e) => e.uid === id);
+      if (efIdx >= 0) {
+        const ef = this.extraFurniture[efIdx];
+        const def = defs[ef.kind] || { name: '家具' };
+        this.extraFurniture.splice(efIdx, 1);
+        this._releaseCatsFromDeletedFurniture(id);
+        this.syncFurnitureLayout();
+        this.coins += 12;
+        Audio.click();
+        this.toast(`🗑️ 已撤走「${def.name}」（回收补贴 +12💰）`);
+        this.save();
+        this._notifyUI();
+        return true;
+      }
+      // 2) 删除基础家具
+      const def = defs[id];
+      if (!def || !this.isFurniturePlaced(id)) return false;
+      const essential = ['foodBowl', 'waterBowl', 'litterBox'];
+      if (essential.includes(id) && this.getFurnitureCount(id) <= 1) {
+        this.toast(`⚠️ 至少要留 1 个「${def.name}」给主子用哦~（多买几个后就可以删掉多余的！）`);
+        return false;
+      }
+      if (def.req) {
+        this.furniture[def.req] = false;
+      } else {
+        if (!this.hiddenBaseFurniture) this.hiddenBaseFurniture = {};
+        this.hiddenBaseFurniture[id] = true;
+      }
+      this._releaseCatsFromDeletedFurniture(id);
+      this.syncFurnitureLayout();
+      this.coins += 15;
+      Audio.click();
+      this.toast(`🗑️ 已删除「${def.name}」（回收补贴 +15💰，随时可在商店重新购买）`);
+      this.save();
+      this._notifyUI();
+      return true;
+    }
+
+    _releaseCatsFromDeletedFurniture(furnId) {
+      if (!Array.isArray(this.cats)) return;
+      for (const c of this.cats) {
+        if (c.state === 'at_vet') continue;
+        if (
+          c.state === 'peek_behind' || c.state === 'hide_under' || c.state === 'hide_box' ||
+          (c.spotId && String(c.spotId).includes(furnId))
+        ) {
+          c.spotId = null;
+          c.z = 0;
+          c.state = 'sit';
+          c.stateTimer = 3;
+        }
+      }
     }
 
     /** 统计某类家具当前全屋已摆放总数量（含基础件 + 所有额外加购件） */
@@ -397,9 +457,16 @@
       const getPos = (id) => {
         const d = defAll[id] || { x: 0, y: 0, w: 16, h: 16 };
         if (!L[id]) L[id] = { x: d.x, y: d.y };
-        L[id].x = clamp(Math.round(L[id].x), 4, Math.max(4, worldW - d.w - 4));
-        if (d.type === 'wall') L[id].y = d.y;
-        else L[id].y = clamp(Math.round(L[id].y), 114, C.HEIGHT - d.h - 4);
+        L[id].x = clamp(Math.round(L[id].x), 2, Math.max(2, worldW - d.w - 2));
+        if (d.type === 'wall') {
+          if (id === 'airCon') L[id].y = clamp(Math.round(L[id].y), 4, 34);
+          else if (id === 'hammockPod') L[id].y = clamp(Math.round(L[id].y), 32, 66);
+          else if (id === 'sofa' || id === 'cozyBed') L[id].y = clamp(Math.round(L[id].y), 80, 152);
+          else L[id].y = d.y;
+        } else {
+          // 开放更大可拖放区域：地板家具可一直往上拖到与猫爬架/沙发同一行 (y=86)！
+          L[id].y = clamp(Math.round(L[id].y), 86, C.HEIGHT - d.h - 2);
+        }
         return L[id];
       };
 
@@ -416,14 +483,16 @@
       const litter = getPos('litterBox');
       getPos('lamp');
 
-      C.SPOTS.sofaLeft.x = sofa.x + 8;       C.SPOTS.sofaLeft.y = 107;
-      C.SPOTS.sofaRight.x = sofa.x + 26;     C.SPOTS.sofaRight.y = 107;
-      C.SPOTS.underSofa.x = sofa.x + 16;     C.SPOTS.underSofa.y = 112;
-      C.SPOTS.scratchSofa.x = clamp(sofa.x + 44, 12, worldW - 16); C.SPOTS.scratchSofa.y = 104;
+      const sofaDy = sofa.y - 84;
+      const bedDy = bed.y - 86;
+      C.SPOTS.sofaLeft.x = sofa.x + 8;       C.SPOTS.sofaLeft.y = 107 + sofaDy; C.SPOTS.sofaLeft.depthY = 108 + sofaDy;
+      C.SPOTS.sofaRight.x = sofa.x + 26;     C.SPOTS.sofaRight.y = 107 + sofaDy; C.SPOTS.sofaRight.depthY = 108 + sofaDy;
+      C.SPOTS.underSofa.x = sofa.x + 16;     C.SPOTS.underSofa.y = 112 + sofaDy; C.SPOTS.underSofa.depthY = 113 + sofaDy;
+      C.SPOTS.scratchSofa.x = clamp(sofa.x + 44, 12, worldW - 16); C.SPOTS.scratchSofa.y = 104 + sofaDy;
 
-      C.SPOTS.bedLeft.x = bed.x + 3;         C.SPOTS.bedLeft.y = 109;
-      C.SPOTS.bedRight.x = bed.x + 20;       C.SPOTS.bedRight.y = 109;
-      C.SPOTS.underBed.x = bed.x + 12;       C.SPOTS.underBed.y = 114;
+      C.SPOTS.bedLeft.x = bed.x + 3;         C.SPOTS.bedLeft.y = 109 + bedDy; C.SPOTS.bedLeft.depthY = 109 + bedDy;
+      C.SPOTS.bedRight.x = bed.x + 20;       C.SPOTS.bedRight.y = 109 + bedDy; C.SPOTS.bedRight.depthY = 109 + bedDy;
+      C.SPOTS.underBed.x = bed.x + 12;       C.SPOTS.underBed.y = 114 + bedDy; C.SPOTS.underBed.depthY = 115 + bedDy;
 
       C.SPOTS.treeTop.x = tree.x + 12;       C.SPOTS.treeTop.y = 98;
       C.SPOTS.treeMid.x = tree.x;            C.SPOTS.treeMid.y = 98;
@@ -492,14 +561,23 @@
         delete C.SPOTS.catwalkR;
       }
 
-      // 家具后偷看点位同步更新（V0.7.0 真实家具遮挡半脸：x 精准落在家具立边，完整猫头半藏在家具后方！）
-      C.PEEK_SPOTS = [
-        { id: 'peek_tank',  name: '鱼缸右侧后', x: tank.x + 19, y: tank.y + 8,  side: 1,  sortY: tank.y + 22, reqFurniture: 'fishTank', approachX: tank.x + 25, approachY: tank.y + 18 },
-        { id: 'peek_box_r', name: '纸箱右侧后', x: box.x + 26,  y: box.y + 4,   side: 1,  sortY: box.y + 16,  reqFurniture: null,       approachX: box.x + 31,  approachY: box.y + 8 },
-        { id: 'peek_box_l', name: '纸箱左侧后', x: Math.max(4, box.x), y: box.y + 4, side: -1, sortY: box.y + 16, reqFurniture: null, approachX: Math.max(8, box.x - 6), approachY: Math.max(114, box.y + 8) },
-        { id: 'peek_sofa',  name: '沙发右扶手后', x: sofa.x + 46, y: 97,        side: 1,  sortY: 106,         reqFurniture: null,       approachX: sofa.x + 47, approachY: 114 },
-        { id: 'peek_bed',   name: '大床右侧后', x: bed.x + 36,  y: 99,          side: 1,  sortY: 107,         reqFurniture: 'cozyBed',  approachX: bed.x + 37,  approachY: 116 },
-      ];
+      // 家具后偷看点位同步更新（只为当前真实摆放在房间里的家具注册偷看点位，彻底杜绝无掩体浮空猫头！）
+      C.PEEK_SPOTS = [];
+      if (this.isFurniturePlaced('fishTank')) {
+        C.PEEK_SPOTS.push({ id: 'peek_tank', name: '鱼缸右侧后', x: tank.x + 19, y: tank.y + 8, side: 1, sortY: tank.y + 22, reqFurniture: 'fishTank', approachX: tank.x + 25, approachY: tank.y + 18 });
+      }
+      if (this.isFurniturePlaced('cardboardBox')) {
+        C.PEEK_SPOTS.push(
+          { id: 'peek_box_r', name: '纸箱右侧后', x: box.x + 26, y: box.y + 4, side: 1, sortY: box.y + 16, reqFurniture: null, approachX: box.x + 31, approachY: box.y + 8 },
+          { id: 'peek_box_l', name: '纸箱左侧后', x: Math.max(4, box.x), y: box.y + 4, side: -1, sortY: box.y + 16, reqFurniture: null, approachX: Math.max(8, box.x - 6), approachY: Math.max(114, box.y + 8) }
+        );
+      }
+      if (this.isFurniturePlaced('sofa')) {
+        C.PEEK_SPOTS.push({ id: 'peek_sofa', name: '沙发右扶手后', x: sofa.x + 46, y: sofa.y + 13, side: 1, sortY: sofa.y + 22, reqFurniture: null, approachX: sofa.x + 47, approachY: sofa.y + 30 });
+      }
+      if (this.isFurniturePlaced('cozyBed')) {
+        C.PEEK_SPOTS.push({ id: 'peek_bed', name: '大床右侧后', x: bed.x + 36, y: bed.y + 13, side: 1, sortY: bed.y + 21, reqFurniture: 'cozyBed', approachX: bed.x + 37, approachY: bed.y + 30 });
+      }
 
       // V0.7.0 全新 12 款家具的基础件点位注册
       const regNewKindSpots = (kind, fx, fy, uidPrefix) => {
@@ -537,8 +615,15 @@
       for (const ef of this.extraFurniture || []) {
         const d = defAll[ef.kind];
         if (!d) continue;
-        ef.x = clamp(Math.round(ef.x), 4, Math.max(4, worldW - d.w - 4));
-        ef.y = d.type === 'wall' ? d.y : clamp(Math.round(ef.y), 114, C.HEIGHT - d.h - 4);
+        ef.x = clamp(Math.round(ef.x), 2, Math.max(2, worldW - d.w - 2));
+        if (d.type === 'wall') {
+          if (ef.kind === 'airCon') ef.y = clamp(Math.round(ef.y), 4, 34);
+          else if (ef.kind === 'hammockPod') ef.y = clamp(Math.round(ef.y), 32, 66);
+          else if (ef.kind === 'sofa' || ef.kind === 'cozyBed') ef.y = clamp(Math.round(ef.y), 80, 152);
+          else ef.y = d.y;
+        } else {
+          ef.y = clamp(Math.round(ef.y), 86, C.HEIGHT - d.h - 2);
+        }
         const uid = ef.uid;
         if (ef.kind === 'foodBowl') {
           C.STATION_SLOTS.food.push(
@@ -632,6 +717,7 @@
 
     resetFurnitureLayout() {
       const prevLitter = this.furnitureLayout.litterBox ? { ...this.furnitureLayout.litterBox } : { x: 106, y: 174 };
+      this.hiddenBaseFurniture = {};
       this.furnitureLayout = this._makeDefaultLayout();
       const nextLitter = this.furnitureLayout.litterBox;
       const dx = nextLitter.x - prevLitter.x;
@@ -667,11 +753,20 @@
     moveFurniture(id, rawX, rawY) {
       const defs = C.DEFAULT_FURNITURE_LAYOUT || {};
       const worldW = this.getWorldWidth();
+      const clampYFor = (kind, def, ry) => {
+        if (def.type === 'wall') {
+          if (kind === 'airCon') return clamp(Math.round(ry), 4, 34);
+          if (kind === 'hammockPod') return clamp(Math.round(ry), 32, 66);
+          if (kind === 'sofa' || kind === 'cozyBed') return clamp(Math.round(ry), 80, 152);
+          return def.y;
+        }
+        return clamp(Math.round(ry), 86, C.HEIGHT - def.h - 2);
+      };
       if (defs[id] && this.isFurniturePlaced(id)) {
         const def = defs[id];
         const prev = this.furnitureLayout[id] ? { ...this.furnitureLayout[id] } : { x: def.x, y: def.y };
-        const nx = clamp(Math.round(rawX), 4, Math.max(4, worldW - def.w - 4));
-        const ny = def.type === 'wall' ? def.y : clamp(Math.round(rawY), 114, C.HEIGHT - def.h - 4);
+        const nx = clamp(Math.round(rawX), 2, Math.max(2, worldW - def.w - 2));
+        const ny = clampYFor(id, def, rawY);
         this.furnitureLayout[id] = { x: nx, y: ny };
         if (id === 'litterBox') {
           const dx = nx - prev.x;
@@ -688,8 +783,8 @@
         const def = defs[ef.kind];
         const prevX = ef.x;
         const prevY = ef.y;
-        ef.x = clamp(Math.round(rawX), 4, Math.max(4, worldW - def.w - 4));
-        ef.y = def.type === 'wall' ? def.y : clamp(Math.round(rawY), 114, C.HEIGHT - def.h - 4);
+        ef.x = clamp(Math.round(rawX), 2, Math.max(2, worldW - def.w - 2));
+        ef.y = clampYFor(ef.kind, def, rawY);
         if (ef.kind === 'litterBox') {
           const dx = ef.x - prevX;
           const dy = ef.y - prevY;
@@ -941,6 +1036,7 @@
         this.extraFurniture = Array.isArray(save.extraFurniture)
           ? save.extraFurniture.filter((e) => e && e.uid && e.kind && Number.isFinite(e.x) && Number.isFinite(e.y))
           : [];
+        this.hiddenBaseFurniture = (save.hiddenBaseFurniture && typeof save.hiddenBaseFurniture === 'object') ? Object.assign({}, save.hiddenBaseFurniture) : {};
         this.syncFurnitureLayout();
         this.timeMode = save.timeMode || 'realtime';
         this.timeOfDay = this.timeMode === 'realtime' ? this.getRealTimeOfDay() : this.timeMode;
@@ -1014,6 +1110,7 @@
         catSlotExpands: this.catSlotExpands || 0,
         furnitureLayout: this.furnitureLayout || this._makeDefaultLayout(),
         extraFurniture: this.extraFurniture || [],
+        hiddenBaseFurniture: this.hiddenBaseFurniture || {},
         timeMode: this.timeMode,
         timeOfDay: this.timeOfDay,
         stats: this.stats,
@@ -1111,6 +1208,7 @@
       this.editMode = false;
       this.draggingFurnId = null;
       this.extraFurniture = [];
+      this.hiddenBaseFurniture = {};
       this.furnitureLayout = this._makeDefaultLayout();
       this.syncFurnitureLayout();
       this.timeMode = 'realtime';
@@ -1960,6 +2058,13 @@
     triggerScratchFurniture() {
       const cat = this.cats.find((c) => c.state !== 'fight' && c.state !== 'jump' && c.state !== 'at_vet' && !(c.breedMeta && c.breedMeta.specialDora)) || this.cats[0];
       if (!cat) return;
+      const cactusIds = this.furniture.cactusScratcher ? this._getSpotIdsByRole('cactus').filter((id) => C.SPOTS[id] && !this._isSpotOccupied(id, cat.id)) : [];
+      if (cactusIds.length > 0 && Math.random() < 0.6) {
+        cat.scratchTarget = 'cactus';
+        this._goToSpot(cat, C.SPOTS[pick(cactusIds)], 'scratch_furn', 12);
+        this.toast(`🌵 ${cat.name} 跑去仙人掌猫抓柱前开心磨爪啦（保护沙发不掉耐久！）`);
+        return;
+      }
       const target = Math.random() < 0.6 ? 'sofa' : 'tree';
       cat.scratchTarget = target;
       this._goToSpot(cat, target === 'sofa' ? C.SPOTS.scratchSofa : C.SPOTS.scratchTree, 'scratch_furn', 12);
@@ -2895,6 +3000,9 @@
         ...this._getSpotIdsByRole('bed'),
         ...this._getSpotIdsByRole('treeMid'),
         ...this._getSpotIdsByRole('treeTop'),
+        ...this._getSpotIdsByRole('tableTop'),
+        ...this._getSpotIdsByRole('bookshelfTop'),
+        ...this._getSpotIdsByRole('hammock'),
         'windowSill', 'wallShelf',
       ];
       if (this.houseLevel >= 1 && C.SPOTS.windowSill2) ids.push('windowSill2');
@@ -3479,8 +3587,8 @@
         cat.state = 'wander';
         cat.targetX = destSpot.x;
         cat.targetY = destSpot.y;
-        cat.pendingFloorGoal = { nextState, spotId: destSpot.id };
-        cat.stateTimer = Math.max(10, d / 14 + 4);
+        cat.pendingFloorGoal = { nextState, spotId: destSpot.id, x: destSpot.x, y: destSpot.y };
+        cat.stateTimer = Math.max(12, d / 12 + 5);
         return;
       }
 
@@ -4154,11 +4262,17 @@
         }
       }
 
-      // 0.95 偶尔去沙发边 / 猫爬架麻绳柱站立磨爪！（消耗耐久度）
-      if (cat.energy > 35 && Math.random() < 0.14) {
+      // 0.95 偶尔去仙人掌猫抓柱 / 沙发边 / 猫爬架麻绳柱站立磨爪！（买了仙人掌抓柱优先吸引 65% 的磨爪！）
+      if (cat.energy > 35 && Math.random() < 0.16) {
+        const cactusSpots = this.furniture.cactusScratcher ? this._getSpotIdsByRole('cactus').filter((id) => C.SPOTS[id] && !this._isSpotOccupied(id, cat.id)) : [];
+        if (cactusSpots.length > 0 && Math.random() < 0.65) {
+          cat.scratchTarget = 'cactus';
+          this._goToSpot(cat, C.SPOTS[pick(cactusSpots)], 'scratch_furn', 12);
+          return;
+        }
         const target = Math.random() < 0.52 ? 'sofa' : 'tree';
         const spot = target === 'sofa' ? C.SPOTS.scratchSofa : C.SPOTS.scratchTree;
-        if (!this._isSpotOccupied(spot.id, cat.id)) {
+        if (spot && !this._isSpotOccupied(spot.id, cat.id)) {
           cat.scratchTarget = target;
           this._goToSpot(cat, spot, 'scratch_furn', 12);
           return;
@@ -4347,8 +4461,11 @@
           return;
         }
       }
-      if (Math.random() < 0.24) {
+      if (Math.random() < 0.36) {
         const funPool = [];
+        if (this.furniture.table) this._getSpotIdsByRole('tableTop').forEach((id) => funPool.push({ id, st: 'loaf' }));
+        if (this.furniture.bookshelf) this._getSpotIdsByRole('bookshelfTop').forEach((id) => funPool.push({ id, st: 'sit' }));
+        if (this.furniture.hammockPod) this._getSpotIdsByRole('hammock').forEach((id) => funPool.push({ id, st: 'sleep' }));
         if (this.furniture.miniPiano) this._getSpotIdsByRole('piano').forEach((id) => funPool.push({ id, st: 'play_piano' }));
         if (this.furniture.catWheel && cat.energy > 45) this._getSpotIdsByRole('wheel').forEach((id) => funPool.push({ id, st: 'run_wheel' }));
         if (this.furniture.retroTv) this._getSpotIdsByRole('tv').forEach((id) => funPool.push({ id, st: 'watch_tv' }));
@@ -4359,7 +4476,7 @@
         if (freeFun.length > 0) {
           const chosenFun = pick(freeFun);
           if (chosenFun.target) cat.scratchTarget = chosenFun.target;
-          this._goToSpot(cat, C.SPOTS[chosenFun.id], chosenFun.st, 14);
+          this._goToSpot(cat, C.SPOTS[chosenFun.id], chosenFun.st, 15);
           return;
         }
       }
@@ -5190,8 +5307,9 @@
           const nav = this._steerOrVaultFurniture(cat, vx, vy, spd, cat.targetX, cat.targetY);
           if (nav.vaulted) return;
           const minWalkX = cat.pendingFloorGoal ? Math.min(C.FLOOR_BOUNDS.minX, cat.targetX) : C.FLOOR_BOUNDS.minX;
+          const maxWalkX = cat.pendingFloorGoal ? Math.max(C.FLOOR_BOUNDS.maxX, cat.targetX) : C.FLOOR_BOUNDS.maxX;
           const minWalkY = cat.pendingFloorGoal ? Math.min(C.FLOOR_BOUNDS.minY, cat.targetY) : C.FLOOR_BOUNDS.minY;
-          cat.x = clamp(cat.x + nav.vx * dt, minWalkX, C.FLOOR_BOUNDS.maxX);
+          cat.x = clamp(cat.x + nav.vx * dt, minWalkX, maxWalkX);
           cat.y = clamp(cat.y + nav.vy * dt, minWalkY, C.FLOOR_BOUNDS.maxY);
           cat.dir = dx >= 0 ? 1 : -1;
         } else {
@@ -5203,6 +5321,22 @@
           } else if (cat.pendingFloorGoal) {
             const fg = cat.pendingFloorGoal;
             cat.pendingFloorGoal = null;
+            // 🛡️ 严格到达校验：若因为被阻挡导致超时还没走到家具旁边(d > 12)，绝不在空地板上强行进入 hide_under / peek_behind / hide_box / 家具交互！
+            const locationBound = (
+              fg.nextState === 'hide_under' || fg.nextState === 'peek_behind' || fg.nextState === 'hide_box' ||
+              fg.nextState === 'scratch_furn' || fg.nextState === 'play_piano' || fg.nextState === 'run_wheel' ||
+              fg.nextState === 'watch_tv' || fg.nextState === 'eat_grass'
+            );
+            if (locationBound && d > 12) {
+              this._releaseSpot(cat);
+              cat.state = 'sit';
+              cat.stateTimer = rand(4.0, 7.0);
+              return;
+            }
+            if (locationBound && Number.isFinite(fg.x) && Number.isFinite(fg.y)) {
+              cat.x = fg.x;
+              cat.y = fg.y;
+            }
             if (fg.spotId) cat.spotId = fg.spotId;
             if (fg.nextState === 'eat') this._enterEatOrBeg(cat);
             else if (fg.nextState === 'drink') this._enterDrink(cat);
@@ -6059,8 +6193,31 @@
         return;
       }
 
-      // 👀 躲在床底/沙发底或家具后探头偷看：若有小伙伴路过附近，有概率突然扑出「伏击吓猫」接互相追逐！
+      // 👀 躲在床底/沙发底或家具后探头偷看：实时校验掩体家具是否仍在身边（绝不出现空地板浮空猫头！）
       if (cat.state === 'hide_under' || cat.state === 'peek_behind') {
+        if (cat.state === 'peek_behind') {
+          const pk = (C.PEEK_SPOTS || []).find((p) => p.id === cat.spotId);
+          if (!pk || dist(cat.x, cat.y, pk.x, pk.y) > 10) {
+            this._releaseSpot(cat);
+            cat.state = 'sit';
+            cat.stateTimer = 4;
+            return;
+          }
+          cat.x = pk.x; cat.y = pk.y; cat.peekSortY = pk.sortY; cat.peekSide = pk.side || 1;
+        } else {
+          const sp = cat.spotId && C.SPOTS[cat.spotId];
+          const isValidUnder = sp && (
+            cat.spotId === 'underSofa' || cat.spotId === 'underBed' ||
+            sp.role === 'underHide'
+          ) && dist(cat.x, cat.y, sp.x, sp.y) <= 10;
+          if (!isValidUnder) {
+            this._releaseSpot(cat);
+            cat.state = 'sit';
+            cat.stateTimer = 4;
+            return;
+          }
+          cat.x = sp.x; cat.y = sp.y;
+        }
         cat.stateTimer -= dt;
         if (cat.state === 'peek_behind' && this.cuddleCooldown <= 0 && !this.activeFight) {
           const victim = this.cats.find((o) =>
