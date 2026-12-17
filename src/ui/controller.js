@@ -1538,19 +1538,13 @@
         `;
       } else {
         ownedHtml = `
-          <p class="modal-tip" style="margin-bottom:6px">点击任意猫咪头像，查看详细档案与选择穿戴服装~</p>
           <div class="cat-avatar-grid">
-            ${game.cats.map((c) => {
-              const outfitIcon = c.outfitId && C.CAT_OUTFITS && C.CAT_OUTFITS[c.outfitId] ? C.CAT_OUTFITS[c.outfitId].icon : '';
-              const statusIcon = c.state === 'at_vet' ? '🏥' : (c.sick ? '🤒' : (alphaId === c.id ? '👑' : outfitIcon));
-              return `
-                <button class="cat-avatar-card" data-open-cat="${c.id}">
-                  ${statusIcon ? `<span class="cat-avatar-pill">${statusIcon}</span>` : ''}
-                  <canvas class="cat-avatar-canvas" width="32" height="32" data-cat-portrait="${c.id}"></canvas>
-                  <div class="cat-avatar-name">${c.name}</div>
-                </button>
-              `;
-            }).join('')}
+            ${game.cats.map((c) => `
+              <button class="cat-avatar-card" data-open-cat="${c.id}" title="${c.name}">
+                <canvas class="cat-avatar-canvas" width="32" height="32" data-cat-portrait="${c.id}"></canvas>
+                <div class="cat-avatar-name">${c.name}</div>
+              </button>
+            `).join('')}
           </div>
         `;
       }

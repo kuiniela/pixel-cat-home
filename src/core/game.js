@@ -110,6 +110,7 @@
       this.food = 75;
       this.water = 80;
       this.litter = C.LITTER_MAX;
+      this.litterLevels = { base: C.LITTER_MAX };
       this.poops = [];
       this.furballs = [];
       this.shedTimer = 75;
@@ -1310,6 +1311,10 @@
         this.food = typeof save.food === 'number' ? save.food : 75;
         this.water = typeof save.water === 'number' ? save.water : 80;
         this.litter = typeof save.litter === 'number' ? clamp(save.litter, 0, C.LITTER_MAX) : C.LITTER_MAX;
+        this.litterLevels = (save.litterLevels && typeof save.litterLevels === 'object')
+          ? Object.assign({}, save.litterLevels)
+          : { base: this.litter };
+        this.syncLitterLevels();
         this.poops = Array.isArray(save.poops) ? save.poops : [];
         this.furballs = Array.isArray(save.furballs) ? save.furballs : [];
         this.crownedAlphaId = save.crownedAlphaId || null;
@@ -1399,6 +1404,7 @@
         food: Math.round(this.food),
         water: Math.round(this.water),
         litter: Math.round(Number.isFinite(this.litter) ? this.litter : C.LITTER_MAX),
+        litterLevels: this.litterLevels || { base: C.LITTER_MAX },
         poops: this.poops,
         furballs: this.furballs,
         crownedAlphaId: this.crownedAlphaId,
@@ -1493,6 +1499,7 @@
       this.food = 75;
       this.water = 80;
       this.litter = C.LITTER_MAX;
+      this.litterLevels = { base: C.LITTER_MAX };
       this.poops = [];
       this.furballs = [];
       this.windowBird = null;
@@ -1920,7 +1927,7 @@
         this.toast('🍗 倒满冻干双拼粮，全屋猫猫心情 +15！');
       } else if (item.id === 'cat_litter') {
         if ((this.litter || 0) <= 15 && (this.inventory.litterBags || 0) === 0) {
-          this.litter = C.LITTER_MAX;
+          this.refillAllLitterBoxes();
           if (Audio.litterPour) Audio.litterPour();
           else Audio.kibble();
           const lb = C.SPOTS.litterBox;
@@ -2323,7 +2330,8 @@
     repairFurniture(key) {
       const names = { sofa: '沙发', tree: '猫爬架', bed: '大床' };
       if (!names[key]) return false;
-      if ((this.durability[key] || 100) >= 98) {
+      const curDur = (this.durability && typeof this.durability[key] === 'number' && Number.isFinite(this.durability[key])) ? this.durability[key] : 100;
+      if (curDur >= 98) {
         this.toast(`${names[key]}还完好无损，不需要修补哦~`);
         return false;
       }
@@ -2916,8 +2924,8 @@
         const reward = removed * C.SCOOP_REWARD + jBonus;
         this.coins += reward;
         this.stats.totalScoops += removed;
-        // 铲屎带走结团猫砂：每铲 1 坨消耗约 8% 猫砂！
-        this.litter = Math.max(0, (Number.isFinite(this.litter) ? this.litter : C.LITTER_MAX) - removed * (C.LITTER_SCOOP_COST || 8));
+        // 铲屎带走对应猫砂盆内的结团猫砂：每铲 1 坨消耗约 8% 猫砂（不影响其他满砂盆！）
+        this.consumeBoxLitter('base', removed * (C.LITTER_SCOOP_COST || 8));
         Audio.scoop();
         Platform.vibrateShort();
         const lb = C.SPOTS.litterBox;
@@ -2939,10 +2947,76 @@
       return false;
     }
 
-    /** 🪨 从背包倒 1 袋囤货猫砂进盆（瞬间补满 100%！） */
+    /** 🪨 每台猫砂盆 / 智能猫砂机独立猫砂量管理（一只盆没砂时猫会自动去还有砂的智能猫砂机/其他盆！） */
+    getAllLitterStationIds() {
+      const ids = [];
+      if (this.isFurniturePlaced('litterBox')) ids.push('base');
+      if (this.isFurniturePlaced('smartLitter')) ids.push('smartLitter');
+      for (const ef of this.extraFurniture || []) {
+        if (ef.kind === 'litterBox' || ef.kind === 'smartLitter') ids.push(ef.uid);
+      }
+      return ids;
+    }
+
+    syncLitterLevels() {
+      if (!this.litterLevels || typeof this.litterLevels !== 'object') {
+        this.litterLevels = { base: Number.isFinite(this.litter) ? this.litter : C.LITTER_MAX };
+      }
+      const ids = this.getAllLitterStationIds();
+      for (const id of ids) {
+        if (typeof this.litterLevels[id] !== 'number' || !Number.isFinite(this.litterLevels[id])) {
+          this.litterLevels[id] = C.LITTER_MAX;
+        } else {
+          this.litterLevels[id] = clamp(this.litterLevels[id], 0, C.LITTER_MAX);
+        }
+      }
+      if (ids.length > 0) {
+        let minVal = C.LITTER_MAX;
+        for (const id of ids) {
+          if (this.litterLevels[id] < minVal) minVal = this.litterLevels[id];
+        }
+        this.litter = minVal;
+      }
+    }
+
+    getBoxLitter(boxUid = 'base') {
+      const uid = boxUid || 'base';
+      if (!this.litterLevels || typeof this.litterLevels !== 'object') this.syncLitterLevels();
+      if (typeof this.litterLevels[uid] !== 'number' || !Number.isFinite(this.litterLevels[uid])) {
+        this.litterLevels[uid] = C.LITTER_MAX;
+      }
+      return clamp(this.litterLevels[uid], 0, C.LITTER_MAX);
+    }
+
+    consumeBoxLitter(boxUid = 'base', amount = 14) {
+      const uid = boxUid || 'base';
+      const isSmart = uid === 'smartLitter' || (this.extraFurniture || []).some((e) => e.uid === uid && e.kind === 'smartLitter');
+      const cost = isSmart ? Math.max(4, Math.round(amount * 0.55)) : amount;
+      const cur = this.getBoxLitter(uid);
+      this.litterLevels[uid] = Math.max(0, cur - cost);
+      this.syncLitterLevels();
+      return this.litterLevels[uid];
+    }
+
+    hasAnyLitterBoxWithSand() {
+      this.syncLitterLevels();
+      const ids = this.getAllLitterStationIds();
+      return ids.some((id) => this.getBoxLitter(id) > 0);
+    }
+
+    refillAllLitterBoxes() {
+      this.syncLitterLevels();
+      for (const id of this.getAllLitterStationIds()) {
+        this.litterLevels[id] = C.LITTER_MAX;
+      }
+      this.litter = C.LITTER_MAX;
+    }
+
+    /** 🪨 从背包倒 1 袋囤货猫砂进盆（瞬间把全屋猫砂盆/智能猫砂机都补满 100%！） */
     pourLitter() {
+      this.syncLitterLevels();
       if ((this.litter || 0) >= 98) {
-        this.toast('猫砂盆现在满满当当的，不需要再倒啦~');
+        this.toast('所有猫砂盆现在都满满当当的，不需要再倒啦~');
         return false;
       }
       if ((this.inventory.litterBags || 0) < 1) {
@@ -2950,7 +3024,7 @@
         return false;
       }
       this.inventory.litterBags -= 1;
-      this.litter = C.LITTER_MAX;
+      this.refillAllLitterBoxes();
       if (Audio.litterPour) Audio.litterPour();
       else Audio.kibble();
       Platform.vibrateShort();
@@ -2967,8 +3041,9 @@
     /** 🛒 快捷当场购买 1 袋猫砂并立刻倒满（💰24） */
     quickBuyAndPourLitter() {
       const price = C.LITTER_BAG_PRICE || 24;
+      this.syncLitterLevels();
       if ((this.litter || 0) >= 98) {
-        this.toast('猫砂盆已经满啦~');
+        this.toast('所有猫砂盆都已经满啦~');
         return false;
       }
       if (this.coins < price) {
@@ -2976,7 +3051,7 @@
         return false;
       }
       this.coins -= price;
-      this.litter = C.LITTER_MAX;
+      this.refillAllLitterBoxes();
       Audio.coin();
       Audio.kibble();
       Platform.vibrateShort();
@@ -3975,9 +4050,14 @@
       });
     }
 
-    /** 分配全屋多盆 360° 环绕空位：智能按「离我最近 + 该盆当前拥挤度最低」挑选，绝不会只挤第一个猫粮碗/猫砂盆！ */
+    /** 分配全屋多盆 360° 环绕空位：上厕所时自动跳过已空猫砂盆，优先奔向还有猫砂的智能猫砂机/其他盆！ */
     _sendCatToStation(cat, type, targetState) {
-      const slots = C.STATION_SLOTS[type] || [];
+      let slots = C.STATION_SLOTS[type] || [];
+      if (type === 'litter') {
+        this.syncLitterLevels();
+        const withSand = slots.filter((sl) => this.getBoxLitter(sl.boxUid || sl.stationId || 'base') > 0);
+        if (withSand.length > 0) slots = withSand;
+      }
       const freeSlots = slots.filter((sl) => !this._isStationSlotBusy(sl.id, cat.id));
       if (freeSlots.length > 0) {
         // 统计每个盆/碗目前已经被占用或预约了几个位子，自动把新来的猫分流到更空闲/更近的那个碗或猫砂盆！
@@ -4638,14 +4718,14 @@
         }
       }
 
-      // 1. 便意满了去猫砂盆（猫砂用完会直接抗议拒拉！J 型洁癖猫更早嫌弃脏猫砂盆！多摆猫砂盆按总上限判断！）
+      // 1. 便意满了去猫砂盆（只要全屋还有任一猫砂盆/智能猫砂机有砂，猫就会自动去找有砂的盆，绝不守着旁边空盆干抗议！）
       if (cat.bladder >= 76) {
-        if ((this.litter || 0) <= 0) {
+        if (!this.hasAnyLitterBoxWithSand()) {
           cat.mood = clamp(cat.mood - 10, 0, 100);
           this._setBubble(cat, 'angry', 2.8);
           Audio.meow(cat.pitch, 'angry');
-          this.spawnFloatingText(cat.x + 6, cat.y - cat.z - 12, '🪨 没猫砂了! 憋不住啦!', '#ff5e7e');
-          this.toast(`🪨 猫砂用完啦！${cat.name} 蹲在空盆前抗议，快点「🧹 铲屎」或去商店买新猫砂！`);
+          this.spawnFloatingText(cat.x + 6, cat.y - cat.z - 12, '🪨 所有盆都没猫砂了!', '#ff5e7e');
+          this.toast(`🪨 全屋猫砂盆都用完啦！${cat.name} 蹲在空盆前抗议，快点「🧹 铲屎」或去商店买新猫砂！`);
         } else if (this.poops.length >= this.getMaxPoops() || ((this.getFurnitureCount('litterBox') + this.getFurnitureCount('smartLitter')) === 1 && this.poops.length >= mod.dirtyThreshold + 2)) {
           cat.mood = clamp(cat.mood - 12, 0, 100);
           this._setBubble(cat, 'angry', 2.6);
@@ -6415,7 +6495,11 @@
         cat.stateTimer -= dt;
         const qType = cat.queueFor;
         if (qType) {
-          const slots = C.STATION_SLOTS[qType] || [];
+          let slots = C.STATION_SLOTS[qType] || [];
+          if (qType === 'litter') {
+            const withSand = slots.filter((sl) => this.getBoxLitter(sl.boxUid || sl.stationId || 'base') > 0);
+            if (withSand.length > 0) slots = withSand;
+          }
           const freeSlots = slots.filter((sl) => !this._isStationSlotBusy(sl.id, cat.id));
           if (freeSlots.length > 0) {
             freeSlots.sort((a, b) => dist(cat.x, cat.y, a.x, a.y) - dist(cat.x, cat.y, b.x, b.y));
@@ -6457,8 +6541,9 @@
         if (cat.stateTimer <= 0) {
           cat.bladder = 0;
           cat.mood = clamp(cat.mood + 10, 0, 100);
-          // 拉屎埋砂会真实消耗盆内猫砂！智能猫砂机内会自动收纳清理便便不留脏堆，普通猫砂盆则生成待铲便便！
-          this.litter = Math.max(0, (Number.isFinite(this.litter) ? this.litter : C.LITTER_MAX) - (C.LITTER_POOP_COST || 14));
+          // 拉屎埋砂只消耗猫当前所在的那个猫砂盆/智能猫砂机余砂！
+          const usedBoxUid = cat.inSmartLitterId || cat.stationBoxUid || 'base';
+          this.consumeBoxLitter(usedBoxUid, C.LITTER_POOP_COST || 14);
           if (cat.inSmartLitterId) {
             this.coins += 4;
             this._spawnSparkles(cat.x + 6, cat.y - 2, 6);
@@ -6567,8 +6652,11 @@
         cat.mood = clamp(cat.mood + 2.5 * dt, 0, 100);
         const target = cat.scratchTarget === 'cactus' ? 'cactus' : (cat.scratchTarget === 'tree' ? 'tree' : 'sofa');
         cat.dir = target === 'sofa' ? -1 : 1;
-        // 🌵 仙人掌猫抓柱完全不掉沙发耐久，还能给猫猫额外加心情！
-        const prev = target === 'cactus' ? 100 : (this.durability[target] || 100);
+        // 🌵 仙人掌猫抓柱完全不掉沙发耐久，还能给猫猫额外加心情！（修复 0 || 100 导致归 0 瞬间回 100 的 BUG！）
+        const curDurVal = (target !== 'cactus' && this.durability && typeof this.durability[target] === 'number' && Number.isFinite(this.durability[target]))
+          ? this.durability[target]
+          : 100;
+        const prev = target === 'cactus' ? 100 : curDurVal;
         if (target !== 'cactus') {
           const drainRate = target === 'sofa' ? (this.furniture.cactusScratcher ? 1.1 : 2.6) : 1.1;
           this.durability[target] = Math.max(0, prev - drainRate * dt);
@@ -6692,15 +6780,22 @@
       cat.pendingAction = null;
       const slId = cat.pendingSmartLitterId || null;
       cat.pendingSmartLitterId = null;
-      if ((this.litter || 0) <= 0) {
+      const targetBoxUid = slId || cat.stationBoxUid || 'base';
+      if (this.getBoxLitter(targetBoxUid) <= 0) {
+        // 如果当前这个盆没砂了，但屋里还有智能猫砂机或其他有砂的盆，猫会自动转头去找有砂的盆，绝不干站着抗议！
+        if (this.hasAnyLitterBoxWithSand()) {
+          this._releaseSpot(cat);
+          this._sendCatToStation(cat, 'litter', 'poop');
+          return;
+        }
         this._releaseSpot(cat);
         cat.state = 'sit';
         cat.stateTimer = 4.0;
         cat.mood = clamp(cat.mood - 8, 0, 100);
         this._setBubble(cat, 'angry', 2.8);
         Audio.meow(cat.pitch, 'angry');
-        this.spawnFloatingText(cat.x + 6, cat.y - 10, '🪨 空盆没猫砂!', '#ff5e7e');
-        this.toast(`🪨 ${cat.name} 蹲在空猫砂盆前抗议：快买新猫砂倒进去！`);
+        this.spawnFloatingText(cat.x + 6, cat.y - 10, '🪨 所有盆都没猫砂!', '#ff5e7e');
+        this.toast(`🪨 ${cat.name} 发现所有猫砂盆都空啦！快买新猫砂倒进去吧~`);
       } else {
         // 🛸 若进入智能猫砂机：确认舱内当前不足 2 只猫才进入（一次最多进 2 只！）
         if (slId) {
@@ -7245,17 +7340,18 @@
         }
       }
 
-      // 🛸 V0.7.0 智能猫砂机：定时自动清理盆内便便并给主人送小额猫币（仍消耗猫砂！）
-      if (this.getFurnitureCount('smartLitter') > 0 && this.poops.length > 0 && (this.litter || 0) > 0) {
+      // 🛸 V0.7.0 智能猫砂机：定时自动清理盆内便便并给主人送小额猫币（仅消耗智能猫砂机自身砂量！）
+      if (this.getFurnitureCount('smartLitter') > 0 && this.poops.length > 0 && this.hasAnyLitterBoxWithSand()) {
         this.smartLitterTimer -= dt;
         if (this.smartLitterTimer <= 0) {
           this.smartLitterTimer = 16;
           const p = this.poops.shift();
-          this.litter = Math.max(0, (this.litter || 0) - C.LITTER_SCOOP_COST);
+          const slItem = this.getAllFurnitureItems().find((f) => f.kind === 'smartLitter');
+          const slUid = slItem ? slItem.id : 'smartLitter';
+          this.consumeBoxLitter(slUid, C.LITTER_SCOOP_COST || 8);
           this.coins += 4;
           Audio.scoop();
           if (p) this._spawnSparkles(p.x + 2, p.y, 6);
-          const slItem = this.getAllFurnitureItems().find((f) => f.kind === 'smartLitter');
           const sl = slItem || (this.furnitureLayout && this.furnitureLayout.smartLitter) || { x: 80, y: 174 };
           this.spawnFloatingText(sl.x + 10, sl.y - 6, '🛸 智能猫砂机自清洁 +4💰', '#72efdd');
           this._notifyUI();

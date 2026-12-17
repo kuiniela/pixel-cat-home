@@ -501,9 +501,31 @@
           this.px(tx + 16, y, 5, 1, isCastle ? '#ffd166' : '#e6ccb2');
         }
         if (treeDur < 65) {
-          this.px(tx + 14, 82, 2, 1, '#e6ccb2');
-          this.px(tx + 21, 86, 2, 1, '#e6ccb2');
-          this.px(tx + 14, 89, 2, 1, '#d4a373');
+          // 轻度抓毛：抓柱边缘起毛散绳 + 抓痕
+          this.px(tx + 14, 82, 2, 1, '#582f0e');
+          this.px(tx + 13, 83, 3, 1, '#faedcd');
+          this.px(tx + 21, 86, 3, 1, '#faedcd');
+          this.px(tx + 14, 89, 2, 1, '#582f0e');
+          this.px(tx + 17, 74, 3, 1, '#6f4518');
+        }
+        if (treeDur < 35) {
+          // 严重抓烂：麻绳大片松脱露木芯 + 垂落断绳 + 垫面抓破！
+          this.px(tx + 16, 56, 5, 10, '#6f4518');
+          this.px(tx + 14, 58, 2, 4, '#faedcd');
+          this.px(tx + 21, 61, 3, 2, '#faedcd');
+          this.px(tx + 22, 63, 2, 3, '#e6ccb2');
+          this.px(tx + 12, 85, 4, 2, '#faedcd');
+          this.px(tx + 21, 88, 4, 2, '#ffffff');
+        }
+        if (treeDur <= 12) {
+          // 彻底损毁(<=12%/0%)：柱体大豁口 + 顶部醒目红黄感叹号提示修补！
+          this.px(tx + 16, 48, 5, 18, '#3b2416');
+          this.px(tx + 15, 52, 7, 2, '#ffffff');
+          if (Math.floor(t * 3) % 2 === 0) {
+            this.px(tx + 17, 26, 3, 7, '#e63946');
+            this.px(tx + 18, 27, 1, 4, '#ffd166');
+            this.px(tx + 17, 34, 3, 2, '#e63946');
+          }
         }
         this.px(tx + 10, 78, 22, 16, isCastle ? '#b8a0d2' : '#c08552');
         this.px(tx + 15, 83, 11, 11, '#4a2c1d');
@@ -558,9 +580,9 @@
         }
       }
 
-      // === 猫砂盆底盘（支持基础盆 + 所有加购额外猫砂盆，全部实时显示猫砂余量与便便！） ===
-      const litPct = Number.isFinite(game.litter) ? game.litter : 100;
-      const drawLitterBaseAt = (lx2, ly2) => {
+      // === 猫砂盆底盘（支持基础盆 + 所有加购额外猫砂盆，仅绘制实际摆放中的盆，并独立显示各自余砂量！） ===
+      const drawLitterBaseAt = (lx2, ly2, boxUid) => {
+        const litPct = game.getBoxLitter ? game.getBoxLitter(boxUid) : (Number.isFinite(game.litter) ? game.litter : 100);
         this.px(lx2, ly2, 28, 18, '#8ecae6');
         this.px(lx2 + 2, ly2 + 2, 24, 14, '#54849e');
         if (litPct >= 60) {
@@ -586,9 +608,11 @@
           }
         }
       };
-      const lt = L.litterBox || { x: 106, y: 174 };
-      drawLitterBaseAt(lt.x, lt.y);
-      for (const ef of game.extraFurniture || []) { if (ef.kind === 'litterBox') drawLitterBaseAt(ef.x, ef.y); }
+      if (!game.isFurniturePlaced || game.isFurniturePlaced('litterBox')) {
+        const lt = L.litterBox || { x: 106, y: 174 };
+        drawLitterBaseAt(lt.x, lt.y, 'base');
+      }
+      for (const ef of game.extraFurniture || []) { if (ef.kind === 'litterBox') drawLitterBaseAt(ef.x, ef.y, ef.uid); }
 
       for (const poop of game.poops) {
         const px = Math.round(poop.x);
@@ -3348,8 +3372,8 @@
       this.ctx.globalAlpha = 1;
     }
 
-    /** 🛋️ 独立 2.5D 大沙发与大床（移入 Y 轴排序队列，确保暗中观察猫真正在沙发/大床后面被自然遮挡！） */
-    drawSofa(game, pos) {
+    /** 🛋️ 独立 2.5D 大沙发与大床（带清晰 3 档抓痕/爆棉/破损警告，一眼看清家具耐久度！） */
+    drawSofa(game, pos, t = 0) {
       const sx = pos.x, sy = pos.y;
       const isCream = game.furniture && game.furniture.creamSofa;
       const sofaDur = (game.durability && typeof game.durability.sofa === 'number') ? game.durability.sofa : 100;
@@ -3366,21 +3390,40 @@
       this.px(sx + 1, sy + 25, 3, 4, '#582f0e');
       this.px(sx + 42, sy + 25, 3, 4, '#582f0e');
       this.px(sx + 4, sy + 25, 38, 4, 'rgba(26, 14, 8, 0.54)');
-      if (sofaDur < 62) {
-        this.px(sx + 40, sy + 11, 5, 1, '#fff3d6');
-        this.px(sx + 41, sy + 14, 4, 1, '#6b2c20');
-        this.px(sx + 39, sy + 17, 5, 1, '#fff3d6');
-        this.px(sx + 44, sy + 19, 2, 2, isCream ? '#f5ebe0' : '#f29e86');
+      if (sofaDur < 65) {
+        // 轻度抓花：右扶手明显深色猫爪划痕 + 挑起线头
+        this.px(sx + 40, sy + 10, 5, 1, '#582f0e');
+        this.px(sx + 41, sy + 13, 5, 1, '#3b2416');
+        this.px(sx + 40, sy + 16, 5, 1, '#582f0e');
+        this.px(sx + 44, sy + 18, 3, 2, '#ffffff');
       }
-      if (sofaDur < 32) {
-        this.px(sx + 6, sy + 12, 6, 1, '#6b2c20');
-        this.px(sx + 7, sy + 15, 5, 1, '#fff3d6');
-        this.px(sx + 27, sy + 13, 5, 1, '#6b2c20');
+      if (sofaDur < 35) {
+        // 严重破损：扶手与坐垫撕裂大口子 + 蓬松白棉絮爆出来！
+        this.px(sx + 41, sy + 11, 4, 6, '#3b2416');
+        this.px(sx + 43, sy + 12, 4, 3, '#ffffff');
+        this.px(sx + 44, sy + 15, 3, 2, '#e9ecef');
+        this.px(sx + 8, sy + 11, 7, 3, '#582f0e');
+        this.px(sx + 10, sy + 12, 4, 2, '#ffffff');
+        this.px(sx + 27, sy + 13, 6, 3, '#582f0e');
+        this.px(sx + 29, sy + 14, 3, 2, '#ffffff');
+      }
+      if (sofaDur <= 12) {
+        // 彻底抓烂(<=12%/0%)：靠背大破洞露木架 + 闪烁红色待修补惊叹号！
+        this.px(sx + 15, sy - 2, 10, 4, '#3b2416');
+        this.px(sx + 17, sy - 1, 5, 2, '#ffffff');
+        this.px(sx + 1, sy + 11, 4, 6, '#3b2416');
+        this.px(sx - 1, sy + 13, 3, 3, '#ffffff');
+        if (Math.floor(t * 3) % 2 === 0) {
+          this.px(sx + 21, sy - 13, 3, 6, '#e63946');
+          this.px(sx + 22, sy - 12, 1, 4, '#ffd166');
+          this.px(sx + 21, sy - 6, 3, 2, '#e63946');
+        }
       }
     }
 
-    drawCozyBed(pos) {
+    drawCozyBed(game, pos, t = 0) {
       const bx = pos.x, by = pos.y;
+      const bedDur = (game && game.durability && typeof game.durability.bed === 'number') ? game.durability.bed : 100;
       this.px(bx, by - 7, 36, 9, '#7f4f24');
       this.px(bx + 2, by - 5, 32, 6, '#9c6644');
       this.px(bx, by + 2, 36, 22, '#fff8f0');
@@ -3394,6 +3437,21 @@
       this.px(bx + 1, by + 24, 3, 5, '#582f0e');
       this.px(bx + 32, by + 24, 3, 5, '#582f0e');
       this.px(bx + 4, by + 24, 28, 5, 'rgba(26, 14, 8, 0.56)');
+      if (bedDur < 65) {
+        this.px(bx + 6, by + 13, 6, 1, '#6b2c20');
+        this.px(bx + 23, by + 17, 7, 1, '#6b2c20');
+      }
+      if (bedDur < 35) {
+        this.px(bx + 7, by + 14, 6, 4, '#582f0e');
+        this.px(bx + 9, by + 15, 4, 3, '#ffffff');
+        this.px(bx + 24, by + 16, 5, 3, '#582f0e');
+        this.px(bx + 26, by + 17, 3, 2, '#ffffff');
+      }
+      if (bedDur <= 12 && Math.floor(t * 3) % 2 === 0) {
+        this.px(bx + 16, by - 14, 3, 6, '#e63946');
+        this.px(bx + 17, by - 13, 1, 4, '#ffd166');
+        this.px(bx + 16, by - 7, 3, 2, '#e63946');
+      }
     }
 
     /** 🪵 V0.7.0 全新 12 款家具像素绘制集（全部支持 2.5D 遮挡 + 多件自由摆设！） */
@@ -3693,7 +3751,8 @@
       this.px(x + 1, y, 20, 18, '#f8f9fa');
       this.px(x + 3, y - 1, 16, 2, '#e9ecef');
       this.px(x + 4, y + 3, 14, 12, '#3d405b');
-      this.px(x + 5, y + 11, 12, 4, (game.litter || 0) > 0 ? '#e9d8a6' : '#6c757d');
+      const slLit = game.getBoxLitter ? game.getBoxLitter(furnId) : (game.litter || 0);
+      this.px(x + 5, y + 11, 12, 4, slLit > 0 ? '#e9d8a6' : '#6c757d');
       // 🔴 有猫在里面上厕所时指示灯显示红色；🟢 没有猫时显示绿色！
       if (hasCat) {
         this.px(x + 9, y + 1, 4, 1, '#e63946');
@@ -3997,9 +4056,9 @@
       for (const f of allItems) {
         const pos = { x: f.x, y: f.y };
         if (f.kind === 'sofa') {
-          queue.push({ sortY: f.y + 23.5, z: 0, draw: () => this.drawSofa(game, pos) });
+          queue.push({ sortY: f.y + 23.5, z: 0, draw: () => this.drawSofa(game, pos, t) });
         } else if (f.kind === 'cozyBed') {
-          queue.push({ sortY: f.y + 22.5, z: 0, draw: () => this.drawCozyBed(pos) });
+          queue.push({ sortY: f.y + 22.5, z: 0, draw: () => this.drawCozyBed(game, pos, t) });
         } else if (f.kind === 'fishTank') {
           queue.push({ sortY: f.y + 24, z: 0, draw: () => this.drawFishTank(game, t, pos) });
         } else if (f.kind === 'cardboardBox') {

@@ -879,40 +879,49 @@
       background: #271b16;
       color: #9e8a78;
     }
-    /* 猫舍 3 列头像网格 + 点开详情 */
+    /* 猫舍响应式纯头像网格（默认约 5 列，按设备宽度自适应）+ 点开详情 */
     .cat-avatar-grid {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 8px;
-      margin-top: 4px;
+      grid-template-columns: repeat(auto-fill, minmax(58px, 1fr));
+      gap: 6px;
+      margin-top: 6px;
     }
     .cat-avatar-card {
       position: relative;
       background: #442d24;
       border: 1.5px solid #6b4c3e;
-      border-radius: 12px;
-      padding: 8px 6px 7px;
+      border-radius: 10px;
+      padding: 5px 3px 5px;
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 5px;
+      gap: 3px;
       cursor: pointer;
+      min-width: 0;
       transition: transform 0.08s, border-color 0.15s, background 0.15s;
     }
     .cat-avatar-card:hover { border-color: #ffe6a7; background: #52362b; }
     .cat-avatar-card:active { transform: scale(0.96); }
     .cat-avatar-canvas {
-      width: 56px;
-      height: 56px;
-      border-radius: 10px;
+      width: 48px;
+      height: 48px;
+      max-width: 100%;
+      aspect-ratio: 1 / 1;
+      border-radius: 8px;
       background: #2f221d;
       border: 1px solid #6b4c3e;
       image-rendering: pixelated;
       image-rendering: crisp-edges;
     }
+    .cat-detail-head .cat-avatar-canvas {
+      width: 56px;
+      height: 56px;
+      border-radius: 10px;
+    }
     .cat-avatar-name {
-      font-size: 12px;
+      font-size: 11px;
       font-weight: 800;
+      line-height: 1.2;
       color: #ffe6a7;
       max-width: 100%;
       white-space: nowrap;
