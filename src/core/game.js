@@ -40,7 +40,24 @@
         airCon: false,
         rcMouse: false,
         sphynxSweater: false,
+        table: false,
+        bookshelf: false,
+        cactusScratcher: false,
+        catWheel: false,
+        catGrass: false,
+        hammockPod: false,
+        retroTv: false,
+        miniPiano: false,
+        plantStand: false,
+        autoFeeder: false,
+        smartLitter: false,
+        catTent: false,
       };
+      this.ownedOutfits = [];
+      this.smartLitterTimer = 14;
+      this.autoFeederCd = 0;
+      this.tvChannel = 0;
+      this.tvTimer = 16;
       this.heaterOn = false;
       this.airConOn = false;
       this.airConMode = 'off'; // 'off' | 'auto' | 'cool' | 'heat'
@@ -300,8 +317,34 @@
       if (this.getMaxCameraX() > 0) {
         this.setCameraX(pos.x - 54);
       }
+      if (Audio.furnPlace) Audio.furnPlace();
       this._spawnSparkles(pos.x + d.w * 0.5, pos.y + d.h * 0.5, 10);
       return entry;
+    }
+
+    /** 🧣 给指定猫咪穿戴或卸下已解锁的猫猫套装 */
+    equipOutfit(catId, outfitId) {
+      const cat = this.cats.find((c) => c.id === catId);
+      if (!cat) return false;
+      if (outfitId && !(this.ownedOutfits || []).includes(outfitId)) {
+        this.toast('还没有解锁这套服装哦，去商店「🧣 猫猫套装」看看吧！');
+        return false;
+      }
+      cat.outfitId = outfitId || null;
+      if (Audio.equipOutfit) Audio.equipOutfit();
+      else Audio.coin();
+      this._spawnSparkles(cat.x + 6, cat.y - cat.z - 2, 8);
+      if (outfitId && C.CAT_OUTFITS && C.CAT_OUTFITS[outfitId]) {
+        const info = C.CAT_OUTFITS[outfitId];
+        this.spawnFloatingText(cat.x + 6, cat.y - cat.z - 12, `${info.icon} 换上${info.name}!`, '#ffd166');
+        this.toast(`${info.icon} 已给 ${cat.name} 换上「${info.name}」！`);
+      } else {
+        this.spawnFloatingText(cat.x + 6, cat.y - cat.z - 12, '✨ 已卸下套装', '#adb5bd');
+        this.toast(`✨ 已帮 ${cat.name} 脱下套装~`);
+      }
+      this.save();
+      this._notifyUI();
+      return true;
     }
 
     /** 查询某类功能的所有可用点位 ID（同时覆盖基础家具 + 所有加购的额外家具！） */
@@ -449,14 +492,46 @@
         delete C.SPOTS.catwalkR;
       }
 
-      // 家具后偷看点位同步更新（sortY 严格低于沙发/大床上猫的景深 108/109，确保不穿层！）
+      // 家具后偷看点位同步更新（V0.7.0 真实家具遮挡半脸：x 精准落在家具立边，完整猫头半藏在家具后方！）
       C.PEEK_SPOTS = [
-        { id: 'peek_tank',  name: '鱼缸右侧后', x: tank.x + 18, y: tank.y + 8,  side: 1,  sortY: tank.y + 22, reqFurniture: 'fishTank', approachX: tank.x + 25, approachY: tank.y + 18 },
-        { id: 'peek_box_r', name: '纸箱右侧后', x: box.x + 25,  y: box.y + 4,   side: 1,  sortY: box.y + 16,  reqFurniture: null,       approachX: box.x + 31,  approachY: box.y + 8 },
-        { id: 'peek_box_l', name: '纸箱左侧后', x: Math.max(4, box.x - 4), y: box.y + 4, side: -1, sortY: box.y + 16, reqFurniture: null, approachX: box.x + 4, approachY: Math.max(114, box.y - 6) },
-        { id: 'peek_sofa',  name: '沙发右扶手后', x: sofa.x + 45, y: 97,        side: 1,  sortY: 106,         reqFurniture: null,       approachX: sofa.x + 47, approachY: 114 },
-        { id: 'peek_bed',   name: '大床右侧后', x: bed.x + 35,  y: 99,          side: 1,  sortY: 107,         reqFurniture: 'cozyBed',  approachX: bed.x + 37,  approachY: 116 },
+        { id: 'peek_tank',  name: '鱼缸右侧后', x: tank.x + 19, y: tank.y + 8,  side: 1,  sortY: tank.y + 22, reqFurniture: 'fishTank', approachX: tank.x + 25, approachY: tank.y + 18 },
+        { id: 'peek_box_r', name: '纸箱右侧后', x: box.x + 26,  y: box.y + 4,   side: 1,  sortY: box.y + 16,  reqFurniture: null,       approachX: box.x + 31,  approachY: box.y + 8 },
+        { id: 'peek_box_l', name: '纸箱左侧后', x: Math.max(4, box.x), y: box.y + 4, side: -1, sortY: box.y + 16, reqFurniture: null, approachX: Math.max(8, box.x - 6), approachY: Math.max(114, box.y + 8) },
+        { id: 'peek_sofa',  name: '沙发右扶手后', x: sofa.x + 46, y: 97,        side: 1,  sortY: 106,         reqFurniture: null,       approachX: sofa.x + 47, approachY: 114 },
+        { id: 'peek_bed',   name: '大床右侧后', x: bed.x + 36,  y: 99,          side: 1,  sortY: 107,         reqFurniture: 'cozyBed',  approachX: bed.x + 37,  approachY: 116 },
       ];
+
+      // V0.7.0 全新 12 款家具的基础件点位注册
+      const regNewKindSpots = (kind, fx, fy, uidPrefix) => {
+        if (kind === 'table') {
+          regSpot(`${uidPrefix}_tableTop`, { name: '原木餐桌面', role: 'tableTop', x: fx + 9, y: clamp(fy + 16, 118, 188), z: 12, elevated: true, warm: false, depthY: fy + 17 });
+          regSpot(`${uidPrefix}_underTable`, { name: '餐桌底缝隙', role: 'underHide', x: fx + 9, y: clamp(fy + 14, 116, 186), z: 0, elevated: false, warm: true, depthY: fy + 16 });
+        } else if (kind === 'bookshelf') {
+          regSpot(`${uidPrefix}_shelfTop`, { name: '书架顶层', role: 'bookshelfTop', x: fx + 5, y: 94, z: 48, elevated: true, warm: false, depthY: 99 });
+        } else if (kind === 'cactusScratcher') {
+          regSpot(`${uidPrefix}_cactus`, { name: '仙人掌抓柱位', role: 'cactus', x: clamp(fx + 12, 12, worldW - 14), y: clamp(fy + 14, 114, 186), z: 0, elevated: false, warm: false });
+        } else if (kind === 'catWheel') {
+          regSpot(`${uidPrefix}_wheel`, { name: '猫跑轮内', role: 'wheel', x: fx + 5, y: clamp(fy + 14, 114, 186), z: 0, elevated: false, warm: false, depthY: fy + 21 });
+        } else if (kind === 'catGrass') {
+          regSpot(`${uidPrefix}_grass`, { name: '猫草啃食位', role: 'grass', x: clamp(fx - 9, 10, worldW - 14), y: clamp(fy + 4, 114, 186), z: 0, elevated: false, warm: false });
+        } else if (kind === 'hammockPod') {
+          regSpot(`${uidPrefix}_hammock`, { name: '太空舱吊篮内', role: 'hammock', x: fx + 5, y: 95, z: 32, elevated: true, warm: true, depthY: 100 });
+        } else if (kind === 'retroTv') {
+          regSpot(`${uidPrefix}_tvView`, { name: '电视前观影位', role: 'tv', x: clamp(fx + 5, 12, worldW - 14), y: clamp(fy + 22, 118, 188), z: 0, elevated: false, warm: false });
+        } else if (kind === 'miniPiano') {
+          regSpot(`${uidPrefix}_piano`, { name: '迷你钢琴演奏位', role: 'piano', x: fx + 5, y: clamp(fy + 6, 114, 186), z: 0, elevated: false, warm: false });
+        } else if (kind === 'plantStand') {
+          C.PEEK_SPOTS.push({ id: `peek_${uidPrefix}`, name: '花架绿植右侧后', x: fx + 16, y: fy + 8, side: 1, sortY: fy + 20, reqFurniture: null, approachX: clamp(fx + 22, 14, worldW - 14), approachY: clamp(fy + 16, 114, 186) });
+        } else if (kind === 'catTent') {
+          regSpot(`${uidPrefix}_tent`, { name: '三角猫帐篷内', role: 'tent', x: fx + 5, y: clamp(fy + 9, 114, 186), z: 0, elevated: false, warm: true, depthY: fy + 16 });
+        }
+      };
+
+      const v07Kinds = ['table', 'bookshelf', 'cactusScratcher', 'catWheel', 'catGrass', 'hammockPod', 'retroTv', 'miniPiano', 'plantStand', 'autoFeeder', 'smartLitter', 'catTent'];
+      for (const k of v07Kinds) {
+        const p = getPos(k);
+        if (this.furniture[k]) regNewKindSpots(k, p.x, p.y, `base_${k}`);
+      }
 
       // 🛋️ 为每一件额外加购家具注册完整互动点位（确保猫猫会主动去用所有新买的猫粮碗/猫砂盆/暖炉/大床/沙发/猫爬架/鱼缸！）
       for (const ef of this.extraFurniture || []) {
@@ -510,6 +585,8 @@
           regSpot(`${uid}_rug`, { name: '新温暖地毯', role: 'rug', x: ef.x + 22, y: ef.y + 13, z: 0, elevated: false, warm: true });
         } else if (ef.kind === 'airCon') {
           regSpot(`${uid}_acVent`, { name: '新空调出风口', role: 'acVent', x: clamp(ef.x + 6, 14, worldW - 16), y: 118, z: 0, elevated: false, warm: true, cool: true });
+        } else {
+          regNewKindSpots(ef.kind, ef.x, ef.y, uid);
         }
       }
 
@@ -569,8 +646,10 @@
 
     getHitFurniture(wx, wy) {
       const priority = [
-        'heater', 'litterBox', 'waterBowl', 'foodBowl', 'cardboardBox', 'fishTank',
-        'airCon', 'lamp', 'catTree', 'cozyBed', 'sofa', 'rug',
+        'catGrass', 'miniPiano', 'cactusScratcher', 'autoFeeder', 'smartLitter', 'catTent',
+        'retroTv', 'catWheel', 'plantStand', 'table', 'heater', 'litterBox', 'waterBowl',
+        'foodBowl', 'cardboardBox', 'fishTank', 'hammockPod', 'bookshelf', 'airCon', 'lamp',
+        'catTree', 'cozyBed', 'sofa', 'rug',
       ];
       const all = this.getAllFurnitureItems();
       for (const kind of priority) {
@@ -628,17 +707,21 @@
       const keys = [
         'fishTank', 'castleTree', 'waterFountain', 'petBrush', 'creamSofa',
         'starLamp', 'cozyBed', 'heater', 'airCon', 'rcMouse', 'sphynxSweater',
+        'table', 'bookshelf', 'cactusScratcher', 'catWheel', 'catGrass', 'hammockPod',
+        'retroTv', 'miniPiano', 'plantStand', 'autoFeeder', 'smartLitter', 'catTent',
       ];
       for (const k of keys) this.furniture[k] = true;
+      this.ownedOutfits = Object.keys(C.CAT_OUTFITS || {});
       this.water = C.WATER_MAX;
       this.airConMode = 'auto';
       this.airConOn = true;
       this.syncFurnitureLayout();
-      Audio.coin();
-      this._spawnSparkles(this.cameraX + 72, 118, 12);
+      if (Audio.furnPlace) Audio.furnPlace();
+      else Audio.coin();
+      this._spawnSparkles(this.cameraX + 72, 118, 14);
       this.save();
       this._notifyUI();
-      this.toast('✨ 测试补给：已一键解锁全套豪华家具！点右侧 🛠️ 装修 即可自由拖动摆设~');
+      this.toast('✨ 测试补给：已一键解锁全部 23 件家具 + 6 套猫猫服装！点左侧「🛠️ 装修」即可任意拖放~');
     }
 
     _createCatFromBreed(breed, saved = null, spotId = null, forcedMbti = null, forcedName = null) {
@@ -793,6 +876,12 @@
         tomSkidCd: 0,
 
         // 反馈与表现（Juice）
+        outfitId: (saved && saved.outfitId) ? saved.outfitId : null,
+        winkTimer: 0,
+        winkCd: rand(10, 20),
+        _stuckTimer: 0,
+        _lastPosX: x,
+        _lastPosY: y,
         squash: 0,
         petCd: 0,
         wandJumpCd: 0,
@@ -813,9 +902,13 @@
             fishTank: false, castleTree: false, waterFountain: false,
             petBrush: false, creamSofa: false, starLamp: false,
             cozyBed: false, heater: false, airCon: false, rcMouse: false, sphynxSweater: false,
+            table: false, bookshelf: false, cactusScratcher: false, catWheel: false,
+            catGrass: false, hammockPod: false, retroTv: false, miniPiano: false,
+            plantStand: false, autoFeeder: false, smartLitter: false, catTent: false,
           },
           save.furniture || {}
         );
+        this.ownedOutfits = Array.isArray(save.ownedOutfits) ? save.ownedOutfits.slice() : [];
         this.heaterOn = Boolean(save.heaterOn && this.furniture.heater);
         this.airConOn = Boolean(save.airConOn && this.furniture.airCon);
         this.airConMode = this.furniture.airCon ? (save.airConMode || (this.airConOn ? 'auto' : 'off')) : 'off';
@@ -899,6 +992,7 @@
         goldFish: Math.floor(this.goldFish),
         inventory: this.inventory,
         furniture: this.furniture,
+        ownedOutfits: this.ownedOutfits || [],
         heaterOn: Boolean(this.heaterOn),
         airConOn: Boolean(this.airConOn),
         airConMode: this.airConMode || 'off',
@@ -952,6 +1046,7 @@
           stressLevel: Math.round(c.stressLevel || 0),
           sick: c.sick || null,
           vetTimer: Math.max(0, Math.round(c.vetTimer || 0)),
+          outfitId: c.outfitId || null,
         })),
       };
       Platform.saveData(payload);
@@ -985,7 +1080,11 @@
         fishTank: false, castleTree: false, waterFountain: false,
         petBrush: false, creamSofa: false, starLamp: false,
         cozyBed: false, heater: false, airCon: false, rcMouse: false, sphynxSweater: false,
+        table: false, bookshelf: false, cactusScratcher: false, catWheel: false,
+        catGrass: false, hammockPod: false, retroTv: false, miniPiano: false,
+        plantStand: false, autoFeeder: false, smartLitter: false, catTent: false,
       };
+      this.ownedOutfits = [];
       this.heaterOn = false;
       this.airConOn = false;
       this.airConMode = 'off';
@@ -1251,6 +1350,10 @@
         this.toast(`${item.name} 已经拥有啦！`);
         return false;
       }
+      if (item.outfitId && (this.ownedOutfits || []).includes(item.outfitId)) {
+        this.toast(`${item.name} 已经解锁进衣橱啦，快去给猫猫穿戴吧！`);
+        return false;
+      }
       if (item.id === 'cat_slot_expand' && this.getMaxCats() >= (C.ABS_MAX_CATS || 30)) {
         this.toast(`猫窝收容上限已达最高 ${C.ABS_MAX_CATS || 30} 只啦！`);
         return false;
@@ -1336,8 +1439,27 @@
           sc.stateTimer = Math.max(18, dist(sc.x, sc.y, destX, destY) / 14 + 5);
         });
         this.toast(`🏗️ 扩建完成！「${lvInfo.name}」已落成！猫猫们正兴冲冲去巡视新房间，点 🛠️ 装修 可搬家具过去！`);
-      } else if (item.id === 'hairball_gel') {
+      } else if (item.outfitId) {
+        if (!Array.isArray(this.ownedOutfits)) this.ownedOutfits = [];
+        this.ownedOutfits.push(item.outfitId);
+        if (Audio.equipOutfit) Audio.equipOutfit();
+        this._spawnSparkles(this.cameraX + 72, 118, 12);
+        this.spawnFloatingText(this.cameraX + 72, 108, `${item.icon} 解锁套装「${item.name}」!`, '#ffd166');
+        this.toast(`${item.icon} 已解锁「${item.name}」！在下方或猫舍里随时给任意猫猫换上吧~`);
+      } else if (item.id === 'catnip_ball') {
         Audio.purr();
+        for (const c of this.cats) {
+          if (c.state === 'at_vet') continue;
+          c.mood = clamp(c.mood + 18, 0, 100);
+          c.energy = clamp(c.energy + 15, 0, 100);
+          this._setBubble(c, 'heart', 2.8);
+          this._spawnHearts(c.x + 6, c.y - c.z - 4, 2);
+        }
+        this.spawnFloatingText(this.cameraX + 72, 118, '🍡 木天蓼棒! 全屋元气 +15!', '#72efdd');
+        this.toast('🍡 猫猫们抱着木天蓼磨牙棒啃得超开心！全屋心情 +18、精力 +15！');
+      } else if (item.id === 'hairball_gel') {
+        if (Audio.vetHeal) Audio.vetHeal();
+        else Audio.purr();
         const healed = [];
         for (const c of this.cats) {
           if (c.sick === 'hairball') {
@@ -1356,7 +1478,8 @@
         }
         this.toast(healed.length ? `🌿 喂完化毛膏，${healed.join('、')} 恢复健康啦！` : '🌿 大家舔了香甜的化毛膏，预防毛球症 + 心情变好！');
       } else if (item.id === 'cat_meds') {
-        Audio.purr();
+        if (Audio.vetHeal) Audio.vetHeal();
+        else Audio.purr();
         const healed = [];
         for (const c of this.cats) {
           if (c.sick) {
@@ -1400,7 +1523,8 @@
       } else if (item.id === 'cat_litter') {
         if ((this.litter || 0) <= 15 && (this.inventory.litterBags || 0) === 0) {
           this.litter = C.LITTER_MAX;
-          Audio.kibble();
+          if (Audio.litterPour) Audio.litterPour();
+          else Audio.kibble();
           const lb = C.SPOTS.litterBox;
           this._spawnSparkles(lb.x + 6, lb.y + 4, 8);
           for (const c of this.cats) c.mood = clamp(c.mood + 6, 0, 100);
@@ -1451,6 +1575,7 @@
             this.spawnFloatingText(ac.x + 12, ac.y + 18, this.airConMode === 'heat' ? '☀️ 空调制热 25°C!' : '❄️ 空调制冷/恒温已开!', '#72efdd');
           }
           this.syncFurnitureLayout();
+          if (Audio.furnPlace) Audio.furnPlace();
           for (const c of this.cats) c.mood = clamp(c.mood + 12, 0, 100);
           this._spawnSparkles(this.cameraX + 72, 118, 12);
           this.spawnFloatingText(this.cameraX + 72, 110, `已布置 ${item.name}!`, '#72efdd');
@@ -1521,10 +1646,11 @@
 
     isColdForCat(cat) {
       const indoor = this.getIndoorTemp();
-      if (cat && cat.breedMeta && cat.breedMeta.coldSensitive && !this.furniture.sphynxSweater) {
+      const wearingWarm = cat && (cat.outfitId === 'stripe_sweater' || cat.outfitId === 'red_scarf' || cat.outfitId === 'berry_cape');
+      if (cat && cat.breedMeta && cat.breedMeta.coldSensitive && !this.furniture.sphynxSweater && !wearingWarm) {
         return indoor < 20;
       }
-      return indoor < 16;
+      return indoor < (wearingWarm ? 11 : 16);
     }
 
     isHotForCat() {
@@ -2378,7 +2504,8 @@
       }
       this.inventory.litterBags -= 1;
       this.litter = C.LITTER_MAX;
-      Audio.kibble();
+      if (Audio.litterPour) Audio.litterPour();
+      else Audio.kibble();
       Platform.vibrateShort();
       const lb = C.SPOTS.litterBox;
       this._spawnSparkles(lb.x + 6, lb.y + 4, 9);
@@ -2508,6 +2635,48 @@
       if (h >= 6 && h < 17) return 'day';
       if (h >= 17 && h < 19) return 'sunset';
       return 'night';
+    }
+
+    /** 🌅 V0.7.0 丝滑渐进昼夜系统：按现实分钟平滑插值黎明(05:30~07:00)、正午、黄昏(17:00~19:00)、暮色(19:00~20:30)与深夜，彻底告别 6 点瞬间切屏！ */
+    getDaylightState() {
+      let hour = 12.0;
+      if (this.timeMode === 'realtime') {
+        const d = new Date();
+        hour = d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
+      } else if (this.timeMode === 'day') {
+        hour = 12.0;
+      } else if (this.timeMode === 'sunset') {
+        hour = 18.0;
+      } else {
+        hour = 23.0;
+      }
+      // nightFactor: 0 = full bright day, 1 = deep night
+      let nightFactor = 0;
+      let sunsetFactor = 0;
+      if (hour >= 5.5 && hour < 7.0) {
+        // 05:30 -> 07:00 温柔晨曦渐亮！
+        const p = (hour - 5.5) / 1.5;
+        nightFactor = 1 - p;
+        sunsetFactor = Math.sin(p * Math.PI) * 0.72;
+      } else if (hour >= 7.0 && hour < 17.0) {
+        nightFactor = 0;
+        sunsetFactor = 0;
+      } else if (hour >= 17.0 && hour < 19.0) {
+        // 17:00 -> 19:00 金橙晚霞渐变！
+        const p = (hour - 17.0) / 2.0;
+        sunsetFactor = Math.sin(p * Math.PI) * 0.95 + p * 0.15;
+        nightFactor = p * 0.35;
+      } else if (hour >= 19.0 && hour < 20.5) {
+        // 19:00 -> 20:30 暮蓝入夜渐变！
+        const p = (hour - 19.0) / 1.5;
+        sunsetFactor = (1 - p) * 0.65;
+        nightFactor = 0.35 + p * 0.65;
+      } else {
+        nightFactor = 1;
+        sunsetFactor = 0;
+      }
+      const tod = nightFactor >= 0.65 ? 'night' : (sunsetFactor >= 0.45 ? 'sunset' : 'day');
+      return { hour, nightFactor: clamp(nightFactor, 0, 1), sunsetFactor: clamp(sunsetFactor, 0, 1), tod };
     }
 
     getRealClockText() {
@@ -3105,6 +3274,18 @@
           obs.push({ id: f.id, minX: f.x - 7, maxX: f.x + 15, minY: f.y - 7, maxY: f.y - 1, jumpable: true });
         } else if (f.kind === 'litterBox' && !usingLitter) {
           obs.push({ id: f.id, minX: f.x - 7, maxX: f.x + 27, minY: f.y - 7, maxY: f.y + 8, jumpable: true });
+        } else if (f.kind === 'table' && !(cat && (cat.state === 'hide_under' || cat.spotId && String(cat.spotId).includes('table')))) {
+          obs.push({ id: f.id, minX: f.x - 5, maxX: f.x + 28, minY: f.y + 2, maxY: f.y + 13, jumpable: true });
+        } else if (f.kind === 'retroTv' && !(cat && cat.state === 'watch_tv')) {
+          obs.push({ id: f.id, minX: f.x - 5, maxX: f.x + 21, minY: f.y + 5, maxY: f.y + 16, jumpable: false });
+        } else if (f.kind === 'catWheel' && !(cat && cat.state === 'run_wheel')) {
+          obs.push({ id: f.id, minX: f.x - 5, maxX: f.x + 21, minY: f.y + 6, maxY: f.y + 18, jumpable: false });
+        } else if (f.kind === 'plantStand' && !goingToPeek) {
+          obs.push({ id: f.id, minX: f.x - 5, maxX: f.x + 15, minY: f.y + 6, maxY: f.y + 16, jumpable: false });
+        } else if (f.kind === 'smartLitter' && !usingLitter) {
+          obs.push({ id: f.id, minX: f.x - 5, maxX: f.x + 21, minY: f.y + 2, maxY: f.y + 14, jumpable: true });
+        } else if (f.kind === 'autoFeeder') {
+          obs.push({ id: f.id, minX: f.x - 4, maxX: f.x + 13, minY: f.y + 2, maxY: f.y + 12, jumpable: true });
         }
       }
       return obs;
@@ -4155,7 +4336,33 @@
         return;
       }
 
-      // 3.5 如果买了发光像素鱼缸，11% 概率主动走去任意鱼缸前半身站立看金鱼
+      // 3.5 V0.7.0 12 款新家具专属交互（猫草化毛 / 钢琴弹曲 / 跑轮减肥 / 看电视 / 仙人掌抓柱 / 吊篮 / 书架 / 餐桌 / 帐篷）
+      const isDoraCat = Boolean(cat.breedMeta && cat.breedMeta.specialDora);
+      if (cat.sick === 'hairball' && this.furniture.catGrass) {
+        const gSpots = this._getSpotIdsByRole('grass').filter((id) => !this._isSpotOccupied(id, cat.id));
+        if (gSpots.length > 0) {
+          this._goToSpot(cat, C.SPOTS[pick(gSpots)], 'eat_grass', 12);
+          return;
+        }
+      }
+      if (Math.random() < 0.24) {
+        const funPool = [];
+        if (this.furniture.miniPiano) this._getSpotIdsByRole('piano').forEach((id) => funPool.push({ id, st: 'play_piano' }));
+        if (this.furniture.catWheel && cat.energy > 45) this._getSpotIdsByRole('wheel').forEach((id) => funPool.push({ id, st: 'run_wheel' }));
+        if (this.furniture.retroTv) this._getSpotIdsByRole('tv').forEach((id) => funPool.push({ id, st: 'watch_tv' }));
+        if (this.furniture.catGrass && !isDoraCat) this._getSpotIdsByRole('grass').forEach((id) => funPool.push({ id, st: 'eat_grass' }));
+        if (this.furniture.cactusScratcher && !isDoraCat) this._getSpotIdsByRole('cactus').forEach((id) => funPool.push({ id, st: 'scratch_furn', target: 'cactus' }));
+        if (this.furniture.catTent) this._getSpotIdsByRole('tent').forEach((id) => funPool.push({ id, st: 'sleep' }));
+        const freeFun = funPool.filter((f) => C.SPOTS[f.id] && !this._isSpotOccupied(f.id, cat.id));
+        if (freeFun.length > 0) {
+          const chosenFun = pick(freeFun);
+          if (chosenFun.target) cat.scratchTarget = chosenFun.target;
+          this._goToSpot(cat, C.SPOTS[chosenFun.id], chosenFun.st, 14);
+          return;
+        }
+      }
+
+      // 3.55 如果买了发光像素鱼缸，11% 概率主动走去任意鱼缸前半身站立看金鱼
       if (this.furniture.fishTank && Math.random() < 0.11) {
         const tanks = this._getSpotIdsByRole('fishTank').filter((id) => !this._isSpotOccupied(id, cat.id));
         if (tanks.length > 0) {
@@ -4276,6 +4483,9 @@
           ? [...this._getSpotIdsByRole('sofa'), ...this._getSpotIdsByRole('treeMid'), ...this._getSpotIdsByRole('treeTop'), ...(isCold ? [] : ['windowSill'])]
           : [...this._getSpotIdsByRole('box'), ...this._getSpotIdsByRole('treeTop'), ...this._getSpotIdsByRole('treeMid'), ...this._getSpotIdsByRole('sofa'), ...(isCold ? [] : ['wallShelf', 'windowSill'])];
         if (!isHot) perchSpots.unshift(...this._getSpotIdsByRole('bed'));
+        if (this.furniture.table) perchSpots.push(...this._getSpotIdsByRole('tableTop'));
+        if (this.furniture.bookshelf) perchSpots.push(...this._getSpotIdsByRole('bookshelfTop'));
+        if (this.furniture.hammockPod) perchSpots.push(...this._getSpotIdsByRole('hammock'));
         if (this.houseLevel >= 1 && C.SPOTS.windowSill2 && !isCold) perchSpots.push('windowSill2');
         if (this.houseLevel >= 2 && C.SPOTS.windowSill3 && !isCold) perchSpots.push('windowSill3', 'catwalkL', 'catwalkR');
         const free = perchSpots.filter((id) => C.SPOTS[id] && !this._isSpotOccupied(id, cat.id));
@@ -4319,7 +4529,8 @@
           cat.y = 148;
           cat.z = 16;
           this._startJump(cat, { x: 68, y: 148, z: 0 }, 'sit', 12);
-          Audio.meow(cat.pitch, 'happy');
+          if (Audio.vetHeal) Audio.vetHeal();
+          else Audio.meow(cat.pitch, 'happy');
           this._spawnSparkles(72, 142, 10);
           this._spawnHearts(72, 138, 4);
           this.spawnFloatingText(72, 132, `🏥 ${cat.name}痊愈出院回家啦!`, '#72efdd');
@@ -4340,6 +4551,52 @@
         cat.bubbleTimer -= dt;
         if (cat.bubbleTimer <= 0) cat.bubble = null;
       }
+      // 😉 凯蒂猫专属定时抛 Wink 媚眼（附星光叮铃声 + 粉色小星星！）
+      if (cat.breedMeta && cat.breedMeta.specialKitty) {
+        if ((cat.winkTimer || 0) > 0) {
+          cat.winkTimer = Math.max(0, cat.winkTimer - dt);
+        } else if (cat.state !== 'sleep' && cat.state !== 'belly_up' && cat.state !== 'side_stretch' && cat.state !== 'hide_box') {
+          cat.winkCd = (cat.winkCd || 14) - dt;
+          if (cat.winkCd <= 0) {
+            cat.winkCd = rand(14, 24);
+            cat.winkTimer = 1.6;
+            if (Audio.wink) Audio.wink();
+            this._spawnHearts(cat.x + 8, cat.y - cat.z - 6, 1);
+            this.spawnFloatingText(cat.x + 6, cat.y - cat.z - 12, '😉 Wink~', '#ff8fab');
+          }
+        }
+      }
+
+      // 🧭 V0.7.0 防卡死自动脱困检测：地板移动状态若连续 1.3s 几乎原地卡死 (<2.5px)，自动轻跳/重选空旷落点脱困！
+      const movingFloorStates = (
+        cat.state === 'wander' || cat.state === 'zoomies' ||
+        cat.state === 'play_run' || cat.state === 'play_chase' ||
+        cat.state === 'chase_mouse' || cat.state === 'crab_walk'
+      );
+      if (movingFloorStates && cat.z < 1 && !cat.jump) {
+        const moved = dist(cat.x, cat.y, cat._lastPosX || cat.x, cat._lastPosY || cat.y);
+        if (moved < 0.15) {
+          cat._stuckTimer = (cat._stuckTimer || 0) + dt;
+          if (cat._stuckTimer >= 1.3) {
+            cat._stuckTimer = 0;
+            const freePt = this._pickClearFloorPoint(
+              clamp(cat.x + rand(-24, 24), C.FLOOR_BOUNDS.minX + 4, C.FLOOR_BOUNDS.maxX - 4),
+              clamp(cat.y + rand(-18, 18), C.FLOOR_BOUNDS.minY + 4, C.FLOOR_BOUNDS.maxY - 6),
+              16, 12, cat.id
+            );
+            this._startJump(cat, freePt, cat.state === 'wander' ? 'wander' : 'sit', 10, null, { skipPrep: true, forceSuccess: true });
+            cat.targetX = freePt.x;
+            cat.targetY = freePt.y;
+            return;
+          }
+        } else {
+          cat._stuckTimer = 0;
+        }
+      } else {
+        cat._stuckTimer = 0;
+      }
+      cat._lastPosX = cat.x;
+      cat._lastPosY = cat.y;
 
       // 生理数值自然变化（更加佛系舒缓的养猫节奏，减少频繁吃喝拉屎！）
       const isDoraCat = Boolean(cat.breedMeta && cat.breedMeta.specialDora);
@@ -4411,6 +4668,11 @@
         cat.state === 'play_run' ||
         cat.state === 'sniff_greet' ||
         cat.state === 'scratch_furn' ||
+        cat.state === 'play_piano' ||
+        cat.state === 'run_wheel' ||
+        cat.state === 'watch_tv' ||
+        cat.state === 'eat_grass' ||
+        cat.state === 'mouse_release' ||
         cat.state === 'wait_queue' ||
         cat.state === 'drink' ||
         cat.state === 'beg' ||
@@ -4446,8 +4708,8 @@
         }
       }
 
-      // 打架各阶段（对峙老吴 / 烟雾团 / 嚼口香糖）由 activeFight 统一驱动
-      if (cat.state === 'fight' || cat.state === 'standoff' || cat.state === 'chew_pause') return;
+      // 打架各阶段（对峙老吴 / 锁喉抱摔蹬腿 / 烟雾团 / 嚼口香糖）由 activeFight 统一驱动
+      if (cat.state === 'fight' || cat.state === 'standoff' || cat.state === 'grapple' || cat.state === 'chew_pause') return;
 
       // 逗猫棒激活时，全屋任意高度都能吸引猫猫过来追，高处自动通过沙发/大床/猫爬架中层「阶梯接力」爬上去！
       if (
@@ -4941,6 +5203,29 @@
               cat.stateTimer = rand(4.5, 7.2);
               cat.dir = cat.scratchTarget === 'sofa' ? -1 : 1;
               Audio.scratch();
+            } else if (fg.nextState === 'play_piano') {
+              cat.state = 'play_piano';
+              cat.stateTimer = rand(4.8, 7.6);
+              cat.pianoCd = 0.1;
+              if (Audio.pianoNote) Audio.pianoNote();
+              this.spawnFloatingText(cat.x + 6, cat.y - 12, '🎹 喵星人即兴弹琴~', '#ffd166');
+            } else if (fg.nextState === 'run_wheel') {
+              cat.state = 'run_wheel';
+              cat.stateTimer = rand(6.0, 9.5);
+              cat.dir = 1;
+              this.spawnFloatingText(cat.x + 6, cat.y - 14, '🎡 跑轮狂奔减肥!', '#72efdd');
+            } else if (fg.nextState === 'watch_tv') {
+              cat.state = 'watch_tv';
+              cat.stateTimer = rand(8.0, 14.0);
+              cat.dir = 1;
+              if (Audio.tvSwitch) Audio.tvSwitch();
+              this.spawnFloatingText(cat.x + 6, cat.y - 12, '📺 追剧看小鸟频道!', '#90e0ef');
+            } else if (fg.nextState === 'eat_grass') {
+              cat.state = 'eat_grass';
+              cat.stateTimer = rand(4.0, 6.2);
+              cat.dir = 1;
+              if (Audio.grassCrunch) Audio.grassCrunch();
+              this.spawnFloatingText(cat.x + 6, cat.y - 12, '🌱 咔嚓嚼猫草化毛!', '#52b788');
             } else if (fg.nextState === 'wait_queue') {
               cat.state = 'wait_queue';
               cat.stateTimer = 20;
@@ -5328,23 +5613,118 @@
             this.spawnFloatingText(cat.x + 6, cat.y - 10, '💥 汤姆刹不住滑倒啦!', '#ffe6a7');
           }
         } else {
-          // 扑到电动老鼠啦，小老鼠弹开 + 奖励猫币！
+          // 🐾 V0.7.0 猫科捉放天性 + 防卡死：扑中电动老鼠后，猫会退开一小步进入伏低观望(mouse_release)，让老鼠重新蹿跑出去再继续追！
           cat.squash = 0.25;
           cat.mood = clamp(cat.mood + 6, 0, 100);
-          this.rcMouse.vx = -this.rcMouse.vx;
-          this.rcMouse.vy = rand(-32, 32);
+          const awayAngle = Math.atan2(this.rcMouse.y - (cat.y + 4), this.rcMouse.x - (cat.x + 5)) + rand(-0.6, 0.6);
+          const dashSpd = rand(68, 86);
+          this.rcMouse.vx = Math.cos(awayAngle) * dashSpd;
+          this.rcMouse.vy = Math.sin(awayAngle) * dashSpd;
+          this.rcMouse.x = clamp(this.rcMouse.x + Math.cos(awayAngle) * 14, C.FLOOR_BOUNDS.minX + 6, C.FLOOR_BOUNDS.maxX - 6);
+          this.rcMouse.y = clamp(this.rcMouse.y + Math.sin(awayAngle) * 12, C.FLOOR_BOUNDS.minY + 6, C.FLOOR_BOUNDS.maxY - 6);
+          this.rcMouse.turnTimer = rand(0.6, 1.1);
+          this.rcMouse.pauseTimer = 0;
+          // 猫猫自己后退一小步，先放鼠跑再继续扑！
+          cat.x = clamp(cat.x - Math.cos(awayAngle) * 10, C.FLOOR_BOUNDS.minX + 4, C.FLOOR_BOUNDS.maxX - 4);
+          cat.y = clamp(cat.y - Math.sin(awayAngle) * 8, C.FLOOR_BOUNDS.minY + 4, C.FLOOR_BOUNDS.maxY - 6);
+          cat.state = 'mouse_release';
+          cat.stateTimer = rand(1.0, 1.5);
           Audio.squeak();
           if (this.wandRewardCd <= 0) {
             this.wandRewardCd = 2.4;
             this.coins += 3;
             this._spawnHearts(cat.x + 6, cat.y - 6, 2);
-            this.spawnFloatingText(cat.x + 6, cat.y - 12, `🐭 ${cat.name}扑中老鼠 +3`, '#ffd166');
+            this.spawnFloatingText(cat.x + 6, cat.y - 12, `🐭 ${cat.name}捉放老鼠 +3`, '#ffd166');
             this._notifyUI();
           }
+          return;
         }
         if (cat.stateTimer <= 0 && !(cat.breedMeta && cat.breedMeta.specialTom)) {
           cat.state = 'sit';
           cat.stateTimer = 6;
+        }
+        return;
+      }
+
+      // 🐾 捉到老鼠后退开一旁伏低目送老鼠跑开，片刻后再冲上去追！
+      if (cat.state === 'mouse_release') {
+        cat.stateTimer -= dt;
+        cat.dir = this.rcMouse.x >= cat.x ? 1 : -1;
+        if (!this.rcMouse.active) {
+          cat.state = 'sit';
+          cat.stateTimer = 4;
+          return;
+        }
+        if (cat.stateTimer <= 0) {
+          cat.state = 'chase_mouse';
+          cat.stateTimer = rand(6, 10);
+        }
+        return;
+      }
+
+      // 🎹 踩迷你像素钢琴随机弹奏治愈 8-bit 音符！
+      if (cat.state === 'play_piano') {
+        cat.stateTimer -= dt;
+        cat.mood = clamp(cat.mood + 2.5 * dt, 0, 100);
+        cat.pianoCd = (cat.pianoCd || 0.4) - dt;
+        if (cat.pianoCd <= 0) {
+          cat.pianoCd = rand(0.45, 0.85);
+          if (Audio.pianoNote) Audio.pianoNote();
+          this.particles.push({
+            type: 'sparkle',
+            x: cat.x + rand(2, 12),
+            y: cat.y - 4,
+            vx: rand(-6, 6),
+            vy: rand(-16, -10),
+            life: 0.65,
+            color: pick(['#ffd166', '#ff8fab', '#72efdd']),
+          });
+        }
+        if (cat.stateTimer <= 0) this._chooseNextAction(cat);
+        return;
+      }
+
+      // 🎡 静音猫跑轮狂奔减肥！
+      if (cat.state === 'run_wheel') {
+        cat.stateTimer -= dt;
+        cat.energy = clamp(cat.energy - 1.8 * dt, 10, 100);
+        cat.mood = clamp(cat.mood + 2.8 * dt, 0, 100);
+        if (Math.random() < 0.25) this._spawnDust(cat.x + 2, cat.y + 7, 1);
+        if (cat.stateTimer <= 0) {
+          if ((cat.weight || 4.2) > 2.4) {
+            cat.weight = Math.max(2.4, Math.round((cat.weight - 0.1) * 10) / 10);
+            this.spawnFloatingText(cat.x + 6, cat.y - 12, `🎡 运动瘦身 ${cat.weight}kg!`, '#72efdd');
+          }
+          this._releaseSpot(cat);
+          cat.state = 'sit';
+          cat.stateTimer = rand(5, 8);
+          this._notifyUI();
+        }
+        return;
+      }
+
+      // 📺 围坐复古电视看小鸟与猫鼠频道！
+      if (cat.state === 'watch_tv') {
+        cat.stateTimer -= dt;
+        cat.mood = clamp(cat.mood + 2.2 * dt, 0, 100);
+        if (cat.stateTimer <= 0) this._chooseNextAction(cat);
+        return;
+      }
+
+      // 🌱 啃食嫩绿猫草：天然治愈并预防毛球症！
+      if (cat.state === 'eat_grass') {
+        cat.stateTimer -= dt;
+        cat.mood = clamp(cat.mood + 2.0 * dt, 0, 100);
+        if (Math.random() < 0.08 && Audio.grassCrunch) Audio.grassCrunch();
+        if (cat.stateTimer <= 0) {
+          if (cat.sick === 'hairball') {
+            cat.sick = null;
+            if (Audio.vetHeal) Audio.vetHeal();
+            this._spawnSparkles(cat.x + 6, cat.y - 4, 8);
+            this.spawnFloatingText(cat.x + 6, cat.y - 12, `🌱 ${cat.name}吃猫草治好毛球症!`, '#52b788');
+            this.toast(`🌱 ${cat.name} 主动啃了嫩绿猫草，毛球症自然痊愈啦！`);
+          }
+          this._chooseNextAction(cat);
         }
         return;
       }
@@ -5436,7 +5816,7 @@
         }
         if (!this.furniture.waterFountain && this.water <= 0) {
           this._releaseSpot(cat);
-          this._setBubble(cat, 'hungry', 2.4);
+          this._setBubble(cat, 'thirsty', 2.6);
           Audio.meow(cat.pitch, 'hungry');
           this.toast(`${cat.name} 口渴了，快点水碗换点清水吧！`);
           cat.state = 'sit';
@@ -5598,11 +5978,14 @@
         // 🐾 站立抓挠沙发/猫爬架磨爪：掉出碎屑颗粒 + 消耗家具耐久度！
         cat.stateTimer -= dt;
         cat.mood = clamp(cat.mood + 2.5 * dt, 0, 100);
-        const target = cat.scratchTarget === 'tree' ? 'tree' : 'sofa';
+        const target = cat.scratchTarget === 'cactus' ? 'cactus' : (cat.scratchTarget === 'tree' ? 'tree' : 'sofa');
         cat.dir = target === 'sofa' ? -1 : 1;
-        const drainRate = target === 'sofa' ? 2.6 : 1.1; // 沙发更容易被抓坏，猫爬架麻绳耐抓！
-        const prev = this.durability[target] || 100;
-        this.durability[target] = Math.max(0, prev - drainRate * dt);
+        // 🌵 仙人掌猫抓柱完全不掉沙发耐久，还能给猫猫额外加心情！
+        const prev = target === 'cactus' ? 100 : (this.durability[target] || 100);
+        if (target !== 'cactus') {
+          const drainRate = target === 'sofa' ? (this.furniture.cactusScratcher ? 1.1 : 2.6) : 1.1;
+          this.durability[target] = Math.max(0, prev - drainRate * dt);
+        }
         cat.scratchFxCd = (cat.scratchFxCd || 0) - dt;
         if (cat.scratchFxCd <= 0) {
           cat.scratchFxCd = 0.45;
@@ -5724,7 +6107,7 @@
         Audio.water();
       } else {
         this._releaseSpot(cat);
-        this._setBubble(cat, 'hungry', 2.5);
+        this._setBubble(cat, 'thirsty', 2.8);
         Audio.meow(cat.pitch, 'hungry');
         this.toast(`${cat.name} 蹲在空水碗前抗议：快加水！`);
         cat.state = 'sit';
@@ -6109,6 +6492,45 @@
       // 自动饮水机保持满水
       if (this.furniture.waterFountain) this.water = C.WATER_MAX;
 
+      // 🤖 V0.7.0 智能自动喂食器：猫粮低于 20% 时自动哗啦补满！
+      if (this.furniture.autoFeeder) {
+        if (this.autoFeederCd > 0) this.autoFeederCd = Math.max(0, this.autoFeederCd - dt);
+        if (this.food < 20 && this.autoFeederCd <= 0) {
+          this.food = C.FOOD_MAX;
+          this.autoFeederCd = 10;
+          Audio.kibble();
+          const af = (this.furnitureLayout && this.furnitureLayout.autoFeeder) || { x: 92, y: 118 };
+          this._spawnSparkles(af.x + 7, af.y + 8, 8);
+          this.spawnFloatingText(af.x + 7, af.y - 4, '🤖 自动喂食器满粮!', '#72efdd');
+          this._notifyUI();
+        }
+      }
+
+      // 🛸 V0.7.0 智能猫砂机：定时自动清理盆内便便并给主人送小额猫币（仍消耗猫砂！）
+      if (this.furniture.smartLitter && this.poops.length > 0 && (this.litter || 0) > 0) {
+        this.smartLitterTimer -= dt;
+        if (this.smartLitterTimer <= 0) {
+          this.smartLitterTimer = 16;
+          const p = this.poops.shift();
+          this.litter = Math.max(0, (this.litter || 0) - C.LITTER_SCOOP_COST);
+          this.coins += 4;
+          Audio.scoop();
+          if (p) this._spawnSparkles(p.x + 2, p.y, 6);
+          const sl = (this.furnitureLayout && this.furnitureLayout.smartLitter) || { x: 80, y: 174 };
+          this.spawnFloatingText(sl.x + 10, sl.y - 6, '🛸 智能猫砂机自清洁 +4💰', '#72efdd');
+          this._notifyUI();
+        }
+      }
+
+      // 📺 复古电视自动切换频道（小鸟频道 / 猫鼠频道）
+      if (this.furniture.retroTv) {
+        this.tvTimer -= dt;
+        if (this.tvTimer <= 0) {
+          this.tvTimer = 14;
+          this.tvChannel = (this.tvChannel + 1) % 2;
+        }
+      }
+
       // 定时掉落轻柔像素浮毛团（大幅降低掉毛频率，更治愈不添乱！）
       this.shedTimer -= dt;
       if (this.shedTimer <= 0) {
@@ -6156,7 +6578,7 @@
 
       // 2) 智能碰撞：吃饭/喝水/上厕所免触发碰撞（除非对方是有意敌对争老大的猫！）；追逐战双猫彼此可贴身抓，但与路人猫严格保持错开绕行！
       const noCollideStates = new Set([
-        'cuddle', 'mutual_groom', 'sniff_greet', 'fight', 'standoff', 'chew_pause',
+        'cuddle', 'mutual_groom', 'sniff_greet', 'fight', 'standoff', 'grapple', 'chew_pause',
         'at_vet', 'hide_box', 'hide_under', 'peek_behind', 'stress', 'jump', 'jump_slip', 'jump_fall',
       ]);
       const protectedRoutine = new Set(['eat', 'drink', 'poop', 'bury']);
@@ -6220,15 +6642,34 @@
               const winner = aGentle ? f.catB : f.catA;
               this._resolveFightOutcome(winner, loser, true);
             } else {
-              f.phase = 'brawl';
-              f.timer = 2.8;
-              f.catA.x = f.x - 4; f.catA.state = 'fight';
-              f.catB.x = f.x + 4; f.catB.state = 'fight';
-              this.shakeTime = 0.25;
-              this.shakeMag = 2.0;
-              Audio.hiss();
+              // 🥊 V0.7.0 先进入真实猫科「锁喉抱摔 + 后腿狂蹬」贴身肉搏阶段，再卷起烟雾团大乱斗！
+              f.phase = 'grapple';
+              f.timer = 2.2;
+              f.grappleFxCd = 0.2;
+              f.catA.x = f.x - 6; f.catA.state = 'grapple'; f.catA.dir = 1;
+              f.catB.x = f.x + 2; f.catB.state = 'grapple'; f.catB.dir = -1;
+              if (Audio.grapple) Audio.grapple();
+              else Audio.hiss();
+              this.spawnFloatingText(f.x + 3, f.y - 14, '🥊 躺倒抱摔后腿狂蹬!', '#ff5e7e');
               this._notifyUI();
             }
+          }
+        } else if (f.phase === 'grapple') {
+          f.grappleFxCd = (f.grappleFxCd || 0.3) - dt;
+          if (f.grappleFxCd <= 0) {
+            f.grappleFxCd = 0.52;
+            if (Audio.grapple) Audio.grapple();
+            this._spawnDust(f.x + rand(-4, 8), f.y + 4, 2);
+          }
+          if (f.timer <= 0) {
+            f.phase = 'brawl';
+            f.timer = 2.4;
+            f.catA.x = f.x - 4; f.catA.state = 'fight';
+            f.catB.x = f.x + 4; f.catB.state = 'fight';
+            this.shakeTime = 0.25;
+            this.shakeMag = 2.0;
+            Audio.hiss();
+            this._notifyUI();
           }
         } else if (f.phase === 'brawl') {
           if (Math.random() < 0.35) {

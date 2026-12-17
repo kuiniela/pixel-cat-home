@@ -15,9 +15,11 @@
     const goldFishVal = document.getElementById('goldFishVal');
     const catCountVal = document.getElementById('catCountVal');
     const foodPctVal = document.getElementById('foodPctVal');
-    const btnTime = document.getElementById('btnTime');
-    const btnSound = document.getElementById('btnSound');
-    const btnZGuide = document.getElementById('btnZGuide');
+    const btnSettings = document.getElementById('btnSettings');
+    const btnDrawerToggle = document.getElementById('btnDrawerToggle');
+    const leftDrawer = document.getElementById('leftDrawer');
+    const btnHospital = document.getElementById('btnHospital');
+    const hospitalBadge = document.getElementById('hospitalBadge');
 
     const btnFeed = document.getElementById('btnFeed');
     const btnScoop = document.getElementById('btnScoop');
@@ -93,16 +95,6 @@
       catCountVal.textContent = game.cats.length;
       foodPctVal.textContent = `${Math.round(game.food)}%`;
 
-      const todIcons = { day: '☀️', sunset: '🌇', night: '🌙' };
-      const icon = todIcons[game.timeOfDay] || '☀️';
-      if (game.timeMode === 'realtime') {
-        btnTime.textContent = `${icon}${game.getRealClockText()}`;
-        btnTime.title = '已同步现实世界时间（点击可手动预览昼夜）';
-      } else {
-        btnTime.textContent = `${icon}预览`;
-        btnTime.title = '手动预览模式（继续点击可切回同步现实时间）';
-      }
-
       badgeFeed.style.display = (game.food <= 20 || (!game.furniture.waterFountain && game.water <= 20)) ? 'flex' : 'none';
       if (game.poops.length > 0) {
         badgeScoop.style.display = 'flex';
@@ -115,19 +107,26 @@
       }
 
       if (game.furballs && game.furballs.length > 0) {
-        furCountBadge.style.display = 'inline-flex';
+        furCountBadge.style.display = 'flex';
         furCountBadge.textContent = game.furballs.length;
       } else {
         furCountBadge.style.display = 'none';
       }
 
       btnWand.classList.toggle('active', game.wandMode || (game.rcMouse && game.rcMouse.active));
-      btnZGuide.classList.toggle('active', game.showZGuide);
 
       // 🏡 横向全景滑屏按钮 & 🛠️ 装修模式状态同步
       if (btnEditLayout) {
         btnEditLayout.classList.toggle('active', Boolean(game.editMode));
-        btnEditLayout.textContent = game.editMode ? '✅ 装修中' : '🛠️ 装修';
+        btnEditLayout.innerHTML = game.editMode ? '<span>✅ 装修中</span><span>✓</span>' : '<span>🛠️ 装修</span><span>›</span>';
+      }
+      if (btnHospital) {
+        const sickCnt = game.cats.filter((c) => c.sick && c.state !== 'at_vet').length;
+        const vetCnt = game.cats.filter((c) => c.state === 'at_vet').length;
+        btnHospital.classList.toggle('sick-alert', sickCnt > 0);
+        if (hospitalBadge) {
+          hospitalBadge.textContent = sickCnt > 0 ? `!${sickCnt}` : (vetCnt > 0 ? `${vetCnt}住` : '›');
+        }
       }
       if (editToolbar) {
         editToolbar.classList.toggle('show', Boolean(game.editMode));
@@ -293,6 +292,7 @@
       if (game.editMode) {
         if (wasDraggingFurn) {
           game.draggingFurnId = null;
+          if (Audio.furnPlace) Audio.furnPlace();
           game.save();
           if (editToolbarHint) editToolbarHint.textContent = '🛠️ 拖家具自由摆(拖边缘自动滑屏)';
         }
@@ -330,21 +330,26 @@
       };
     }
 
-    // 顶部功能按钮
-    btnTime.onclick = () => game.cycleTimeOfDay();
-    btnSound.onclick = () => {
-      const muted = Audio.toggleMute();
-      btnSound.textContent = muted ? '🔇' : '🔊';
-      showToast(muted ? '已静音' : '音效已开启');
-    };
-    btnZGuide.onclick = () => {
-      game.showZGuide = !game.showZGuide;
-      Audio.click();
-      syncHUD();
-      showToast(game.showZGuide ? '已显示 Z 轴高度辅助线' : '已关闭高度辅助线');
-    };
+    // 顶部齿轮设置 & 左侧可收起菜单抽屉（防挡看猫！）
+    let drawerOpen = true;
+    function syncDrawerUI() {
+      if (leftDrawer) leftDrawer.classList.toggle('collapsed', !drawerOpen);
+      if (btnDrawerToggle) btnDrawerToggle.textContent = drawerOpen ? '📂 菜单 ▴' : '📂 菜单 ▾';
+    }
+    syncDrawerUI();
+    if (btnDrawerToggle) {
+      btnDrawerToggle.onclick = () => {
+        drawerOpen = !drawerOpen;
+        syncDrawerUI();
+        if (Audio.drawerToggle) Audio.drawerToggle(drawerOpen);
+        else Audio.click();
+      };
+    }
+    if (btnSettings) btnSettings.onclick = () => openSettingsModal();
+    if (btnHospital) btnHospital.onclick = () => openHospitalModal();
+    if (vetStatusChip) vetStatusChip.onclick = () => openHospitalModal();
 
-    // 底部 6 大主操作 + 快捷梳毛
+    // 底部 5 大高频操作（喂食 / 铲屎 / 梳毛 / 逗猫 / 猫舍） + 左侧抽屉入口
     btnFeed.onclick = () => openFeedModal('all');
     btnScoop.onclick = () => {
       if (game.poops.length > 0) {
@@ -356,12 +361,122 @@
     game.onOpenLitterModal = openLitterModal;
     btnWand.onclick = () => openPlayModal();
     btnWork.onclick = () => openWorkModal();
-    btnShop.onclick = () => openShopModal('furniture');
+    btnShop.onclick = () => openShopModal('furniture', 'all');
     btnCats.onclick = () => openCatsModal();
     btnBrushQuick.onclick = () => game.brushAndSweepFur();
     if (btnWeatherQuick) btnWeatherQuick.onclick = () => game.cycleWeatherMode();
     if (btnHeaterQuick) btnHeaterQuick.onclick = () => game.toggleHeater();
     if (btnAirConQuick) btnAirConQuick.onclick = () => game.toggleAirCon();
+
+    // ============ ⚙️ 右上角齿轮设置弹窗（时间 / 高度线 / 音效 / 存档与测试快捷入口） ============
+    function openSettingsModal() {
+      const todLabels = { day: '☀️ 白天', sunset: '🌇 黄昏', night: '🌙 夜晚' };
+      const timeStatus = game.timeMode === 'realtime'
+        ? `同步现实时间（${game.getRealClockText()} · 丝滑昼夜渐进）`
+        : `手动预览：${todLabels[game.timeOfDay] || '白天'}`;
+      openModal('⚙️ 游戏设置', `
+        <div class="card-list">
+          <div class="card-item">
+            <div class="card-left">
+              <div class="card-title">🕒 昼夜时间模式</div>
+              <div class="card-sub">${timeStatus}</div>
+            </div>
+            <button id="btnSetTime" class="mini-btn primary">切换</button>
+          </div>
+          <div class="card-item">
+            <div class="card-left">
+              <div class="card-title">🔊 8-bit 治愈音效</div>
+              <div class="card-sub">${Audio.muted ? '当前已静音' : '当前已开启（含钢琴/Wink/倒砂等全套音效）'}</div>
+            </div>
+            <button id="btnSetSound" class="mini-btn">${Audio.muted ? '🔇 开启' : '🔊 静音'}</button>
+          </div>
+          <div class="card-item">
+            <div class="card-left">
+              <div class="card-title">📐 Z 轴高度辅助线</div>
+              <div class="card-sub">${game.showZGuide ? '显示猫咪跳跃/高台垂直投影线' : '已隐藏高度投影线'}</div>
+            </div>
+            <button id="btnSetZGuide" class="mini-btn ${game.showZGuide ? 'gold-btn' : ''}">${game.showZGuide ? '已开启' : '已关闭'}</button>
+          </div>
+          <div class="card-item">
+            <div class="card-left">
+              <div class="card-title">🛡️ 存档护盾与导演测试工具</div>
+              <div class="card-sub">导出/恢复存档码、+2000💰/+200🐟 测试补给与全动作演示</div>
+            </div>
+            <button id="btnSetTools" class="mini-btn gold-btn">打开</button>
+          </div>
+        </div>
+        <p class="modal-tip" style="text-align:center;margin-top:6px">像素猫窝 PixelCatHome · <strong>${C.VERSION}</strong></p>
+      `);
+      document.getElementById('btnSetTime').onclick = () => { game.cycleTimeOfDay(); openSettingsModal(); };
+      document.getElementById('btnSetSound').onclick = () => { Audio.toggleMute(); openSettingsModal(); };
+      document.getElementById('btnSetZGuide').onclick = () => { game.showZGuide = !game.showZGuide; Audio.click(); syncHUD(); openSettingsModal(); };
+      document.getElementById('btnSetTools').onclick = () => openCatsModal('tools');
+    }
+
+    // ============ 🏥 独立宠物医院弹窗（全屋健康体检 / 住院倒计时 / 吃药与送院治疗） ============
+    function openHospitalModal() {
+      const vetCats = game.cats.filter((c) => c.state === 'at_vet');
+      const sickCats = game.cats.filter((c) => c.sick && c.state !== 'at_vet');
+      const healthyCats = game.cats.filter((c) => !c.sick && c.state !== 'at_vet');
+
+      const vetHtml = vetCats.map((c) => `
+        <div class="card-item" style="border-color:#48cae4">
+          <div class="card-left">
+            <div class="card-title">🏥 ${game.getDisplayName(c)} · 住院康复中</div>
+            <div class="card-sub">医生照料中，约 <strong>${Math.ceil(c.vetTimer || 0)} 秒</strong> 后满血痊愈回家！</div>
+          </div>
+          <span class="owned-tag">住院中</span>
+        </div>
+      `).join('');
+
+      const sickHtml = sickCats.map((c) => `
+        <div class="card-item" style="border-color:#ff8fab">
+          <div class="card-left">
+            <div class="card-title">${c.sick === 'hairball' ? '🤢' : '🤧'} ${game.getDisplayName(c)} · ${c.sick === 'hairball' ? '毛球症' : '受凉感冒'}</div>
+            <div class="card-sub">可住院 40s 彻底根治，或直接买药立刻见效！</div>
+          </div>
+          <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end">
+            <button class="mini-btn primary" data-hosp-vet="${c.id}">🏥 住院 💰30</button>
+            <button class="mini-btn gold-btn" data-hosp-med="${c.sick === 'hairball' ? 'hairball_gel' : 'cat_meds'}">${c.sick === 'hairball' ? '🌿 化毛膏💰18' : '💊 感冒药💰22'}</button>
+          </div>
+        </div>
+      `).join('');
+
+      const healthyHtml = healthyCats.map((c) => `
+        <div class="card-item">
+          <div class="card-left">
+            <div class="card-title">
+              <span class="cat-dot" style="background:${c.palette.body};border-color:${c.palette.stripe}"></span>
+              ${game.getDisplayName(c)}
+            </div>
+            <div class="card-sub">💚 健健康康 · 体重 ${(c.weight || 4.2).toFixed(1)}kg · 心情 ${Math.round(c.mood)}%</div>
+          </div>
+          <span class="owned-tag">健康</span>
+        </div>
+      `).join('');
+
+      openModal('🏥 像素宠物医院', `
+        <p class="modal-tip">全屋体检：生病 <strong>${sickCats.length}</strong> 只 · 住院中 <strong>${vetCats.length}</strong> 只 · 健康 <strong>${healthyCats.length}</strong> 只（种一盆「🌱 嫩绿猫草」还能让猫自己化毛防生病哦！）</p>
+        <div class="card-list">
+          ${vetHtml}
+          ${sickHtml}
+          ${sickCats.length === 0 && vetCats.length === 0 ? '<div class="card-item"><div class="card-title">✨ 全屋猫猫都很健康，暂时不用挂号~</div></div>' : ''}
+          ${healthyHtml}
+        </div>
+        <div class="reward-actions" style="margin-top:8px">
+          <button id="btnHospBuyMeds" class="mini-btn gold-btn">💊 去商店买药品/猫草</button>
+        </div>
+      `);
+
+      modalBody.querySelectorAll('[data-hosp-vet]').forEach((b) => {
+        b.onclick = () => { if (game.sendCatToVet(b.dataset.hospVet)) openHospitalModal(); };
+      });
+      modalBody.querySelectorAll('[data-hosp-med]').forEach((b) => {
+        b.onclick = () => { if (game.buyShopItem(b.dataset.hospMed)) openHospitalModal(); };
+      });
+      const btnM = document.getElementById('btnHospBuyMeds');
+      if (btnM) btnM.onclick = () => openShopModal('med_daily');
+    }
 
     // 弹窗控制
     function openModal(title, html) {
@@ -494,7 +609,7 @@
       document.getElementById('btnBuyPourLitter').onclick = () => {
         if (game.quickBuyAndPourLitter()) closeModal();
       };
-      document.getElementById('btnGoShopLitter').onclick = () => openShopModal('item');
+      document.getElementById('btnGoShopLitter').onclick = () => openShopModal('med_daily');
     }
 
     // ============ 逗猫玩具箱弹窗（选择羽毛逗猫棒 / 电动小老鼠，含电量与掏出按钮） ============
@@ -549,7 +664,7 @@
       }
       const btnBuyMouseNow = document.getElementById('btnBuyMouseNow');
       if (btnBuyMouseNow) {
-        btnBuyMouseNow.onclick = () => openShopModal('item');
+        btnBuyMouseNow.onclick = () => openShopModal('toy');
       }
     }
 
@@ -638,83 +753,175 @@
       }
     }
 
-    // ============ 图文卡片式双货币商店（像素商品图 + 商品名 + 描述 + 价格 + 隐藏彩蛋猫专区） ============
-    function openShopModal(tab = 'furniture') {
-      const renderGrid = (cat) =>
-        `<div class="shop-grid">` +
-        C.SHOP_ITEMS.filter((i) => i.category === cat).map((item) => {
-          const isHouseMax = item.id === 'house_expand' && game.houseLevel >= (C.HOUSE_LEVELS.length - 1);
-          const isCatCapMax = item.id === 'cat_slot_expand' && game.getMaxCats() >= (C.ABS_MAX_CATS || 30);
-          const owned =
-            isHouseMax ||
-            isCatCapMax ||
-            (!item.repeatable && item.furnitureKey && game.furniture[item.furnitureKey]) ||
-            (item.specialBreedId && game.cats.some((c) => c.breedId === item.specialBreedId));
-          const isGold = item.currency === 'goldfish';
-          const actualPrice = item.id === 'house_expand' ? game.getHouseExpandPrice() : item.price;
-          const nextLv = item.id === 'house_expand' && !isHouseMax ? C.HOUSE_LEVELS[game.houseLevel + 1] : null;
-          const placedCount = item.placeKind && game.getFurnitureCount ? game.getFurnitureCount(item.placeKind) : 0;
-          const alreadyUpgraded = Boolean(item.repeatable && item.furnitureKey && game.furniture[item.furnitureKey]);
-          const priceLabel = item.id === 'house_expand' && nextLv
-            ? `🐟 ${actualPrice} 升${nextLv.name.slice(0, 4)}`
-            : alreadyUpgraded
-              ? (isGold ? `🐟 ${actualPrice} 再摆 1 件` : `💰 ${actualPrice} 再摆 1 件`)
-              : (isGold ? `🐟 ${actualPrice} 金鱼干` : `💰 ${actualPrice} 猫币`);
-          const btnClass = isGold ? 'shop-buy-btn mini-btn gold-btn' : 'shop-buy-btn mini-btn primary';
-          const badge = item.id === 'rename_card'
-            ? `（持有 ${game.inventory.renameCards || 0}）`
-            : item.id === 'cat_litter'
-              ? `（囤货 ${game.inventory.litterBags || 0}袋）`
-              : item.id === 'cat_slot_expand'
-                ? `（上限 ${game.getMaxCats()}/${C.ABS_MAX_CATS || 30}）`
-                : item.id === 'house_expand'
-                  ? `（Lv.${(game.houseLevel || 0) + 1}/3）`
-                  : (item.placeKind && placedCount > 0)
-                    ? `（已摆 ${placedCount}）`
-                    : '';
-          const descText = item.id === 'house_expand'
-            ? (isHouseMax
-              ? '已扩建至最高级「全景三厅豪宅」：3扇观景窗 + 空中长猫道 + 全屋自由装修！'
-              : `当前「${C.HOUSE_LEVELS[game.houseLevel].name}」→ 升级「${nextLv.name}」：${nextLv.desc}`)
-            : item.desc;
-          const ownedText = isHouseMax ? '✓ 已满级豪宅' : isCatCapMax ? '✓ 已达上限' : '✓ 已拥有';
+    // ============ V0.7.0 清晰分栏双货币商店（「顶部 1 张镇店精选 + 先猫币后金鱼干」+ 家具子分类 + 独立修补/玩具/药品/套装栏！） ============
+    function openShopModal(tab = 'furniture', subCat = 'all') {
+      if (tab === 'item') tab = 'med_daily';
+
+      const buildItemMeta = (item) => {
+        const isHouseMax = item.id === 'house_expand' && game.houseLevel >= (C.HOUSE_LEVELS.length - 1);
+        const isCatCapMax = item.id === 'cat_slot_expand' && game.getMaxCats() >= (C.ABS_MAX_CATS || 30);
+        const outfitOwned = Boolean(item.outfitId && (game.ownedOutfits || []).includes(item.outfitId));
+        const owned =
+          isHouseMax ||
+          isCatCapMax ||
+          outfitOwned ||
+          (!item.repeatable && item.furnitureKey && game.furniture[item.furnitureKey]) ||
+          (item.specialBreedId && game.cats.some((c) => c.breedId === item.specialBreedId));
+        const isGold = item.currency === 'goldfish';
+        const actualPrice = item.id === 'house_expand' ? game.getHouseExpandPrice() : item.price;
+        const nextLv = item.id === 'house_expand' && !isHouseMax ? C.HOUSE_LEVELS[game.houseLevel + 1] : null;
+        const placedCount = item.placeKind && game.getFurnitureCount ? game.getFurnitureCount(item.placeKind) : 0;
+        const alreadyUpgraded = Boolean(item.repeatable && item.furnitureKey && game.furniture[item.furnitureKey]);
+        const priceLabel = item.id === 'house_expand' && nextLv
+          ? `🐟 ${actualPrice} 升${nextLv.name.slice(0, 4)}`
+          : alreadyUpgraded
+            ? (isGold ? `🐟 ${actualPrice} 再摆 1 件` : `💰 ${actualPrice} 再摆 1 件`)
+            : (isGold ? `🐟 ${actualPrice} 金鱼干` : `💰 ${actualPrice} 猫币`);
+        const btnClass = isGold ? 'shop-buy-btn mini-btn gold-btn' : 'shop-buy-btn mini-btn primary';
+        const badge = item.id === 'rename_card'
+          ? `（持有 ${game.inventory.renameCards || 0}）`
+          : item.id === 'cat_litter'
+            ? `（囤货 ${game.inventory.litterBags || 0}袋）`
+            : item.id === 'cat_slot_expand'
+              ? `（上限 ${game.getMaxCats()}/${C.ABS_MAX_CATS || 30}）`
+              : item.id === 'house_expand'
+                ? `（Lv.${(game.houseLevel || 0) + 1}/3）`
+                : (item.placeKind && placedCount > 0)
+                  ? `（已摆 ${placedCount}）`
+                  : '';
+        const descText = item.id === 'house_expand'
+          ? (isHouseMax
+            ? '已扩建至最高级「全景三厅豪宅」：3扇观景窗 + 空中长猫道 + 全屋自由装修！'
+            : `当前「${C.HOUSE_LEVELS[game.houseLevel].name}」→ 升级「${nextLv.name}」：${nextLv.desc}`)
+          : item.desc;
+        const ownedText = isHouseMax ? '✓ 已满级豪宅' : isCatCapMax ? '✓ 已达上限' : outfitOwned ? '✓ 已入衣橱' : '✓ 已拥有';
+        return { owned, isGold, priceLabel, btnClass, badge, descText, ownedText };
+      };
+
+      const renderCatalog = (cat) => {
+        let items = C.SHOP_ITEMS.filter((i) => i.category === cat);
+        if (cat === 'furniture' && subCat !== 'all') {
+          items = items.filter((i) => i.subCat === subCat);
+        }
+        // 🏆 导演敲定方案：「顶部 1 张金色镇店精选 + 下方先猫币(免费)后金鱼干(付费)」！
+        const featured = items.find((i) => i.featured) || null;
+        const rest = items.filter((i) => i !== featured);
+        const coinsFirst = rest.filter((i) => i.currency !== 'goldfish');
+        const goldAfter = rest.filter((i) => i.currency === 'goldfish');
+        const ordered = [...coinsFirst, ...goldAfter];
+
+        let featuredHtml = '';
+        if (featured) {
+          const m = buildItemMeta(featured);
+          featuredHtml = `
+            <div class="shop-featured-card">
+              <span class="featured-ribbon">👑 镇店精选</span>
+              <canvas class="shop-thumb" width="32" height="32" data-icon="${featured.iconKey}" style="flex-shrink:0"></canvas>
+              <div style="flex:1;min-width:0">
+                <div class="shop-name" style="color:#ffe6a7">${featured.name}${m.badge}</div>
+                <div class="shop-desc" style="margin:2px 0 6px">${m.descText}</div>
+                ${
+                  m.owned
+                    ? `<span class="owned-tag">${m.ownedText}</span>`
+                    : `<button class="${m.btnClass}" style="width:auto;padding:5px 12px" data-buy="${featured.id}">${m.priceLabel}</button>`
+                }
+              </div>
+            </div>
+          `;
+        }
+
+        const gridHtml = `<div class="shop-grid">` + ordered.map((item) => {
+          const m = buildItemMeta(item);
           return `
             <div class="shop-card">
               <canvas class="shop-thumb" width="32" height="32" data-icon="${item.iconKey}"></canvas>
-              <div class="shop-name">${item.name}${badge}</div>
-              <div class="shop-desc">${descText}</div>
+              <div class="shop-name">${item.name}${m.badge}</div>
+              <div class="shop-desc">${m.descText}</div>
               ${
-                owned
-                  ? `<span class="owned-tag" style="width:100%;text-align:center">${ownedText}</span>`
-                  : `<button class="${btnClass}" data-buy="${item.id}">${priceLabel}</button>`
+                m.owned
+                  ? `<span class="owned-tag" style="width:100%;text-align:center">${m.ownedText}</span>`
+                  : `<button class="${m.btnClass}" data-buy="${item.id}">${m.priceLabel}</button>`
               }
             </div>
           `;
-        }).join('') +
-        `</div>`;
+        }).join('') + `</div>`;
 
-      const useCardBar =
-        tab === 'item'
-          ? `
-            <div class="card-item" style="margin-bottom:6px">
-              <div class="card-left">
-                <div class="card-title">🪨 猫砂余量 ${Math.round(game.litter ?? 100)}% · 囤货 ${game.inventory.litterBags || 0} 袋</div>
-                <div class="card-sub">铲屎和埋砂会消耗猫砂，点此一键倒入囤货新砂</div>
-              </div>
-              <button id="btnShopPourLitter" class="mini-btn ${(game.inventory.litterBags || 0) > 0 && (game.litter ?? 100) < 98 ? 'primary' : ''}">倒满猫砂</button>
+        return featuredHtml + gridHtml;
+      };
+
+      const furnSubcatBar = tab === 'furniture'
+        ? `<div class="subcat-bar">${(C.FURNITURE_SUBCATS || []).map((sc) =>
+            `<button class="subcat-pill ${subCat === sc.id ? 'active' : ''}" data-subcat="${sc.id}">${sc.label}</button>`
+          ).join('')}</div>`
+        : '';
+
+      const useCardBar = tab === 'med_daily'
+        ? `
+          <div class="card-item">
+            <div class="card-left">
+              <div class="card-title">🪨 猫砂余量 ${Math.round(game.litter ?? 100)}% · 囤货 ${game.inventory.litterBags || 0} 袋</div>
+              <div class="card-sub">点此一键倒入囤货新豆腐猫砂</div>
             </div>
-            <div class="card-item">
-              <div class="card-left">
-                <div class="card-title">🎒 我的改名卡：${game.inventory.renameCards || 0} 张</div>
-                <div class="card-sub">使用改名卡可任选家中一只猫重新起大名/小名</div>
-              </div>
-              <button id="btnUseRenameCard" class="mini-btn ${(game.inventory.renameCards || 0) > 0 ? 'gold-btn' : ''}">选猫改名</button>
+            <button id="btnShopPourLitter" class="mini-btn ${(game.inventory.litterBags || 0) > 0 && (game.litter ?? 100) < 98 ? 'primary' : ''}">倒满猫砂</button>
+          </div>
+          <div class="card-item">
+            <div class="card-left">
+              <div class="card-title">🎒 我的改名卡：${game.inventory.renameCards || 0} 张</div>
+              <div class="card-sub">使用改名卡可任选家中一只猫重新起大名/小名</div>
             </div>
-          `
-          : '';
+            <button id="btnUseRenameCard" class="mini-btn ${(game.inventory.renameCards || 0) > 0 ? 'gold-btn' : ''}">选猫改名</button>
+          </div>
+        `
+        : '';
+
+      const outfitWardrobeHtml = (tab === 'outfit' && (game.ownedOutfits || []).length > 0)
+        ? `
+          <div class="test-section-title"><span>👗 给猫猫换装（已解锁 ${(game.ownedOutfits || []).length} 套）</span></div>
+          <div class="card-list">
+            ${game.cats.map((c) => `
+              <div class="card-item" style="flex-direction:column;align-items:stretch;gap:4px">
+                <div class="card-title">
+                  <span class="cat-dot" style="background:${c.palette.body};border-color:${c.palette.stripe}"></span>
+                  ${c.name} ${c.outfitId && C.CAT_OUTFITS[c.outfitId] ? `<span class="owned-tag">${C.CAT_OUTFITS[c.outfitId].icon} ${C.CAT_OUTFITS[c.outfitId].name}</span>` : '<span class="card-sub">未穿戴</span>'}
+                </div>
+                <div class="outfit-chip-row">
+                  <button class="outfit-chip ${!c.outfitId ? 'active' : ''}" data-equip-cat="${c.id}" data-equip-oid="">不穿</button>
+                  ${(game.ownedOutfits || []).map((oid) => {
+                    const info = C.CAT_OUTFITS && C.CAT_OUTFITS[oid];
+                    if (!info) return '';
+                    return `<button class="outfit-chip ${c.outfitId === oid ? 'active' : ''}" data-equip-cat="${c.id}" data-equip-oid="${oid}">${info.icon} ${info.name}</button>`;
+                  }).join('')}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        `
+        : '';
+
+      const repairTabHtml = (() => {
+        const rows = [
+          { key: 'sofa', icon: '🛋️', name: '客厅大沙发', dur: Math.round((game.durability && game.durability.sofa) ?? 100) },
+          { key: 'tree', icon: '🏰', name: '多层猫爬架', dur: Math.round((game.durability && game.durability.tree) ?? 100) },
+          { key: 'bed',  icon: '🛏️', name: '珊瑚绒大床', dur: Math.round((game.durability && game.durability.bed) ?? 100) },
+        ];
+        return `
+          <p class="modal-tip">🔧 <strong>修补与翻新专线</strong>：猫猫站立磨爪会磨损沙发与猫爬架并出现抓痕！在家具页添一座「🌵 仙人掌猫抓柱」可以大幅分流磨爪保护沙发哦~</p>
+          <div class="card-list">
+            ${rows.map((r) => `
+              <div class="card-item" style="flex-direction:column;align-items:stretch;gap:6px">
+                <div style="display:flex;justify-content:space-between;align-items:center">
+                  <div class="card-title">${r.icon} ${r.name} · 耐久 ${r.dur}%</div>
+                  ${r.dur < 98 ? `<button class="mini-btn primary" data-repair="${r.key}">🧵 翻新修补 💰15</button>` : `<span class="owned-tag">✓ 完好如初</span>`}
+                </div>
+                <div class="progress-track"><div class="progress-fill" style="width:${r.dur}%;background:${r.dur < 55 ? '#e63946' : '#52b788'}"></div></div>
+              </div>
+            `).join('')}
+          </div>
+        `;
+      })();
 
       const goldfishTabHtml = `
-        <p class="modal-tip">🐟 <strong>金鱼干</strong>是猫窝的稀有货币，可买高颜值家具、珍稀盲盒、隐藏彩蛋猫与改名卡，看广告即可免费攒！</p>
+        <p class="modal-tip">🐟 <strong>金鱼干</strong>是猫窝的稀有货币，可买扩建蓝图、高颜值家具、华丽套装与隐藏彩蛋猫，看广告即可免费攒！</p>
         <div class="card-list">
           <div class="card-item">
             <div class="card-left">
@@ -734,54 +941,35 @@
       `;
 
       const tabs = `
-        <div class="tab-bar">
+        <div class="shop-tab-bar">
           <button class="tab-btn ${tab === 'furniture' ? 'active' : ''}" data-stab="furniture">🏠 家具</button>
-          <button class="tab-btn ${tab === 'item' ? 'active' : ''}" data-stab="item">🛍️ 药/玩具</button>
+          <button class="tab-btn ${tab === 'toy' ? 'active' : ''}" data-stab="toy">🧸 玩具</button>
+          <button class="tab-btn ${tab === 'med_daily' ? 'active' : ''}" data-stab="med_daily">💊 药品日用</button>
+          <button class="tab-btn ${tab === 'outfit' ? 'active' : ''}" data-stab="outfit">🧣 套装</button>
+          <button class="tab-btn ${tab === 'repair' ? 'active' : ''}" data-stab="repair">🔧 修补</button>
           <button class="tab-btn ${tab === 'special' ? 'active' : ''}" data-stab="special">🌟 隐藏猫</button>
           <button class="tab-btn ${tab === 'goldfish' ? 'active' : ''}" data-stab="goldfish">🐟 领金鱼</button>
         </div>
       `;
 
-      const specialHint =
-        tab === 'special'
-          ? `<p class="modal-tip">🌟 <strong>隐藏限定彩蛋猫</strong>：拥有独一无二的像素外形与专属彩蛋交互（放电动小老鼠试试看！）</p>`
-          : '';
-
-      const durBar =
-        tab === 'furniture'
-          ? (() => {
-              const sDur = Math.round((game.durability && game.durability.sofa) ?? 100);
-              const tDur = Math.round((game.durability && game.durability.tree) ?? 100);
-              return `
-                <div class="card-item" style="margin-bottom:8px">
-                  <div class="card-left">
-                    <div class="card-title">🧵 家具磨爪耐久：🛋️沙发 ${sDur}% · 🏰爬架 ${tDur}%</div>
-                    <div class="card-sub">猫站立磨爪会损耗耐久并出现抓痕，可随时花 💰15 翻新修补</div>
-                  </div>
-                  <div class="pool-actions">
-                    ${sDur < 96 ? `<button class="mini-btn primary" data-repair="sofa">修沙发💰15</button>` : ''}
-                    ${tDur < 96 ? `<button class="mini-btn primary" data-repair="tree">修爬架💰15</button>` : ''}
-                    ${sDur >= 96 && tDur >= 96 ? `<span class="owned-tag">完好</span>` : ''}
-                  </div>
-                </div>
-              `;
-            })()
-          : '';
-
       const bodyHtml =
         tab === 'goldfish'
           ? goldfishTabHtml
-          : `<p class="modal-tip">余额：💰 ${Math.floor(game.coins)} 猫币 · 🐟 ${Math.floor(game.goldFish)} 金鱼干</p>${specialHint}${durBar}${useCardBar}${renderGrid(tab)}`;
+          : tab === 'repair'
+            ? repairTabHtml
+            : `<p class="modal-tip">余额：💰 ${Math.floor(game.coins)} 猫币 · 🐟 ${Math.floor(game.goldFish)} 金鱼干</p>${furnSubcatBar}${useCardBar}${renderCatalog(tab)}${outfitWardrobeHtml}`;
 
       openModal('🛍️ 像素猫窝商店', tabs + bodyHtml);
 
-      // 绘制每个商品卡片的 32x32 像素缩略图！
       modalBody.querySelectorAll('canvas[data-icon]').forEach((cv) => {
         PixelCat.PixelRenderer.drawShopIcon(cv, cv.dataset.icon);
       });
 
       modalBody.querySelectorAll('[data-stab]').forEach((b) => {
-        b.onclick = () => openShopModal(b.dataset.stab);
+        b.onclick = () => openShopModal(b.dataset.stab, 'all');
+      });
+      modalBody.querySelectorAll('[data-subcat]').forEach((b) => {
+        b.onclick = () => openShopModal('furniture', b.dataset.subcat);
       });
       modalBody.querySelectorAll('[data-buy]').forEach((b) => {
         b.onclick = () => {
@@ -789,19 +977,25 @@
           if (res && res.specialAdopt && res.pending) {
             openMysteryRevealModal(res.pending);
           } else if (res) {
-            openShopModal(tab);
+            openShopModal(tab, subCat);
           }
         };
       });
       modalBody.querySelectorAll('[data-repair]').forEach((b) => {
         b.onclick = () => {
-          if (game.repairFurniture(b.dataset.repair)) openShopModal('furniture');
+          if (game.repairFurniture(b.dataset.repair)) openShopModal('repair');
+        };
+      });
+      modalBody.querySelectorAll('[data-equip-cat]').forEach((b) => {
+        b.onclick = () => {
+          game.equipOutfit(b.dataset.equipCat, b.dataset.equipOid || null);
+          openShopModal('outfit');
         };
       });
       const btnShopPourLitter = document.getElementById('btnShopPourLitter');
       if (btnShopPourLitter) {
         btnShopPourLitter.onclick = () => {
-          if (game.pourLitter()) openShopModal('item');
+          if (game.pourLitter()) openShopModal('med_daily');
         };
       }
       const btnUseCard = document.getElementById('btnUseRenameCard');
@@ -875,7 +1069,7 @@
         showToast(res.msg);
         if (res.ok) openCatsModal('owned');
       };
-      document.getElementById('btnBackShop').onclick = () => openShopModal('item');
+      document.getElementById('btnBackShop').onclick = () => openShopModal('med_daily');
     }
 
     // ============ 惊喜盲盒揭晓 & 领养当场唯一命名弹窗 ============
@@ -987,6 +1181,16 @@
               <div class="stat-row"><span>心情</span><div class="bar"><i style="width:${Math.round(c.mood)}%;background:#ff8fab"></i></div></div>
               <div class="stat-row"><span>便意</span><div class="bar"><i style="width:${Math.round(c.bladder)}%;background:#c68b59"></i></div></div>
             </div>
+            ${(game.ownedOutfits && game.ownedOutfits.length > 0) ? `
+              <div class="outfit-chip-row">
+                <span style="font-size:10.5px;color:#cbb59d;align-self:center">🧣 套装：</span>
+                <button class="outfit-chip ${!c.outfitId ? 'active' : ''}" data-cat-outfit="${c.id}" data-oid="">无</button>
+                ${game.ownedOutfits.map((oid) => {
+                  const o = C.CAT_OUTFITS && C.CAT_OUTFITS[oid];
+                  return o ? `<button class="outfit-chip ${c.outfitId === oid ? 'active' : ''}" data-cat-outfit="${c.id}" data-oid="${oid}">${o.icon}${o.name}</button>` : '';
+                }).join('')}
+              </div>
+            ` : ''}
             ${vetActionBtn}
           </div>
         `;
@@ -1109,6 +1313,12 @@
       modalBody.querySelectorAll('[data-vet]').forEach((b) => {
         b.onclick = () => {
           if (game.sendCatToVet(b.dataset.vet)) openCatsModal('owned');
+        };
+      });
+      modalBody.querySelectorAll('[data-cat-outfit]').forEach((b) => {
+        b.onclick = () => {
+          game.equipOutfit(b.dataset.catOutfit, b.dataset.oid || null);
+          openCatsModal('owned');
         };
       });
 
@@ -1257,9 +1467,11 @@
         fightNode.textContent =
           ph === 'standoff'
             ? '😾 弓背老吴中 · 点我劝架!'
-            : ph === 'chew_pause'
-              ? '🍬 嚼口香糖回血 · 点我劝架!'
-              : '💢 打起来了 · 点我劝架!';
+            : ph === 'grapple'
+              ? '🥊 抱摔蹬腿中 · 点我劝架!'
+              : ph === 'chew_pause'
+                ? '🍬 嚼口香糖回血 · 点我劝架!'
+                : '💢 打起来了 · 点我劝架!';
         const fvx = game.activeFight.x + 4 - camX;
         fightNode.style.display = (fvx < -16 || fvx > C.WIDTH + 16) ? 'none' : 'block';
         fightNode.style.left = `${(fvx / C.WIDTH) * 100}%`;

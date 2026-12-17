@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>像素猫窝 PixelCatHome · V0.6.6</title>
+  <title>像素猫窝 PixelCatHome · V0.7.0</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     body {
@@ -407,15 +407,15 @@
       transform: translateX(-50%) translateY(0);
     }
 
-    /* 底部 6 键操作栏 */
+    /* 底部 5 键高频日常操作栏（喂食 / 铲屎 / 梳毛 / 逗猫 / 猫舍） */
     .bottom-bar {
       height: 74px;
       padding: 7px 6px 9px;
       background: #3b2820;
       border-top: 2px solid #6b4c3e;
       display: grid;
-      grid-template-columns: repeat(6, 1fr);
-      gap: 4px;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 5px;
       flex-shrink: 0;
     }
     .act-btn {
@@ -439,9 +439,8 @@
     .act-btn .act-ico { font-size: 18px; line-height: 1; }
     .act-btn.feed { background: #c86446; }
     .act-btn.scoop { background: #3f8f86; }
+    .act-btn.brush { background: #d49a3a; }
     .act-btn.wand { background: #d67a93; }
-    .act-btn.work { background: #d49a3a; }
-    .act-btn.shop { background: #3d7ea6; }
     .act-btn.cats { background: #6b5b95; }
     .act-btn.active {
       outline: 2px solid #ffe6a7;
@@ -745,10 +744,127 @@
       left: 8px;
       z-index: 6;
       display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 5px;
+      max-width: 72%;
+    }
+    .stage-left-row {
+      display: flex;
       align-items: center;
       gap: 4px;
       flex-wrap: wrap;
-      max-width: 62%;
+    }
+    .left-drawer {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 4px;
+      padding: 5px;
+      border-radius: 12px;
+      background: rgba(38, 24, 19, 0.84);
+      border: 1px solid rgba(255, 230, 167, 0.35);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.32);
+    }
+    .left-drawer.collapsed { display: none; }
+    .drawer-btn {
+      min-width: 74px;
+      height: 26px;
+      padding: 0 9px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 230, 167, 0.42);
+      background: #4e3429;
+      color: #fff3d6;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 5px;
+    }
+    .drawer-btn:active { transform: scale(0.95); }
+    .drawer-btn.work { background: #b87e24; }
+    .drawer-btn.shop { background: #2f6c92; }
+    .drawer-btn.decor { background: #5a4a3f; }
+    .drawer-btn.decor.active { background: #2a9d8f; border-color: #72efdd; }
+    .drawer-btn.hospital { background: #2d7a64; }
+    .drawer-btn.sick-alert { background: #c1121f; border-color: #ffccd5; }
+
+    /* V0.7.0 商店多栏标签 + 子分类胶囊 + 顶部金色镇店精选卡片 */
+    .shop-tab-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .shop-tab-bar .tab-btn {
+      flex: 1 1 auto;
+      padding: 6px 7px;
+      font-size: 11px;
+      white-space: nowrap;
+    }
+    .subcat-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    .subcat-pill {
+      padding: 4px 8px;
+      border-radius: 99px;
+      border: 1px solid #6b4c3e;
+      background: #3d2820;
+      color: #cbb59d;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .subcat-pill.active {
+      background: #f4a261;
+      border-color: #ffe6a7;
+      color: #261813;
+    }
+    .shop-featured-card {
+      position: relative;
+      background: linear-gradient(135deg, #52361f 0%, #3d281b 100%);
+      border: 2px solid #ffd166;
+      border-radius: 13px;
+      padding: 10px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 3px 12px rgba(255, 209, 102, 0.22);
+    }
+    .featured-ribbon {
+      position: absolute;
+      top: -8px;
+      left: 10px;
+      padding: 1px 7px;
+      border-radius: 99px;
+      background: #ffd166;
+      color: #2b1d17;
+      font-size: 10px;
+      font-weight: 800;
+    }
+    .outfit-chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 4px;
+    }
+    .outfit-chip {
+      padding: 3px 7px;
+      border-radius: 99px;
+      border: 1px solid #6b4c3e;
+      background: #33221b;
+      color: #e2ccb5;
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .outfit-chip.active {
+      background: #e07a5f;
+      border-color: #ffe6a7;
+      color: #fff;
     }
     .stage-chip {
       height: 24px;
@@ -876,9 +992,7 @@
         <div class="pill" title="家中猫咪数量">🐱<span id="catCountVal">2</span></div>
       </div>
       <div class="hud-group">
-        <button id="btnTime" class="icon-btn" title="同步现实时间">☀️</button>
-        <button id="btnZGuide" class="icon-btn" title="开关 Z 轴高度辅助线">Z</button>
-        <button id="btnSound" class="icon-btn" title="开关 8-bit 音效">🔊</button>
+        <button id="btnSettings" class="icon-btn" title="设置（时间 / 音效 / 高度线 / 存档与测试）">⚙️</button>
       </div>
     </header>
 
@@ -887,17 +1001,19 @@
       <canvas id="gameCanvas" width="144" height="204"></canvas>
       <div id="fxLayer" class="fx-layer"></div>
       <div class="stage-left-dock">
-        <button id="btnWeatherQuick" class="stage-chip" title="IP实时天气与室温（点击切换预览晴/酷暑/雨/雪）">☀️ 22°C</button>
-        <button id="btnHeaterQuick" class="stage-chip" style="display:none" title="开关电暖炉">🔥 暖炉</button>
-        <button id="btnAirConQuick" class="stage-chip" style="display:none" title="开关壁挂变频空调">❄️ 空调</button>
-        <span id="vetStatusChip" class="stage-chip active" style="display:none;cursor:default">🏥 住院中</span>
-      </div>
-      <div class="stage-right-dock">
-        <button id="btnBrushQuick" class="quick-brush-btn" title="给猫猫梳毛并清理地板浮毛团">
-          <span>✨ 梳毛</span>
-          <span id="furCountBadge" class="fur-dot">0</span>
-        </button>
-        <button id="btnEditLayout" class="stage-chip" title="自由拖拽摆放房屋里的每一件家具！">🛠️ 装修</button>
+        <div class="stage-left-row">
+          <button id="btnWeatherQuick" class="stage-chip" title="IP实时天气与室温（点击切换预览晴/酷暑/雨/雪）">☀️ 室内22°C</button>
+          <button id="btnDrawerToggle" class="stage-chip" title="展开/收起左侧功能菜单">📂 菜单 ▾</button>
+          <button id="vetStatusChip" class="stage-chip active" style="display:none" title="查看宠物医院住院进度">🏥 住院中</button>
+        </div>
+        <div id="leftDrawer" class="left-drawer">
+          <button id="btnWork" class="drawer-btn work"><span>💼 打工</span><span>›</span></button>
+          <button id="btnShop" class="drawer-btn shop"><span>🛍️ 商店</span><span>›</span></button>
+          <button id="btnEditLayout" class="drawer-btn decor"><span>🛠️ 装修</span><span>›</span></button>
+          <button id="btnHospital" class="drawer-btn hospital"><span>🏥 医院</span><span id="hospitalBadge">›</span></button>
+          <button id="btnHeaterQuick" class="drawer-btn" style="display:none"><span>🔥 暖炉</span><span></span></button>
+          <button id="btnAirConQuick" class="drawer-btn" style="display:none"><span>❄️ 空调</span><span></span></button>
+        </div>
       </div>
       <button id="btnPanLeft" class="pan-arrow-btn left" title="向左滑动看主房间">◀</button>
       <button id="btnPanRight" class="pan-arrow-btn right" title="向右滑动看扩建新房间">▶</button>
@@ -912,7 +1028,7 @@
       <div id="toast" class="toast"></div>
     </main>
 
-    <!-- 底部 6 键操作栏 -->
+    <!-- 底部 5 键高频日常操作栏（喂食 / 铲屎 / 梳毛 / 逗猫 / 猫舍） -->
     <footer class="bottom-bar">
       <button id="btnFeed" class="act-btn feed">
         <span id="badgeFeed" class="badge">!</span>
@@ -924,17 +1040,14 @@
         <span class="act-ico">🧹</span>
         <span>铲屎</span>
       </button>
+      <button id="btnBrushQuick" class="act-btn brush">
+        <span id="furCountBadge" class="badge">0</span>
+        <span class="act-ico">✨</span>
+        <span>梳毛</span>
+      </button>
       <button id="btnWand" class="act-btn wand">
         <span class="act-ico">🎣</span>
         <span>逗猫</span>
-      </button>
-      <button id="btnWork" class="act-btn work">
-        <span class="act-ico">💼</span>
-        <span>打工</span>
-      </button>
-      <button id="btnShop" class="act-btn shop">
-        <span class="act-ico">🛍️</span>
-        <span>商店</span>
       </button>
       <button id="btnCats" class="act-btn cats">
         <span class="act-ico">🐾</span>

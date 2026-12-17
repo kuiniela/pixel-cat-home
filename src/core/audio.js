@@ -201,6 +201,90 @@
       this._tone(290, 190, 0.055, 'sawtooth', 0.028, 0.07);
     },
 
+    /** 🎹 踩上迷你像素钢琴时随机弹奏治愈 8-bit 音符（C大调五声音阶） */
+    pianoNote(idx = null) {
+      const notes = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
+      const f = notes[idx != null ? (Math.abs(idx) % notes.length) : Math.floor(Math.random() * notes.length)];
+      this._tone(f, f * 1.002, 0.24, 'triangle', 0.075, 0);
+      this._tone(f * 2, f * 2, 0.09, 'sine', 0.025, 0);
+    },
+
+    /** 😉 凯蒂猫抛 Wink 媚眼星光叮铃声 */
+    wink() {
+      this._tone(1046.5, 1318.5, 0.07, 'sine', 0.055, 0);
+      this._tone(1568.0, 2093.0, 0.11, 'triangle', 0.05, 0.065);
+    },
+
+    /** 🥊 猫咪打架锁喉抱摔 + 后腿高频蹬击闷咚连击声 */
+    grapple() {
+      this._tone(160, 95, 0.055, 'triangle', 0.065, 0);
+      this._tone(190, 110, 0.055, 'triangle', 0.06, 0.08);
+      this._tone(155, 90, 0.06, 'triangle', 0.065, 0.16);
+    },
+
+    /** 🧣 给猫猫穿戴套装/围巾时的闪亮换装音效 */
+    equipOutfit() {
+      this._tone(587.3, 880.0, 0.07, 'triangle', 0.06, 0);
+      this._tone(880.0, 1174.6, 0.09, 'triangle', 0.065, 0.065);
+      this._tone(1174.6, 1568.0, 0.14, 'sine', 0.055, 0.13);
+    },
+
+    /** 🪨 给猫砂盆倒新豆腐猫砂时的颗粒落砂沙沙声 */
+    litterPour() {
+      const ctx = this._ensure();
+      if (!ctx) return;
+      const dur = 0.28;
+      const bufSize = Math.floor(ctx.sampleRate * dur);
+      const buffer = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufSize; i++) {
+        const env = Math.sin((i / bufSize) * Math.PI);
+        data[i] = (Math.random() * 2 - 1) * env * 0.7;
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = 1800;
+      const gain = ctx.createGain();
+      gain.gain.value = 0.08;
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      src.start();
+    },
+
+    /** 🛠️ 装修拖拽落位 / 购买新家具落地木质咚声 */
+    furnPlace() {
+      this._tone(210, 120, 0.085, 'triangle', 0.075, 0);
+      this._tone(420, 520, 0.065, 'sine', 0.04, 0.055);
+    },
+
+    /** 🏥 生病喂药/医院康复归家的治愈小琶音 */
+    vetHeal() {
+      this._tone(523.25, 523.25, 0.08, 'triangle', 0.065, 0);
+      this._tone(659.25, 659.25, 0.08, 'triangle', 0.065, 0.075);
+      this._tone(783.99, 783.99, 0.08, 'triangle', 0.065, 0.15);
+      this._tone(1046.5, 1046.5, 0.22, 'triangle', 0.075, 0.225);
+    },
+
+    /** 🌱 猫咪啃嫩绿猫草盆栽的清脆咔嚓咀嚼声 */
+    grassCrunch() {
+      this._tone(620, 380, 0.045, 'square', 0.03, 0);
+      this._tone(710, 420, 0.05, 'square', 0.028, 0.075);
+    },
+
+    /** 📂 展开/收起左侧功能抽屉清脆轻弹声 */
+    drawerToggle(open = true) {
+      this._tone(open ? 440 : 620, open ? 660 : 420, 0.055, 'triangle', 0.045, 0);
+    },
+
+    /** 📺 复古像素电视切换频道轻微咔哒声 */
+    tvSwitch() {
+      this._tone(920, 460, 0.04, 'square', 0.03, 0);
+      this._tone(540, 720, 0.05, 'triangle', 0.035, 0.045);
+    },
+
     click() {
       this._tone(680, 520, 0.035, 'triangle', 0.04, 0);
     },
