@@ -173,7 +173,7 @@
       }
       if (btnWindowAirQuick) {
         const air = Math.round(Number.isFinite(game.freshAir) ? game.freshAir : 92);
-        const ico = game.windowOpen ? '🌬️' : (air <= 20 ? '🪲' : '🪟');
+        const ico = game.windowOpen ? '🌬️' : (air <= 20 ? '🐛' : '🪟');
         btnWindowAirQuick.innerHTML = `<span class="li-ico">${ico}</span><span class="li-txt">新风${air}</span>`;
         btnWindowAirQuick.classList.toggle('active', Boolean(game.windowOpen));
         btnWindowAirQuick.classList.toggle('sick-alert', !game.windowOpen && air <= 20);
