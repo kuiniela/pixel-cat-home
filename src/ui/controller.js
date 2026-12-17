@@ -707,6 +707,11 @@
       const wMax = game.getWaterMax ? game.getWaterMax() : C.WATER_MAX;
       const wCur = Math.round(Number.isFinite(game.water) ? game.water : 0);
       const wCost = isFountain ? (C.WATER_FOUNTAIN_REFILL_COST || 12) : C.WATER_REFILL_COST;
+      const refillAll = game.getRefillAllSummary ? game.getRefillAllSummary() : { anyNeed: false, totalCost: 0, labels: [], minLitter: Math.round(game.litter || 100) };
+      const litBags = (game.inventory && game.inventory.litterBags) || 0;
+      const litBtnLabel = refillAll.minLitter >= 95
+        ? '猫砂已满'
+        : (litBags > 0 ? `倒背包1袋 (余${litBags})` : `买并倒满 💰${C.LITTER_BAG_PRICE || 24}`);
 
       const targetBtns = `
         <button class="cat-pick-btn ${allSelected ? 'selected' : ''}" id="btnFeedSelectAll">✅ 全选 (${eligibleCats.length})</button>
@@ -750,8 +755,15 @@
             `;
           }).join('');
 
-      openModal('🥣 喂食与零食投喂', `
+      openModal('🥣 喂食与补给中心', `
         <div class="card-list" style="margin-bottom:10px">
+          <div class="card-item" style="border:1px solid rgba(255,209,102,0.55);background:rgba(255,209,102,0.08)">
+            <div class="card-left">
+              <div class="card-title">⚡ 一键购买并加满全屋余量</div>
+              <div class="card-sub">${refillAll.anyNeed ? `待补给：${refillAll.labels.join('、')}（全屋碗/喂食机/饮水机/猫砂一次补齐！）` : '全屋猫粮碗、自动喂食器、饮水机与猫砂盆都满满的~'}</div>
+            </div>
+            <button id="btnModalRefillAll" class="mini-btn ${refillAll.anyNeed ? 'gold-btn' : ''}" ${refillAll.anyNeed ? '' : 'disabled'}>${refillAll.anyNeed ? (refillAll.totalCost > 0 ? `一键补满 💰${refillAll.totalCost}` : '一键补满 (用背包)') : '全部已满'}</button>
+          </div>
           ${hasBowl || !hasAutoFeeder ? `
             <div class="card-item">
               <div class="card-left">
@@ -765,7 +777,7 @@
             <div class="card-item">
               <div class="card-left">
                 <div class="card-title">🤖 智能自动喂食器（${afCur}/${afMax}g）</div>
-                <div class="card-sub">4 倍超大粮仓！最多 2 只猫一左一右同时吃，用完记得加满哦</div>
+                <div class="card-sub">4 倍超大粮仓！最多 2 只猫一左一右同时吃，画布点击也可直接补满</div>
               </div>
               <button id="btnModalRefillAutoFeeder" class="mini-btn ${afCur < afMax - 10 ? 'primary' : ''}">${afCur >= afMax - 10 ? '粮仓已满' : `加满 💰${C.AUTO_FEEDER_REFILL_COST || 20}`}</button>
             </div>
@@ -773,9 +785,16 @@
           <div class="card-item">
             <div class="card-left">
               <div class="card-title">💧 ${isFountain ? '自动流动饮水机' : '日常清水碗'}（${wCur}/${wMax}ml）</div>
-              <div class="card-sub">${isFountain ? '4 倍超大水箱活水循环，喝光后会断流提醒补水~' : '换上清凉鲜水，猫猫喝前还会伸爪拍两下水面'}</div>
+              <div class="card-sub">${isFountain ? '4 倍超大水箱活水循环，画布点击也可直接购买补满~' : '换上清凉鲜水，猫猫喝前还会伸爪拍两下水面'}</div>
             </div>
             <button id="btnModalRefillWater" class="mini-btn ${wCur < wMax - 5 ? 'primary' : ''}">${wCur >= wMax - 5 ? '水箱已满' : `加水 💰${wCost}`}</button>
+          </div>
+          <div class="card-item">
+            <div class="card-left">
+              <div class="card-title">🪨 猫砂盆 / 智能猫砂机（最低余砂 ${refillAll.minLitter}%）</div>
+              <div class="card-sub">一次倒满全屋所有猫砂盆与智能猫砂机，画布点击也可自动买并补满</div>
+            </div>
+            <button id="btnModalRefillLitter" class="mini-btn ${refillAll.minLitter < 95 ? 'primary' : ''}" ${refillAll.minLitter >= 95 ? 'disabled' : ''}>${litBtnLabel}</button>
           </div>
         </div>
         <p class="modal-tip">🐾 <strong>选择要投喂零食的小猫</strong>（已选 <strong>${selCount}</strong> 只，支持单选/多选/全选；背包库存不足选中猫数时无法投喂）：</p>
@@ -784,12 +803,19 @@
         ${ownedSnacks.length > 0 ? `<div style="margin-top:8px;display:flex;justify-content:flex-end"><button id="btnFeedGoShopMore" class="mini-btn">🛍️ 去商店买更多零食</button></div>` : ''}
       `);
 
+      const btnAllSup = document.getElementById('btnModalRefillAll');
+      if (btnAllSup) btnAllSup.onclick = () => { if (game.refillAllSupplies()) closeModal(); };
       const btnF = document.getElementById('btnModalRefillFood');
       if (btnF) btnF.onclick = () => { if (game.refillFood()) closeModal(); };
       const btnAF = document.getElementById('btnModalRefillAutoFeeder');
       if (btnAF) btnAF.onclick = () => { if (game.refillAutoFeeder()) closeModal(); };
       const btnW = document.getElementById('btnModalRefillWater');
       if (btnW) btnW.onclick = () => { if (game.refillWater()) closeModal(); };
+      const btnL = document.getElementById('btnModalRefillLitter');
+      if (btnL) btnL.onclick = () => {
+        const ok = (game.inventory && game.inventory.litterBags > 0) ? game.pourLitter() : game.quickBuyAndPourLitter();
+        if (ok) closeModal();
+      };
 
       const btnAll = document.getElementById('btnFeedSelectAll');
       if (btnAll) btnAll.onclick = () => openFeedModal(eligibleCats.map((c) => c.id));
@@ -1532,10 +1558,12 @@
         : '';
 
       const repairTabHtml = (() => {
+        const curCurtainInfo = (C.CURTAIN_STYLES && C.CURTAIN_STYLES[game.curtainStyle]) || { name: '客厅窗帘', icon: '🪟' };
         const rows = [
-          { key: 'sofa', icon: '🛋️', name: '客厅大沙发', dur: Math.round((game.durability && game.durability.sofa) ?? 100), cost: 15 },
-          { key: 'tree', icon: '🏰', name: '多层猫爬架', dur: Math.round((game.durability && game.durability.tree) ?? 100), cost: 15 },
-          { key: 'bed',  icon: '🛏️', name: '珊瑚绒大床', dur: Math.round((game.durability && game.durability.bed) ?? 100), cost: 15 },
+          { key: 'sofa',    icon: '🛋️', name: '客厅大沙发', dur: Math.round((game.durability && game.durability.sofa) ?? 100), cost: 15 },
+          { key: 'tree',    icon: '🏰', name: '多层猫爬架', dur: Math.round((game.durability && game.durability.tree) ?? 100), cost: 15 },
+          { key: 'bed',     icon: '🛏️', name: '珊瑚绒大床', dur: Math.round((game.durability && game.durability.bed) ?? 100), cost: 15 },
+          { key: 'curtain', icon: curCurtainInfo.icon || '🪟', name: `客厅窗帘（${curCurtainInfo.name}）`, dur: Math.round((game.durability && typeof game.durability.curtain === 'number') ? game.durability.curtain : 100), cost: 15 },
         ];
         if (game.isNylonScreen && game.isNylonScreen()) {
           const sInfo = game.getScreenMeta ? game.getScreenMeta() : { name: '普通防蚊纱窗', icon: '🕸️' };
@@ -1548,7 +1576,7 @@
           });
         }
         return `
-          <p class="modal-tip">🔧 <strong>修补与翻新专线</strong>：猫猫磨爪会磨损沙发、大床、猫爬架与普通纱窗！升级「🛡️ 高清隐形金刚网」可永久免修纱窗~</p>
+          <p class="modal-tip">🔧 <strong>修补与翻新专线</strong>：猫猫磨爪会磨损沙发、大床、猫爬架、窗帘与普通纱窗！升级「🛡️ 高清隐形金刚网」可永久免修纱窗~</p>
           <div class="card-list">
             ${rows.map((r) => `
               <div class="card-item" style="flex-direction:column;align-items:stretch;gap:6px">

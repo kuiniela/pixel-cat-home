@@ -70,8 +70,8 @@
       this.heaterOn = false;
       this.airConOn = false;
       this.airConMode = 'off'; // 'off' | 'auto' | 'cool' | 'heat'
-      // 家具耐久度（猫在沙发/猫爬架磨爪会慢慢消耗，破损后可花猫币修补）
-      this.durability = { sofa: 100, tree: 100, bed: 100, screen: 100 };
+      // 家具耐久度（猫在沙发/猫爬架/大床/窗帘/普通纱窗磨爪会慢慢消耗，破损后可花猫币修补）
+      this.durability = { sofa: 100, tree: 100, bed: 100, screen: 100, curtain: 100 };
 
       // IP 实时天气与气温系统（带平滑温控室内气温模拟：暖炉恒温上限 23°C，空调自动制冷/制热恒温 24°C！）
       this.weatherMode = 'auto'; // 'auto' | 'sunny' | 'hot' | 'rain' | 'snow' | 'storm'
@@ -1337,7 +1337,7 @@
         this.airConOn = Boolean(save.airConOn && this.furniture.airCon);
         this.airConMode = this.furniture.airCon ? (save.airConMode || (this.airConOn ? 'auto' : 'off')) : 'off';
         this.airConOn = this.airConMode !== 'off';
-        this.durability = Object.assign({ sofa: 100, tree: 100, bed: 100, screen: 100 }, save.durability || {});
+        this.durability = Object.assign({ sofa: 100, tree: 100, bed: 100, screen: 100, curtain: 100 }, save.durability || {});
         this.weatherMode = save.weatherMode || 'auto';
         if (this.weatherMode !== 'auto') {
           this._applyManualWeather(this.weatherMode);
@@ -1454,6 +1454,7 @@
           tree: Math.round(this.durability.tree),
           bed: Math.round(this.durability.bed),
           screen: Math.round(typeof this.durability.screen === 'number' ? this.durability.screen : 100),
+          curtain: Math.round(typeof this.durability.curtain === 'number' ? this.durability.curtain : 100),
         },
         weatherMode: this.weatherMode,
         food: Math.round(this.food),
@@ -1561,7 +1562,7 @@
       this.heaterOn = false;
       this.airConOn = false;
       this.airConMode = 'off';
-      this.durability = { sofa: 100, tree: 100, bed: 100, screen: 100 };
+      this.durability = { sofa: 100, tree: 100, bed: 100, screen: 100, curtain: 100 };
       this.weatherMode = 'auto';
       this.rcMouse.active = false;
       this.shelfCup.fallen = false;
@@ -2340,6 +2341,11 @@
       return d <= 20;
     }
 
+    isCurtainTorn() {
+      const d = (this.durability && typeof this.durability.curtain === 'number') ? this.durability.curtain : 100;
+      return d <= 20;
+    }
+
     /** 判断画布逻辑坐标是否落在任意窗户的纱窗区域内（用于 C 款纱窗长按开大/开小！） */
     isPointInWindowScreen(pxX, pxY) {
       const wins = this.getWindowXs ? this.getWindowXs() : [50];
@@ -2988,9 +2994,9 @@
       return true;
     }
 
-    /** 修补被猫抓坏的家具与普通纱窗耐久度（💰15~18 修补回 100%） */
+    /** 修补被猫抓坏的家具、窗帘与普通纱窗耐久度（💰15~18 修补回 100%） */
     repairFurniture(key) {
-      const names = { sofa: '沙发', tree: '猫爬架', bed: '大床', screen: '普通防蚊纱窗' };
+      const names = { sofa: '沙发', tree: '猫爬架', bed: '大床', curtain: '客厅窗帘', screen: '普通防蚊纱窗' };
       if (!names[key]) return false;
       if (key === 'screen' && !this.isNylonScreen()) {
         this.toast('当前未安装普通防蚊纱窗，不需要修补哦~');
@@ -3009,8 +3015,8 @@
       this.coins -= cost;
       this.durability[key] = 100;
       Audio.coin();
-      const fxX = key === 'screen' ? 72 : (key === 'sofa' ? 30 : 112);
-      const fxY = key === 'screen' ? 36 : 95;
+      const fxX = (key === 'screen' || key === 'curtain') ? 72 : (key === 'sofa' ? 30 : 112);
+      const fxY = (key === 'screen' || key === 'curtain') ? 36 : 95;
       this._spawnSparkles(fxX, fxY, 10);
       this.spawnFloatingText(fxX, fxY - 9, `🧵 ${names[key]}翻新 100%!`, '#72efdd');
       this.toast(`🧵 已将「${names[key]}」修补翻新如初（耐久 100%）！`);
@@ -3252,6 +3258,81 @@
       if (pose !== 'sick_hairball') {
         this.toast(`已让 ${cat.name} 表演：${C.STATE_LABELS[pose] || pose}`);
       }
+    }
+
+    /** ⚡ 统计全屋所有喂食碗/自动喂食器/饮水机/猫砂盆需要补充的清单与总价，供「喂食弹窗一键买并加满」使用！ */
+    getRefillAllSummary() {
+      const hasBowl = this.getFurnitureCount('foodBowl') > 0;
+      const hasAutoFeeder = this.getFurnitureCount('autoFeeder') > 0;
+      const isFountain = Boolean(this.furniture && this.furniture.waterFountain);
+      const wMax = this.getWaterMax();
+      const afMax = this.getAutoFeederMax();
+
+      const needFoodBowl = (hasBowl || !hasAutoFeeder) && this.food < C.FOOD_MAX - 5;
+      const needAutoFeeder = hasAutoFeeder && (this.autoFeederFood || 0) < afMax - 10;
+      const needWater = this.water < wMax - 5;
+
+      this.syncLitterLevels && this.syncLitterLevels();
+      const litVals = Object.values(this.litterLevels || { base: this.litter || 0 });
+      const minLitter = litVals.length > 0 ? Math.min(...litVals) : (this.litter || 0);
+      const needLitter = minLitter < 95 || (this.litter || 0) < 95;
+      const useLitterBag = needLitter && ((this.inventory && this.inventory.litterBags) || 0) > 0;
+
+      let totalCost = 0;
+      const labels = [];
+      if (needFoodBowl) { totalCost += C.FOOD_REFILL_COST; labels.push('猫粮碗'); }
+      if (needAutoFeeder) { totalCost += (C.AUTO_FEEDER_REFILL_COST || 20); labels.push('自动喂食器'); }
+      if (needWater) { totalCost += (isFountain ? (C.WATER_FOUNTAIN_REFILL_COST || 12) : C.WATER_REFILL_COST); labels.push(isFountain ? '饮水机' : '水碗'); }
+      if (needLitter) {
+        if (!useLitterBag) totalCost += (C.LITTER_BAG_PRICE || 24);
+        labels.push(useLitterBag ? '猫砂(用背包1袋)' : '猫砂盆/智能猫砂机');
+      }
+      return {
+        needFoodBowl, needAutoFeeder, needWater, needLitter, useLitterBag,
+        totalCost, labels, anyNeed: labels.length > 0, minLitter: Math.round(minLitter),
+      };
+    }
+
+    /** ⚡ 一键购买并加满全屋所有猫粮碗、自动喂食器、饮水机与猫砂盆/智能猫砂机！ */
+    refillAllSupplies() {
+      const s = this.getRefillAllSummary();
+      if (!s.anyNeed) {
+        this.toast('✨ 全屋粮碗、自动喂食器、饮水机和猫砂盆都满满当当的，不需要补货啦~');
+        return false;
+      }
+      if (this.coins < s.totalCost) {
+        this.toast(`猫币不足（一键补满 ${s.labels.join('、')} 共需 💰${s.totalCost}）`);
+        return false;
+      }
+      this.coins -= s.totalCost;
+      if (s.needFoodBowl) this.food = C.FOOD_MAX;
+      if (s.needAutoFeeder) {
+        this.autoFeederFood = this.getAutoFeederMax();
+        this.autoFeederEmptyNotified = false;
+      }
+      if (s.needWater) this.water = this.getWaterMax();
+      if (s.needLitter) {
+        if (s.useLitterBag) this.inventory.litterBags = Math.max(0, (this.inventory.litterBags || 1) - 1);
+        this.litter = C.LITTER_MAX;
+        this.syncLitterLevels && this.syncLitterLevels();
+        for (const k of Object.keys(this.litterLevels || {})) {
+          this.litterLevels[k] = C.LITTER_MAX;
+        }
+      }
+      Audio.kibble();
+      if (s.needWater) Audio.water();
+      Platform.vibrateShort();
+      this._spawnSparkles(this.cameraX + 72, 132, 14);
+      this.spawnFloatingText(this.cameraX + 72, 118, `⚡ 一键补满全屋余量! (-💰${s.totalCost})`, '#72efdd');
+      this.toast(`⚡ 一键补货完成！已加满：${s.labels.join('、')}${s.totalCost > 0 ? `（共花费 💰${s.totalCost}）` : '（已使用背包囤货）'}！`);
+      for (const cat of this.cats) {
+        if (cat.state === 'beg' || (cat.hunger < 60 && cat.state !== 'fight' && cat.state !== 'jump' && cat.state !== 'stress' && cat.state !== 'at_vet' && cat.state !== 'escaped')) {
+          this._sendCatToEat(cat);
+        }
+      }
+      this.save();
+      this._notifyUI();
+      return true;
     }
 
     /** ✂️ 使用永久日用工具「宠物安全指甲剪」：给全屋猫修剪尖爪，10 分钟内抓挠沙发/猫爬架/普通纱窗损耗降低 75%！ */
@@ -4145,7 +4226,7 @@
       const winXs = this.getWindowXs();
       for (const wx of winXs) {
         // 普通纱窗抓破冒红 ! 时，点破洞感叹号直接进「商店 - 🔧 修补」！
-        if (this.isNylonScreenTorn() && pxX >= wx + 10 && pxX <= wx + 36 && pxY >= 4 && pxY <= 22) {
+        if ((this.isNylonScreenTorn() || this.isCurtainTorn()) && pxX >= wx + 10 && pxX <= wx + 36 && pxY >= 4 && pxY <= 22) {
           if (Audio.click) Audio.click();
           if (typeof this.onOpenShopTab === 'function') this.onOpenShopTab('repair');
           return;
@@ -4153,6 +4234,11 @@
         if (pxX >= wx - 7 && pxX <= wx + 53 && pxY >= 10 && pxY <= 58) {
           if (!this.curtainClosed) {
             if (pxX <= wx + 7 || pxX >= wx + 39) {
+              if (this.isCurtainTorn() && typeof this.onOpenShopTab === 'function') {
+                if (Audio.click) Audio.click();
+                this.onOpenShopTab('repair');
+                return;
+              }
               this.toggleCurtain();
               return;
             }
@@ -4212,9 +4298,8 @@
           const boxLit = this.getBoxLitter ? this.getBoxLitter(f.id) : (this.litter || 0);
           if (f.kind === 'smartLitter') {
             if (boxLit <= 0) {
-              if (Audio.click) Audio.click();
-              if (typeof this.onOpenLitterModal === 'function') this.onOpenLitterModal();
-              else this.toast('🛸 智能猫砂机猫砂用完啦！快去补充除臭豆腐猫砂吧~');
+              if ((this.inventory.litterBags || 0) > 0) this.pourLitter();
+              else this.quickBuyAndPourLitter();
               return;
             }
             const inside = this.cats.filter((c) => (c.state === 'poop' || c.state === 'bury') && c.inSmartLitterId === f.id);
@@ -4228,10 +4313,8 @@
           } else if (boxLit < 95 || (this.litter || 0) < 95) {
             if ((this.inventory.litterBags || 0) > 0) {
               this.pourLitter();
-            } else if (typeof this.onOpenLitterModal === 'function') {
-              this.onOpenLitterModal();
             } else {
-              this.toast(`🪨 猫砂仅剩 ${Math.round(boxLit)}%，去商店买「除臭豆腐猫砂」补充吧！`);
+              this.quickBuyAndPourLitter();
             }
           } else {
             this.toast(f.kind === 'smartLitter' ? '🛸 智能猫砂机绿灯待机中，猫砂充足（100%）！' : '猫砂盆干干净净，猫砂也很充足（100%）！');
@@ -4239,29 +4322,14 @@
           return;
         }
         if (f.kind === 'autoFeeder' && pxX >= f.x - 6 && pxX <= f.x + f.w + 6 && pxY >= f.y - 14 && pxY <= f.y + f.h + 4) {
-          if ((this.autoFeederFood || 0) <= 0 && typeof this.onOpenFeedModal === 'function') {
-            if (Audio.click) Audio.click();
-            this.onOpenFeedModal();
-            return;
-          }
           this.refillAutoFeeder();
           return;
         }
         if (f.kind === 'foodBowl' && pxX >= f.x - 6 && pxX <= f.x + f.w + 6 && pxY >= f.y - 8 && pxY <= f.y + f.h + 4) {
-          if (this.food <= 0 && typeof this.onOpenFeedModal === 'function') {
-            if (Audio.click) Audio.click();
-            this.onOpenFeedModal();
-            return;
-          }
           this.refillFood();
           return;
         }
         if (f.kind === 'waterBowl' && pxX >= f.x - 6 && pxX <= f.x + 22 && pxY >= f.y - 16 && pxY <= f.y + 12) {
-          if (this.water <= 0 && typeof this.onOpenFeedModal === 'function') {
-            if (Audio.click) Audio.click();
-            this.onOpenFeedModal();
-            return;
-          }
           this.refillWater();
           return;
         }
@@ -5564,12 +5632,25 @@
         }
       }
 
-      // 0.95 偶尔去仙人掌猫抓柱 / 沙发边 / 猫爬架麻绳柱站立磨爪！（买了仙人掌抓柱优先吸引 65% 的磨爪！）
-      if (cat.energy > 35 && Math.random() < 0.16) {
+      // 0.95 偶尔去仙人掌猫抓柱 / 沙发边 / 猫爬架麻绳柱 / 窗帘 / 窗纱 站立磨爪！（买了仙人掌抓柱优先吸引 60% 的磨爪！）
+      if (cat.energy > 35 && Math.random() < 0.18) {
         const cactusSpots = this.furniture.cactusScratcher ? this._getSpotIdsByRole('cactus').filter((id) => C.SPOTS[id] && !this._isSpotOccupied(id, cat.id)) : [];
-        if (cactusSpots.length > 0 && Math.random() < 0.65) {
+        if (cactusSpots.length > 0 && Math.random() < 0.58) {
           cat.scratchTarget = 'cactus';
           this._goToSpot(cat, C.SPOTS[pick(cactusSpots)], 'scratch_furn', 12);
+          return;
+        }
+        // 🪟 调皮猫也会被摇曳的窗帘和窗纱吸引上去磨爪抓破！
+        const winSill = C.SPOTS.windowSill;
+        if (winSill && !this._isSpotOccupied('windowSill', cat.id) && Math.random() < 0.28) {
+          const canScratchScreen = this.windowOpen && !this.curtainClosed && this.windowScreen !== 'none' && !this.isNylonScreenTorn();
+          if (canScratchScreen && Math.random() < 0.52) {
+            cat.scratchTarget = 'screen';
+            this._goToSpot(cat, winSill, 'scratch_furn', 12);
+            return;
+          }
+          cat.scratchTarget = 'curtain';
+          this._goToSpot(cat, winSill, 'scratch_furn', 12);
           return;
         }
         const target = Math.random() < 0.52 ? 'sofa' : 'tree';
@@ -7699,39 +7780,64 @@
       }
 
       if (cat.state === 'scratch_furn') {
-        // 🐾 站立抓挠沙发/猫爬架磨爪：掉出碎屑颗粒 + 消耗家具耐久度！
+        // 🐾 站立抓挠沙发/猫爬架/窗帘/窗纱磨爪：掉出碎屑颗粒 + 消耗对应耐久度！
         cat.stateTimer -= dt;
         cat.mood = clamp(cat.mood + 2.5 * dt, 0, 100);
-        const target = cat.scratchTarget === 'cactus' ? 'cactus' : (cat.scratchTarget === 'tree' ? 'tree' : 'sofa');
+        const target = (cat.scratchTarget === 'cactus' || cat.scratchTarget === 'tree' || cat.scratchTarget === 'curtain' || cat.scratchTarget === 'screen')
+          ? cat.scratchTarget
+          : 'sofa';
         cat.dir = target === 'sofa' ? -1 : 1;
-        // 🌵 仙人掌猫抓柱完全不掉沙发耐久，还能给猫猫额外加心情！（修复 0 || 100 导致归 0 瞬间回 100 的 BUG！）
+
+        // 🛡️ 如果猫试图抓高清隐形金刚网：纹丝不动零损耗，震麻小爪爪后乖乖放弃！
+        if (target === 'screen' && this.isSteelScreen && this.isSteelScreen()) {
+          if (Audio.click) Audio.click();
+          this._spawnSparkles(cat.x + 6, cat.y - cat.z - 4, 4);
+          this.spawnFloatingText(cat.x + 6, cat.y - cat.z - 12, '🛡️ 抓不动金刚网! 爪爪震麻了~', '#72efdd');
+          this._chooseNextAction(cat);
+          return;
+        }
+
         const curDurVal = (target !== 'cactus' && this.durability && typeof this.durability[target] === 'number' && Number.isFinite(this.durability[target]))
           ? this.durability[target]
           : 100;
         const prev = target === 'cactus' ? 100 : curDurVal;
         if (target !== 'cactus') {
           const clawMult = this.clawTrimTimer > 0 ? 0.25 : 1.0;
-          const drainRate = (target === 'sofa' ? (this.furniture.cactusScratcher ? 1.1 : 2.6) : 1.1) * clawMult;
-          this.durability[target] = Math.max(0, prev - drainRate * dt);
+          const baseRate = target === 'screen'
+            ? 3.2
+            : target === 'curtain'
+              ? 2.4
+              : (target === 'sofa' ? (this.furniture.cactusScratcher ? 1.1 : 2.6) : 1.1);
+          this.durability[target] = Math.max(0, prev - baseRate * clawMult * dt);
         }
         cat.scratchFxCd = (cat.scratchFxCd || 0) - dt;
         if (cat.scratchFxCd <= 0) {
           cat.scratchFxCd = 0.45;
           Audio.scratch();
+          const pColor = target === 'sofa' ? '#f29e86' : target === 'curtain' ? '#fff3d6' : target === 'screen' ? '#ffffff' : '#e6ccb2';
           this.particles.push({
             type: 'kibble',
             x: cat.x + (target === 'sofa' ? 0 : 10),
-            y: cat.y - 2,
+            y: cat.y - (cat.z || 0) - 2,
             vx: rand(-10, 10),
             vy: rand(-18, -6),
             life: 0.38,
-            color: target === 'sofa' ? '#f29e86' : '#e6ccb2',
+            color: pColor,
           });
         }
-        if (prev >= 55 && this.durability[target] < 55) {
-          const fname = target === 'sofa' ? '沙发' : '猫爬架';
-          this.spawnFloatingText(cat.x + 5, cat.y - 12, `🐾 ${fname}被抓起毛啦!`, '#ff8fab');
-          this.toast(`🐾 ${cat.name} 把${fname}抓出破损痕迹了！可去商店「🏠 家具」修补翻新~`);
+        if (target === 'screen' && prev > 20 && this.durability.screen <= 20) {
+          this.spawnFloatingText(cat.x + 6, cat.y - cat.z - 12, '🕳️ 普通纱窗被抓破洞啦!', '#ff5e7e');
+          this.toast(`🕳️ ${cat.name} 把普通防蚊纱窗抓出破洞啦！点窗户或去商店「🔧 修补」翻新吧~`);
+          this._notifyUI();
+        } else if (target === 'curtain' && prev > 20 && this.durability.curtain <= 20) {
+          this.spawnFloatingText(cat.x + 6, cat.y - cat.z - 12, '🪟 窗帘被抓出大破洞啦!', '#ff5e7e');
+          this.toast(`🪟 ${cat.name} 把客厅窗帘抓破啦！点窗帘或去商店「🔧 修补」缝补翻新吧~`);
+          this._notifyUI();
+        } else if (target !== 'cactus' && prev >= 55 && this.durability[target] < 55) {
+          const nameMap = { sofa: '沙发', tree: '猫爬架', curtain: '窗帘', screen: '普通纱窗' };
+          const fname = nameMap[target] || '家具';
+          this.spawnFloatingText(cat.x + 5, cat.y - (cat.z || 0) - 12, `🐾 ${fname}被抓起毛啦!`, '#ff8fab');
+          this.toast(`🐾 ${cat.name} 把${fname}抓出破损痕迹了！可去商店「🔧 修补」翻新~`);
         }
         if (cat.stateTimer <= 0) {
           this._chooseNextAction(cat);

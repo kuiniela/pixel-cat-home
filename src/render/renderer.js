@@ -636,6 +636,34 @@
         this.px(wx + 46 - sway, wy + 21, 2, 18, cStyle.fold);
         this.px(wx + 41 - sway, wy + 38, 9, 1, cStyle.edge);
       }
+
+      // 🐾 窗帘被猫猫磨爪抓损的视觉痕迹（<65% 抽丝起毛，<=20% 撕裂破洞+垂挂线头+闪烁红感叹号 !）
+      const curtDur = (game.durability && typeof game.durability.curtain === 'number') ? game.durability.curtain : 100;
+      if (curtDur < 65) {
+        if (curtainClosed) {
+          this.px(wx + 5, wy + 24, 3, 1, '#5a3d31');
+          this.px(wx + 6, wy + 26, 2, 1, '#fffdf7');
+          this.px(wx + 36, wy + 29, 3, 1, '#5a3d31');
+          if (curtDur <= 20) {
+            this.px(wx + 7, wy + 31, 4, 4, '#2b2422');
+            this.px(wx + 8, wy + 35, 1, 3, cStyle.main);
+            this.px(wx + 10, wy + 35, 1, 2, cStyle.accent);
+            this.px(wx + 33, wy + 33, 5, 4, '#2b2422');
+            this.px(wx + 35, wy + 37, 1, 3, cStyle.main);
+            this._drawAlertBadge(wx + 23, 5, t);
+          }
+        } else {
+          this.px(wx - 2, wy + 27, 3, 1, '#5a3d31');
+          this.px(wx + 43, wy + 29, 3, 1, '#5a3d31');
+          if (curtDur <= 20) {
+            this.px(wx - 3, wy + 33, 4, 4, '#5a3d31');
+            this.px(wx - 2, wy + 37, 1, 3, cStyle.main);
+            this.px(wx + 43, wy + 33, 4, 4, '#5a3d31');
+            this.px(wx + 45, wy + 37, 1, 3, cStyle.main);
+            this._drawAlertBadge(wx + 23, 5, t);
+          }
+        }
+      }
     }
 
     drawRoom(game, t) {
