@@ -2,7 +2,7 @@
   const PixelCat = (global.PixelCat = global.PixelCat || {});
 
   const Config = {
-    VERSION: 'v0.8.3',
+    VERSION: 'v0.8.4',
     SAVE_VERSION: 2,
 
     // 逻辑像素分辨率（搭配顶部 HUD 和底部操作栏后正好组成标准 9:16 竖屏）
@@ -35,7 +35,7 @@
       table:           { x: 48,  y: 120, w: 30, h: 18, type: 'floor', name: '原木小餐桌',   req: 'table' },
       bookshelf:       { x: 2,   y: 42,  w: 22, h: 50, type: 'wall',  name: '复古像素书架', req: 'bookshelf' },
       cactusScratcher: { x: 92,  y: 132, w: 14, h: 22, type: 'floor', name: '仙人掌猫抓柱', req: 'cactusScratcher' },
-      catWheel:        { x: 34,  y: 116, w: 22, h: 24, type: 'floor', name: '静音猫跑轮',   req: 'catWheel' },
+      catWheel:        { x: 34,  y: 116, w: 26, h: 26, type: 'floor', name: '静音猫跑轮',   req: 'catWheel' },
       catGrass:        { x: 88,  y: 158, w: 12, h: 12, type: 'floor', name: '嫩绿猫草盆栽', req: 'catGrass' },
       hammockPod:      { x: 14,  y: 48,  w: 22, h: 26, type: 'wall',  name: '太空舱吊篮窝', req: 'hammockPod' },
       retroTv:         { x: 24,  y: 136, w: 22, h: 22, type: 'floor', name: '复古像素电视', req: 'retroTv' },
@@ -976,7 +976,7 @@
         iconKey: 'cat_wheel',
         name: '静音猫跑轮',
         icon: '🎡',
-        desc: '精力旺盛的猫会跳进跑轮疯狂奔跑减肥！有效帮胖橘控制体重、发泄精力！',
+        desc: '仓鼠轮式开放静音跑轮！精力旺盛的小奶猫和运动系猫猫超爱跳进去狂奔，下轮后还有真实惯性空转减速与微摆回停！',
         currency: 'coins',
         price: 96,
         furnitureKey: 'catWheel',

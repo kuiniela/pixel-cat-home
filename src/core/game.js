@@ -113,6 +113,8 @@
       this.shelfCup = { fallen: false, x: 38, y: 122 };
       this.boxMagicTimer = 0;
       this.doraGiftTimer = 28;
+      // 🎡 V0.8.4 仓鼠轮式「静音猫跑轮」独立物理惯性状态表 (wheelId -> { angle, omega, dir, coasting, rocking, rockT, rockAmp, rockBaseAngle, runnerId, runElapsed })
+      this.wheelPhysics = {};
       this.pandaGiftTimer = 36;
       this.kittyGiftTimer = 42;
       this.xiaoheiCleanTimer = 30;
@@ -947,14 +949,17 @@
       // V0.7.0 全新 12 款家具 + 所有有高度家具的高台跳上点位 & 钻入式窝洞点位注册！
       const regNewKindSpots = (kind, fx, fy, uidPrefix) => {
         if (kind === 'table') {
-          regSpot(`${uidPrefix}_tableTop`, { name: '原木餐桌面', role: 'tableTop', x: fx + 9, y: clamp(fy + 16, 118, 188), z: 20, elevated: true, warm: false, depthY: fy + 18 });
-          regSpot(`${uidPrefix}_underTable`, { name: '餐桌底缝隙', role: 'underHide', x: fx + 9, y: clamp(fy + 14, 116, 186), z: 0, elevated: false, warm: true, depthY: fy + 16 });
+          regSpot(`${uidPrefix}_tableTop`, { name: '原木餐桌面', role: 'tableTop', x: fx + 9, y: clamp(fy + 16, 118, 188), z: 20, elevated: true, warm: false, depthY: fy + 18.2 });
+          regSpot(`${uidPrefix}_underTable`, { name: '餐桌底镂空位', role: 'underHide', x: fx + 9, y: clamp(fy + 7, 114, 186), z: 0, elevated: false, warm: true, depthY: fy + 15.5 });
         } else if (kind === 'bookshelf') {
           regSpot(`${uidPrefix}_shelfTop`, { name: '书架顶层', role: 'bookshelfTop', x: fx + 5, y: 94, z: 59, elevated: true, warm: false, depthY: 99 });
         } else if (kind === 'cactusScratcher') {
           regSpot(`${uidPrefix}_cactus`, { name: '仙人掌抓柱位', role: 'cactus', x: clamp(fx + 12, 12, worldW - 14), y: clamp(fy + 14, 114, 186), z: 0, elevated: false, warm: false });
         } else if (kind === 'catWheel') {
-          regSpot(`${uidPrefix}_wheel`, { name: '猫跑轮内', role: 'wheel', x: fx + 5, y: clamp(fy + 14, 114, 186), z: 0, elevated: false, warm: false, depthY: fy + 21 });
+          const wheelId = uidPrefix === 'base_catWheel' ? 'catWheel' : uidPrefix;
+          const wy = clamp(fy + 15, 114, 186);
+          const wz = clamp(wy - (fy + 11), 2, 14);
+          regSpot(`${uidPrefix}_wheel`, { name: '静音猫跑轮内', role: 'wheel', wheelId, x: fx + 7, y: wy, z: wz, elevated: false, warm: false, depthY: fy + 21 });
         } else if (kind === 'catGrass') {
           regSpot(`${uidPrefix}_grass`, { name: '猫草啃食位', role: 'grass', x: clamp(fx - 9, 10, worldW - 14), y: clamp(fy + 4, 114, 186), z: 0, elevated: false, warm: false });
         } else if (kind === 'hammockPod') {
@@ -5669,6 +5674,153 @@
       this.cleanAtPoint(r.x, r.y, 'roller');
     }
 
+    /** 🎡 V0.8.4 获取/初始化指定「静音猫跑轮」的独立物理与惯性状态 */
+    getWheelPhysics(wheelId = 'catWheel') {
+      if (!this.wheelPhysics) this.wheelPhysics = {};
+      if (!this.wheelPhysics[wheelId]) {
+        this.wheelPhysics[wheelId] = {
+          angle: 0,
+          omega: 0,          // rad/s（>0 顺时针：猫朝右跑脚向后蹬底面；<0 逆时针：猫朝左跑）
+          dir: 1,
+          coasting: false,   // 猫下轮后的惯性自由滑行阶段
+          rocking: false,    // 即将停稳时的轻微重力往复回摆阶段
+          rockT: 0,
+          rockAmp: 0,
+          rockBaseAngle: 0,
+          runnerId: null,
+          runElapsed: 0,
+        };
+      }
+      return this.wheelPhysics[wheelId];
+    }
+
+    /** 🎡 猫猫跳进仓鼠式跑轮开始加速试跑（支持精力旺盛小奶猫与成猫！） */
+    _enterRunWheel(cat) {
+      if (!cat) return;
+      const sp = cat.spotId ? C.SPOTS[cat.spotId] : null;
+      const wheelId = (sp && sp.wheelId) ? sp.wheelId : 'catWheel';
+      const phys = this.getWheelPhysics(wheelId);
+      if (sp) {
+        cat.x = sp.x;
+        cat.y = sp.y;
+        cat.z = sp.z || 4;
+      }
+      cat.state = 'run_wheel';
+      cat.wheelId = wheelId;
+      cat.stateTimer = cat.isBaby ? rand(5.2, 8.2) : rand(6.5, 10.5);
+      // 如果跑轮本身还在惯性转动，猫优先顺着当前轮子方向起跑；否则随机选左右方向！
+      const runDir = Math.abs(phys.omega) > 1.2 ? (phys.omega > 0 ? 1 : -1) : (Math.random() < 0.72 ? 1 : -1);
+      cat.dir = runDir;
+      cat.wheelRunPhase = cat.wheelRunPhase || 0;
+      cat.wheelOmega = phys.omega;
+      phys.runnerId = cat.id;
+      phys.dir = runDir;
+      phys.runElapsed = 0;
+      phys.coasting = false;
+      phys.rocking = false;
+      const label = cat.isBaby ? '🎡 小奶猫好奇试跑仓鼠轮!' : (cat.energy >= 75 ? '🎡 精力爆棚跑轮狂奔!' : '🎡 跑轮有氧慢跑中~');
+      this.spawnFloatingText(cat.x + 6, cat.y - (cat.z || 0) - 14, label, '#72efdd');
+    }
+
+    /** 🎡 猫猫从跑轮优雅跳下：保留轮圈当前角速度，触发真实惯性空转减速与微摆回停！ */
+    _dismountCatWheel(cat, awardWeightLoss = false) {
+      if (!cat) return;
+      const sp = cat.spotId ? C.SPOTS[cat.spotId] : null;
+      const wheelId = (sp && sp.wheelId) ? sp.wheelId : (cat.wheelId || 'catWheel');
+      const phys = this.getWheelPhysics(wheelId);
+      if (phys.runnerId === cat.id) {
+        phys.runnerId = null;
+        if (Math.abs(phys.omega) > 0.35) {
+          phys.coasting = true;
+          phys.rocking = false;
+        }
+      }
+      if (awardWeightLoss && !cat.isBaby && (cat.weight || 4.2) > 2.4 && !(cat.breedMeta && cat.breedMeta.specialChi)) {
+        cat.weight = Math.max(2.4, Math.round((cat.weight - 0.1) * 10) / 10);
+        this.spawnFloatingText(cat.x + 6, cat.y - (cat.z || 0) - 12, `🎡 运动瘦身 ${cat.weight}kg!`, '#72efdd');
+      } else if (awardWeightLoss) {
+        this.spawnFloatingText(cat.x + 6, cat.y - (cat.z || 0) - 12, cat.isBaby ? '🎡 奶猫跳下，轮子还在惯性转~' : '🎡 跑爽下轮，轮子惯性滑行中~', '#ffe6a7');
+      }
+      const exitX = clamp(cat.x + (cat.dir > 0 ? 18 : -16), C.FLOOR_BOUNDS.minX + 4, this.getWorldWidth() - 16);
+      const exitY = clamp(cat.y + 4, C.FLOOR_BOUNDS.minY + 4, C.FLOOR_BOUNDS.maxY - 6);
+      const land = this._pickClearFloorPoint(exitX, exitY, 8, 6, cat.id);
+      this._releaseSpot(cat);
+      cat.wheelId = null;
+      cat.wheelOmega = 0;
+      this._startJump(cat, land, 'sit', 6, null, { skipPrep: true, forceSuccess: true });
+      this._notifyUI();
+    }
+
+    /** 🎡 V0.8.4 每帧推进所有猫跑轮的物理角速度：起步加速 / 高速狂奔 / 下轮后轴承阻尼惯性空转 / 停转前重力微摆回弹 */
+    _updateWheelPhysics(dt) {
+      if (!this.wheelPhysics) this.wheelPhysics = {};
+      for (const [wheelId, phys] of Object.entries(this.wheelPhysics)) {
+        if (!phys) continue;
+        let runner = phys.runnerId ? this.cats.find((c) => c.id === phys.runnerId && c.state === 'run_wheel') : null;
+        if (!runner) {
+          // 兜底查找任何正在此跑轮内奔跑的猫
+          runner = this.cats.find((c) => c.state === 'run_wheel' && ((c.wheelId === wheelId) || (c.spotId && C.SPOTS[c.spotId] && C.SPOTS[c.spotId].wheelId === wheelId))) || null;
+          if (runner) phys.runnerId = runner.id;
+        }
+        if (runner) {
+          phys.coasting = false;
+          phys.rocking = false;
+          phys.runElapsed = (phys.runElapsed || 0) + dt;
+          const dir = runner.dir >= 0 ? 1 : -1;
+          phys.dir = dir;
+          // 精力越多、年龄越小/小奶猫，冲刺转速越高；刚上轮前 1.1s 模拟好奇试探起步加速！
+          const energyFactor = clamp(0.62 + (runner.energy || 60) / 145, 0.65, 1.32);
+          const weightFactor = runner.isBaby ? 1.08 : clamp(1.22 - ((runner.weight || 4.2) - 3.5) * 0.12, 0.58, 1.18);
+          const baseSpeed = runner.isBaby ? 11.2 : (runner.ageStage === 'kitten' ? 11.8 : 9.4);
+          const curiosityRamp = runner.isBaby ? clamp(0.45 + phys.runElapsed * 0.6, 0.45, 1.0) : clamp(0.55 + phys.runElapsed * 0.55, 0.55, 1.0);
+          // 奔跑尾声前 1.0s 猫咪会自然放缓脚步准备跳下，但轮子仍保持可观转速进入惯性滑行！
+          const windDown = runner.stateTimer < 0.9 ? 0.72 : 1.0;
+          const targetOmega = dir * baseSpeed * energyFactor * weightFactor * curiosityRamp * windDown;
+          phys.omega += (targetOmega - phys.omega) * Math.min(1, 2.3 * dt);
+          phys.angle += phys.omega * dt;
+        } else {
+          if (phys.runnerId) {
+            phys.runnerId = null;
+            if (Math.abs(phys.omega) > 0.35) {
+              phys.coasting = true;
+              phys.rocking = false;
+            }
+          }
+          if (phys.rocking) {
+            // 阶段 3：动能耗尽后的轻微偏心重力往复回摆，约 1.8 秒后完全静止
+            phys.rockT = (phys.rockT || 0) + dt;
+            const damp = Math.exp(-1.95 * phys.rockT);
+            phys.angle = phys.rockBaseAngle + phys.rockAmp * Math.sin(phys.rockT * 4.8) * damp;
+            phys.omega = phys.rockAmp * 4.8 * Math.cos(phys.rockT * 4.8) * damp;
+            if (damp < 0.03) {
+              phys.rocking = false;
+              phys.coasting = false;
+              phys.omega = 0;
+            }
+          } else if (Math.abs(phys.omega) > 0.05) {
+            // 阶段 2：猫跳下后的真实轴承惯性滑行（指数阻尼 + 微弱库仑轴承摩擦，自然续转 4~6 秒！）
+            phys.coasting = true;
+            phys.angle += phys.omega * dt;
+            const sign = Math.sign(phys.omega);
+            let nextMag = Math.abs(phys.omega) * Math.exp(-0.52 * dt) - 0.14 * dt;
+            if (nextMag <= 0.42) {
+              // 速度降到阈值以下，自然衔接微摆回停！
+              phys.omega = 0;
+              phys.rocking = true;
+              phys.rockT = 0;
+              phys.rockAmp = sign * 0.24;
+              phys.rockBaseAngle = phys.angle;
+            } else {
+              phys.omega = sign * nextMag;
+            }
+          } else {
+            phys.omega = 0;
+            phys.coasting = false;
+          }
+        }
+      }
+    }
+
     _updateRobotVac(dt) {
       if ((this._dockWarnCd || 0) > 0) this._dockWarnCd = Math.max(0, this._dockWarnCd - dt);
       if (!this.furniture.robotVac) return;
@@ -7179,12 +7331,12 @@
           obs.push({ id: f.id, minX: f.x - 7, maxX: f.x + 15, minY: f.y - 7, maxY: f.y - 1, jumpable: true });
         } else if (f.kind === 'litterBox' && !usingLitter) {
           obs.push({ id: f.id, minX: f.x - 7, maxX: f.x + 27, minY: f.y - 7, maxY: f.y + 8, jumpable: true });
-        } else if (f.kind === 'table' && !(cat && (cat.state === 'hide_under' || cat.spotId && String(cat.spotId).includes('table')))) {
-          obs.push({ id: f.id, minX: f.x - 5, maxX: f.x + 28, minY: f.y + 2, maxY: f.y + 13, jumpable: true });
+        } else if (f.kind === 'table') {
+          // 🪵 V0.8.4 原木小餐桌下方真镂空！猫猫可以直接从桌底腿间自由穿行，露出一截小脚丫与圆肚皮！
         } else if (f.kind === 'retroTv' && !(cat && cat.state === 'watch_tv')) {
           obs.push({ id: f.id, minX: f.x - 5, maxX: f.x + 21, minY: f.y + 5, maxY: f.y + 16, jumpable: false });
-        } else if (f.kind === 'catWheel' && !(cat && cat.state === 'run_wheel')) {
-          obs.push({ id: f.id, minX: f.x - 5, maxX: f.x + 21, minY: f.y + 6, maxY: f.y + 18, jumpable: false });
+        } else if (f.kind === 'catWheel' && !(cat && (cat.state === 'run_wheel' || (cat.pendingFloorGoal && cat.pendingFloorGoal.nextState === 'run_wheel') || (cat.pendingJump && cat.pendingJump.nextState === 'run_wheel')))) {
+          obs.push({ id: f.id, minX: f.x - 4, maxX: f.x + 24, minY: f.y + 8, maxY: f.y + 20, jumpable: false });
         } else if (f.kind === 'plantStand' && !goingToPeek) {
           obs.push({ id: f.id, minX: f.x - 5, maxX: f.x + 15, minY: f.y + 6, maxY: f.y + 16, jumpable: false });
         } else if (f.kind === 'smartLitter' && !usingLitter) {
@@ -7974,13 +8126,21 @@
           cat.stateTimer = rand(8, 13);
           return;
         }
-        // 5) 平时基本一直紧跟在猫妈妈身边（58% 概率 follow_mom）！
-        if (mom && Math.random() < 0.58) {
+        // 5) 平时基本一直紧跟在猫妈妈身边（52% 概率 follow_mom）！
+        if (mom && Math.random() < 0.52) {
           this._releaseSpot(cat);
           cat.z = 0;
           cat.state = 'follow_mom';
           cat.stateTimer = rand(7.5, 13.0);
           return;
+        }
+        // 5.5) 🎡 V0.8.4 精力旺盛的小奶猫超爱好奇尝试「仓鼠轮式静音猫跑轮」！
+        if (this.furniture.catWheel && cat.energy > 42 && Math.random() < (cat.energy > 68 ? 0.42 : 0.26)) {
+          const freeWheels = this._getSpotIdsByRole('wheel').filter((id) => C.SPOTS[id] && !this._isSpotOccupied(id, cat.id));
+          if (freeWheels.length > 0) {
+            this._goToSpot(cat, C.SPOTS[pick(freeWheels)], 'run_wheel', 9);
+            return;
+          }
         }
         // 6) 精力极旺盛 + 好奇心极重：迷你跑酷 / 好奇乱逛探索家具！
         if (cat.energy > 45 && Math.random() < 0.42) {
@@ -8366,6 +8526,17 @@
         if (gSpots.length > 0) {
           this._goToSpot(cat, C.SPOTS[pick(gSpots)], 'eat_grass', 12);
           return;
+        }
+      }
+      // 🎡 V0.8.4 精力充沛的小猫与运动派猫猫超喜欢主动去尝试仓鼠式猫跑轮！
+      if (this.furniture.catWheel && cat.energy >= 58 && !cat.pregnant && !isDoraCat) {
+        const wheelChance = (cat.ageStage === 'kitten' ? 0.34 : (cat.energy >= 78 ? 0.22 : 0.12)) * (mod.zoomieChance || 1);
+        if (Math.random() < clamp(wheelChance, 0.08, 0.45)) {
+          const freeWheels = this._getSpotIdsByRole('wheel').filter((id) => C.SPOTS[id] && !this._isSpotOccupied(id, cat.id));
+          if (freeWheels.length > 0) {
+            this._goToSpot(cat, C.SPOTS[pick(freeWheels)], 'run_wheel', 10);
+            return;
+          }
         }
       }
       if (Math.random() < 0.42) {
@@ -9300,6 +9471,8 @@
           } else if (next === 'peek_behind') {
             cat.state = 'peek_behind';
             cat.stateTimer = rand(9, 16);
+          } else if (next === 'run_wheel') {
+            this._enterRunWheel(cat);
           } else if (next === 'panda_roll') {
             this._startPandaRoll(cat);
           } else if (next === 'play_perch') {
@@ -9613,10 +9786,7 @@
               if (Audio.pianoNote) Audio.pianoNote();
               this.spawnFloatingText(cat.x + 6, cat.y - 12, '🎹 喵星人即兴弹琴~', '#ffd166');
             } else if (fg.nextState === 'run_wheel') {
-              cat.state = 'run_wheel';
-              cat.stateTimer = rand(6.0, 9.5);
-              cat.dir = 1;
-              this.spawnFloatingText(cat.x + 6, cat.y - 14, '🎡 跑轮狂奔减肥!', '#72efdd');
+              this._enterRunWheel(cat);
             } else if (fg.nextState === 'watch_tv') {
               cat.state = 'watch_tv';
               cat.stateTimer = rand(8.0, 14.0);
@@ -10277,21 +10447,27 @@
         return;
       }
 
-      // 🎡 静音猫跑轮狂奔减肥！
+      // 🎡 V0.8.4 仓鼠轮式静音猫跑轮：由物理引擎同步驱动角速度、腿部步频与下轮后惯性滑行！
       if (cat.state === 'run_wheel') {
+        const sp = cat.spotId ? C.SPOTS[cat.spotId] : null;
+        const wheelId = (sp && sp.wheelId) ? sp.wheelId : (cat.wheelId || 'catWheel');
+        if (sp) {
+          cat.x = sp.x;
+          cat.y = sp.y;
+          cat.z = sp.z || 4;
+        }
+        const phys = this.getWheelPhysics(wheelId);
+        cat.wheelOmega = phys.omega;
+        cat.wheelRunPhase = (cat.wheelRunPhase || 0) + Math.max(2.0, Math.abs(phys.omega) * 1.45) * dt;
         cat.stateTimer -= dt;
-        cat.energy = clamp(cat.energy - 1.8 * dt, 10, 100);
-        cat.mood = clamp(cat.mood + 2.8 * dt, 0, 100);
-        if (Math.random() < 0.25) this._spawnDust(cat.x + 2, cat.y + 7, 1);
-        if (cat.stateTimer <= 0) {
-          if ((cat.weight || 4.2) > 2.4) {
-            cat.weight = Math.max(2.4, Math.round((cat.weight - 0.1) * 10) / 10);
-            this.spawnFloatingText(cat.x + 6, cat.y - 12, `🎡 运动瘦身 ${cat.weight}kg!`, '#72efdd');
-          }
-          this._releaseSpot(cat);
-          cat.state = 'sit';
-          cat.stateTimer = rand(5, 8);
-          this._notifyUI();
+        const drainRate = cat.isBaby ? 2.4 : 1.9;
+        cat.energy = clamp(cat.energy - drainRate * dt, 10, 100);
+        cat.mood = clamp(cat.mood + 3.2 * dt, 0, 100);
+        if (Math.abs(phys.omega) > 5.0 && Math.random() < 0.24) {
+          this._spawnDust(cat.x + (cat.dir > 0 ? 2 : 9), cat.y - cat.z + 7, 1);
+        }
+        if (cat.stateTimer <= 0 || cat.energy <= 15) {
+          this._dismountCatWheel(cat, true);
         }
         return;
       }
@@ -11477,9 +11653,10 @@
         }
       }
 
-      // 🤖 智能扫地机器人自主巡航清污 + 🧲 限时自动滚毛吸尘球！
+      // 🤖 智能扫地机器人自主巡航清污 + 🧲 限时自动滚毛吸尘球 + 🎡 仓鼠式静音猫跑轮物理惯性系统！
       this._updateRobotVac(dt);
       this._updateFurRoller(dt);
+      this._updateWheelPhysics(dt);
 
       // 更新每只猫
       for (const cat of this.cats) {
@@ -11499,7 +11676,7 @@
 
       // 1) 兜底防穿模（平时靠 _steerOrVaultFurniture 主动绕开或跨跳，仅当新买家具正好刷在猫脚下时温和滑出最近边缘）
       for (const c of this.cats) {
-        if (c.z >= 1 || c.state === 'carried_by_mom' || c.state === 'ride_vac' || c.state === 'jump' || c.state === 'jump_slip' || c.state === 'jump_fall' || c.state === 'at_vet' || c.state === 'hide_box' || c.state === 'hide_under' || c.state === 'peek_behind' || c.state === 'stress') continue;
+        if (c.z >= 1 || c.state === 'carried_by_mom' || c.state === 'ride_vac' || c.state === 'run_wheel' || c.state === 'jump' || c.state === 'jump_slip' || c.state === 'jump_fall' || c.state === 'at_vet' || c.state === 'hide_box' || c.state === 'hide_under' || c.state === 'peek_behind' || c.state === 'stress') continue;
         const obsList = this._getFloorObstacles(c);
         for (const o of obsList) {
           if (c.x >= o.minX && c.x <= o.maxX && c.y >= o.minY && c.y <= o.maxY) {
@@ -11520,7 +11697,7 @@
       // 2) 智能碰撞：吃饭/喝水/上厕所免触发碰撞（除非对方是有意敌对争老大的猫！）；追逐战双猫彼此可贴身抓，但与路人猫严格保持错开绕行！
       const noCollideStates = new Set([
         'cuddle', 'mutual_groom', 'sniff_greet', 'fight', 'standoff', 'grapple', 'chew_pause',
-        'at_vet', 'hide_box', 'hide_under', 'peek_behind', 'stress', 'jump', 'jump_slip', 'jump_fall', 'ride_vac',
+        'at_vet', 'hide_box', 'hide_under', 'peek_behind', 'stress', 'jump', 'jump_slip', 'jump_fall', 'ride_vac', 'run_wheel',
         'carried_by_mom', 'carry_kitten', 'nurse', 'nursing_mom', 'teach_litter', 'learn_litter', 'teach_hunt', 'learn_hunt',
       ]);
       const protectedRoutine = new Set(['eat', 'drink', 'poop', 'bury']);

@@ -1099,7 +1099,9 @@
       const gold = '#ffd166';
       const dark = '#1d1d24';
       const facingLeft = cat.dir < 0;
-      const step = Math.floor(t * (st === 'zoomies' || st === 'chase' || st === 'chase_mouse' ? 12 : 5)) % 2;
+      const step = st === 'run_wheel'
+        ? (Math.floor(cat.wheelRunPhase || t * 12) % 2)
+        : Math.floor(t * (st === 'zoomies' || st === 'chase' || st === 'chase_mouse' ? 12 : 5)) % 2;
 
       // === 姿势 1：像人一样仰卧睡在大床上（头枕在枕头上，双手安详放肚皮，两只白脚并排，呼吸起伏 + Zzz！） ===
       const onBed = cat.spotId === 'bedLeft' || cat.spotId === 'bedRight';
@@ -1233,8 +1235,8 @@
       this.px(bx, by + (handsUp ? 0 : 4), 2, 2, white);
       this.px(bx + 10, by + (handsUp ? 0 : 4), 2, 2, white);
 
-      // === 5. 白色小圆脚（走路/跑酷交替迈步） ===
-      const isMoving = st === 'wander' || st === 'zoomies' || st === 'chase' || st === 'chase_mouse' || st === 'flee';
+      // === 5. 白色小圆脚（走路/跑酷/跑轮交替迈步） ===
+      const isMoving = st === 'wander' || st === 'zoomies' || st === 'chase' || st === 'chase_mouse' || st === 'flee' || st === 'run_wheel';
       this.px(bx + 2, by + 8 - (isMoving && step ? 1 : 0), 3, 1, white);
       this.px(bx + 7, by + 8 - (isMoving && !step ? 1 : 0), 3, 1, white);
 
@@ -1464,9 +1466,9 @@
         return;
       }
 
-      // 5) 通用立体圆滚滚国宝大熊猫（走路摇晃迈短腿 / 端坐卖萌 / 烤火 / 蓄力！）
-      const isMoving = st === 'wander' || st === 'chase' || st === 'chase_mouse' || st === 'flee';
-      const step = Math.floor(t * 5) % 2;
+      // 5) 通用立体圆滚滚国宝大熊猫（走路摇晃迈短腿 / 跑轮 / 端坐卖萌 / 烤火 / 蓄力！）
+      const isMoving = st === 'wander' || st === 'chase' || st === 'chase_mouse' || st === 'flee' || st === 'run_wheel';
+      const step = st === 'run_wheel' ? (Math.floor(cat.wheelRunPhase || t * 10) % 2) : (Math.floor(t * 5) % 2);
       const blink = (Math.floor(t * 2) % 9) === 0 || st === 'loaf' || st === 'warm_heater' || st === 'window_breeze';
       this.px(bx + 2, by + 2, 9, 7 - squishY, w);
       this.px(bx + 1, by + 2, 11, 2, bk);
@@ -1509,8 +1511,8 @@
       const by = oy + squishY;
       const bob = Math.floor(t * 6) % 2;
       const br = Math.floor(t * 1.5) % 2;
-      const isMoving = st === 'wander' || st === 'zoomies' || st === 'chase' || st === 'chase_mouse' || st === 'play_chase' || st === 'play_run' || st === 'flee';
-      const step = Math.floor(t * (isMoving ? 10 : 4)) % 2;
+      const isMoving = st === 'wander' || st === 'zoomies' || st === 'chase' || st === 'chase_mouse' || st === 'play_chase' || st === 'play_run' || st === 'flee' || st === 'run_wheel';
+      const step = st === 'run_wheel' ? (Math.floor(cat.wheelRunPhase || t * 12) % 2) : (Math.floor(t * (isMoving ? 10 : 4)) % 2);
       const isSleeping = st === 'sleep' || st === 'belly_up' || st === 'side_stretch';
 
       // === 1. 🍝 经典加菲猫 ===
@@ -1974,10 +1976,12 @@
       const sq = cat.squash > 0 ? Math.sin((cat.squash / 0.28) * Math.PI) : 0;
       const squishY = sq > 0.1 ? 1 : 0;
 
-      const step = Math.floor(t * (cat.state === 'zoomies' || cat.state === 'chase' || cat.state === 'chase_mouse' || cat.state === 'chase_critter' || cat.state === 'play_chase' || cat.state === 'play_run' ? 12 : 4.5)) % 2;
+      const step = cat.state === 'run_wheel'
+        ? (Math.floor(cat.wheelRunPhase || t * 10) % 2)
+        : Math.floor(t * (cat.state === 'zoomies' || cat.state === 'chase' || cat.state === 'chase_mouse' || cat.state === 'chase_critter' || cat.state === 'play_chase' || cat.state === 'play_run' ? 12 : 4.5)) % 2;
 
       const inMidAir = cat.state === 'jump' || cat.state === 'jump_slip' || cat.state === 'jump_fall';
-      if (cat.state !== 'ride_vac') {
+      if (cat.state !== 'ride_vac' && cat.state !== 'run_wheel') {
         const shadowY = inMidAir ? gy + 8 : oy + 8;
         const shadowScale = inMidAir ? Math.max(0.5, 1 - oz / 95) : 1;
         const sw = Math.max(6, Math.round(11 * shadowScale));
@@ -2922,7 +2926,7 @@
         if (cat.state === 'jump') {
           this.px(bx, oy + 7, 2, 2, body);
           this.px(bx + 8, oy + 7, 2, 2, body);
-        } else if (cat.state === 'zoomies' || cat.state === 'chase' || cat.state === 'chase_mouse' || cat.state === 'chase_critter' || cat.state === 'play_chase' || cat.state === 'play_run') {
+        } else if (cat.state === 'run_wheel' || cat.state === 'zoomies' || cat.state === 'chase' || cat.state === 'chase_mouse' || cat.state === 'chase_critter' || cat.state === 'play_chase' || cat.state === 'play_run') {
           const legOff = step ? 1 : -1;
           this.px(bx + 1 + legOff, oy + 7, 2, 2, body);
           this.px(bx + 7 - legOff, oy + 7, 2, 2, body);
@@ -3067,8 +3071,10 @@
         return;
       }
 
-      const isMoving = st === 'wander' || st === 'follow_mom' || st === 'zoomies' || st === 'chase' || st === 'chase_mouse' || st === 'chase_critter' || st === 'play_chase' || st === 'play_run';
-      const step = Math.floor(t * (st === 'zoomies' ? 14 : 8)) % 2;
+      const isMoving = st === 'wander' || st === 'follow_mom' || st === 'zoomies' || st === 'chase' || st === 'chase_mouse' || st === 'chase_critter' || st === 'play_chase' || st === 'play_run' || st === 'run_wheel';
+      const step = st === 'run_wheel'
+        ? (Math.floor(cat.wheelRunPhase || t * 12) % 2)
+        : Math.floor(t * (st === 'zoomies' ? 14 : 8)) % 2;
       const hop = isMoving ? (step ? -1 : 0) : 0;
 
       // 迷你小身子 + 奶白小肚皮 + 翘起的小三角奶猫尾巴
@@ -3213,8 +3219,8 @@
       const isLying = (st === 'sleep' || st === 'belly_up' || st === 'side_stretch' || st === 'catnip_high' || st === 'grapple');
       if (meta.specialPanda && (st === 'panda_roll' || st === 'zoomies' || st === 'catnip_high' || st === 'play_chase' || st === 'play_run')) return;
 
-      const isMoving = st === 'wander' || st === 'zoomies' || st === 'chase' || st === 'chase_mouse' || st === 'play_chase' || st === 'play_run' || st === 'flee';
-      const step = Math.floor(t * (isMoving ? 10 : 4)) % 2;
+      const isMoving = st === 'wander' || st === 'zoomies' || st === 'chase' || st === 'chase_mouse' || st === 'play_chase' || st === 'play_run' || st === 'flee' || st === 'run_wheel';
+      const step = st === 'run_wheel' ? (Math.floor(cat.wheelRunPhase || t * 12) % 2) : (Math.floor(t * (isMoving ? 10 : 4)) % 2);
       const isSleeping = st === 'sleep' || st === 'belly_up' || st === 'side_stretch';
       const br = Math.floor(t * 1.5) % 2;
 
@@ -4465,12 +4471,26 @@
       }
     }
 
-    /** 🪵 V0.7.0 全新 12 款家具像素绘制集（全部支持 2.5D 遮挡 + 多件自由摆设！） */
-    drawWoodTable(pos) {
+    /** 🪵 V0.8.4 原木小餐桌（2.5D 双层真镂空绘制：桌底阴影+后腿在后层，桌面+前腿在前层，猫经过桌底时腿间完全透出小脚丫！） */
+    drawWoodTableBack(pos) {
       const x = pos.x, y = pos.y;
-      this.px(x + 2, y + 16, 26, 2, 'rgba(35,18,10,0.22)');
-      this.px(x + 2, y + 6, 3, 12, '#8d5b3e');
-      this.px(x + 25, y + 6, 3, 12, '#8d5b3e');
+      // 桌底柔和投影
+      this.px(x + 2, y + 15, 26, 3, 'rgba(35,18,10,0.19)');
+      // 后侧两条较暗桌腿（营造纵深立体感）
+      this.px(x + 4, y + 7, 2, 8, '#6b422a');
+      this.px(x + 24, y + 7, 2, 8, '#6b422a');
+      // 桌面下沿暗影横梁（紧贴桌面底部，下方大面积保持透明镂空！）
+      this.px(x + 4, y + 7, 22, 1, 'rgba(55,30,16,0.28)');
+    }
+
+    drawWoodTableFront(pos) {
+      const x = pos.x, y = pos.y;
+      // 前侧两条粗木腿（中间 x+5..x+25, y+8..y+18 完全镂空透明，绝不挡住路过猫咪的小爪子与肚皮！）
+      this.px(x + 2, y + 7, 3, 11, '#8d5b3e');
+      this.px(x + 2, y + 8, 1, 10, '#a66f4b');
+      this.px(x + 25, y + 7, 3, 11, '#8d5b3e');
+      this.px(x + 25, y + 8, 1, 10, '#a66f4b');
+      // 温润原木桌面
       this.px(x, y, 30, 7, '#c89b6e');
       this.px(x + 1, y + 1, 28, 4, '#ddb892');
       this.px(x, y + 6, 30, 2, '#9c6644');
@@ -4478,6 +4498,11 @@
       this.px(x + 22, y - 3, 3, 4, '#fffdf7');
       this.px(x + 23, y - 5, 1, 2, '#52b788');
       this.px(x + 22, y - 6, 3, 2, '#ff8fab');
+    }
+
+    drawWoodTable(pos) {
+      this.drawWoodTableBack(pos);
+      this.drawWoodTableFront(pos);
     }
 
     drawBookshelf(pos) {
@@ -4506,17 +4531,121 @@
       this.px(x + 6, y + 1, 2, 2, '#ff5e7e'); // 顶上小红花
     }
 
-    drawCatWheel(pos, game, t) {
+    /** 🎡 V0.8.4 仓鼠轮式「静音猫跑轮」后层（A型底座 + 旋转辐条 + 软木跑道防滑格 + 铜轴承，猫在轮内奔跑时 100% 清晰可见！） */
+    drawCatWheelBack(pos, game, t, wheelId = 'catWheel') {
       const x = pos.x, y = pos.y;
-      const spinning = game.cats && game.cats.some((c) => c.state === 'run_wheel');
-      this.px(x + 2, y + 21, 18, 3, '#7f5539');
-      this.px(x + 1, y + 2, 20, 19, '#c89b6e');
-      this.px(x + 3, y + 4, 16, 15, '#5a3d31');
-      this.px(x + 4, y + 5, 14, 13, '#e9d8a6');
-      // 跑道条纹旋转动画！
-      const rot = spinning ? Math.floor(t * 14) % 4 : 0;
-      this.px(x + 5 + rot * 2, y + 5, 2, 2, '#b08968');
-      this.px(x + 15 - rot * 2, y + 15, 2, 2, '#b08968');
+      const cx = x + 13, cy = y + 11;
+      const phys = (game && game.getWheelPhysics) ? game.getWheelPhysics(wheelId) : { angle: 0, omega: 0, coasting: false };
+      const angle = phys.angle || 0;
+
+      // 1. 地面投影与后底座横梁
+      this.px(x + 3, y + 23, 20, 2, 'rgba(35,18,10,0.22)');
+      this.px(x + 4, y + 21, 18, 3, '#7f5539');
+      this.px(x + 5, y + 21, 16, 1, '#9c6644');
+
+      // 2. 后侧 A 型原木支架（承托中心轴）
+      for (let i = 0; i <= 10; i++) {
+        const py = cy + i;
+        const spread = Math.round(i * 0.5);
+        this.px(cx - spread, py, 1, 1, '#6b442a');
+        this.px(cx + spread, py, 1, 1, '#6b442a');
+      }
+      this.px(cx, cy + 1, 1, 10, '#7f5539');
+
+      // 3. 仓鼠轮通透亚克力浅背板（极轻透明感，绝不遮挡，突出开放空间）
+      for (let dy = -9; dy <= 9; dy++) {
+        const span = Math.floor(Math.sqrt(Math.max(0, 86 - dy * dy)));
+        this.px(cx - span, cy + dy, span * 2 + 1, 1, 'rgba(255,248,232,0.16)');
+      }
+
+      // 4. 6 根随真实物理角速度 angle 旋转的木质辐条！
+      for (let k = 0; k < 6; k++) {
+        const th = angle + (k * Math.PI) / 3;
+        const cosT = Math.cos(th), sinT = Math.sin(th);
+        const col = (k % 2 === 0) ? 'rgba(156,102,68,0.68)' : 'rgba(196,154,108,0.56)';
+        for (let r = 2; r <= 8.5; r += 1.2) {
+          this.px(Math.round(cx + cosT * r), Math.round(cy + sinT * r), 1, 1, col);
+        }
+      }
+
+      // 5. 跑轮后圈外木框 + 内侧软木跑道圈（随 angle 滚动的防滑格纹！）
+      const steps = 40;
+      for (let i = 0; i < steps; i++) {
+        const a = (i / steps) * Math.PI * 2;
+        const ox = Math.round(cx + Math.cos(a) * 10.6);
+        const oy = Math.round(cy + Math.sin(a) * 10.6);
+        this.px(ox, oy, 1, 1, '#9c6644');
+        const ix = Math.round(cx + Math.cos(a) * 9.3);
+        const iy = Math.round(cy + Math.sin(a) * 9.3);
+        this.px(ix, iy, 1, 1, '#e6ccb2');
+      }
+      // 12 块清晰旋转的软木防滑横条（肉眼一眼看清顺/逆时针与惯性慢停！）
+      for (let k = 0; k < 12; k++) {
+        const th = angle + (k * Math.PI) / 6;
+        const tx = Math.round(cx + Math.cos(th) * 9.4);
+        const ty = Math.round(cy + Math.sin(th) * 9.4);
+        this.px(tx, ty, 1, 1, (k % 2 === 0) ? '#7f5539' : '#fff8eb');
+      }
+
+      // 6. 中心静音黄铜轴承盖
+      this.px(cx - 1, cy - 1, 3, 3, '#5a3d31');
+      this.px(cx, cy, 1, 1, '#ffd166');
+    }
+
+    /** 🎡 V0.8.4 仓鼠轮式「静音猫跑轮」前层（仅外圈细木框 + 4颗旋转铆钉 + 底部静音滚轮托块 + 高速/惯性动感风纹，中央 100% 镂空！） */
+    drawCatWheelFront(pos, game, t, wheelId = 'catWheel') {
+      const x = pos.x, y = pos.y;
+      const cx = x + 13, cy = y + 11;
+      const phys = (game && game.getWheelPhysics) ? game.getWheelPhysics(wheelId) : { angle: 0, omega: 0, coasting: false };
+      const angle = phys.angle || 0;
+      const speed = Math.abs(phys.omega || 0);
+
+      // 1. 前圈开放式细原木外环（中间全透，猫猫奔跑毫无遮挡！）
+      const steps = 48;
+      for (let i = 0; i < steps; i++) {
+        const a = (i / steps) * Math.PI * 2;
+        const rx = Math.round(cx + Math.cos(a) * 11.0);
+        const ry = Math.round(cy + Math.sin(a) * 11.0);
+        const col = Math.sin(a) < 0 ? '#ddb892' : '#c89b6e';
+        this.px(rx, ry, 1, 1, col);
+      }
+
+      // 2. 前框 4 颗随轮旋转的深木定位点（下轮空转时清晰可见减速惯性与微摆回停！）
+      for (let k = 0; k < 4; k++) {
+        const th = angle + (k * Math.PI) / 2;
+        const dx = Math.round(cx + Math.cos(th) * 10.9);
+        const dy = Math.round(cy + Math.sin(th) * 10.9);
+        this.px(dx, dy, 1, 1, '#5a3d31');
+      }
+
+      // 3. 底部左右两颗静音轴承托轮座（卡住圆轮下沿）
+      this.px(x + 5, y + 21, 3, 3, '#8d5b3e');
+      this.px(x + 6, y + 20, 2, 1, '#3d405b');
+      this.px(x + 18, y + 21, 3, 3, '#8d5b3e');
+      this.px(x + 18, y + 20, 2, 1, '#3d405b');
+
+      // 4. 旋转速度感风弧（跑得越快越亮，猫下轮惯性空转时会平滑淡出！）
+      if (speed > 2.2) {
+        const alpha = Math.min(0.68, (speed - 2.0) / 11.0);
+        const arcColor = phys.coasting
+          ? `rgba(114, 239, 221, ${alpha.toFixed(2)})`
+          : `rgba(255, 255, 255, ${alpha.toFixed(2)})`;
+        const dirSign = phys.omega >= 0 ? 1 : -1;
+        for (let s = 0; s < 2; s++) {
+          const baseA = angle * 1.15 + s * Math.PI;
+          for (let j = 0; j < 3; j++) {
+            const aa = baseA - dirSign * j * 0.14;
+            const ax = Math.round(cx + Math.cos(aa) * 12.2);
+            const ay = Math.round(cy + Math.sin(aa) * 12.2);
+            this.px(ax, ay, 1, 1, arcColor);
+          }
+        }
+      }
+    }
+
+    drawCatWheel(pos, game, t, wheelId = 'catWheel') {
+      this.drawCatWheelBack(pos, game, t, wheelId);
+      this.drawCatWheelFront(pos, game, t, wheelId);
     }
 
     drawCatGrass(pos, t) {
@@ -5428,11 +5557,16 @@
             }
           });
         } else if (f.kind === 'table') {
-          queue.push({ sortY: f.y + 15, z: 0, draw: () => this.drawWoodTable(pos) });
+          // 🪵 V0.8.4 原木小餐桌 2.5D 真镂空双层渲染：后腿+投影(y+11) < 穿行猫咪(y+12~17) < 桌面+前腿(y+18)
+          queue.push({ sortY: f.y + 11, z: 0, draw: () => this.drawWoodTableBack(pos) });
+          queue.push({ sortY: f.y + 18, z: 0, draw: () => this.drawWoodTableFront(pos) });
         } else if (f.kind === 'cactusScratcher') {
           queue.push({ sortY: f.y + 20, z: 0, draw: () => this.drawCactusScratcher(pos) });
         } else if (f.kind === 'catWheel') {
-          queue.push({ sortY: f.y + 22, z: 0, draw: () => this.drawCatWheel(pos, game, t) });
+          // 🎡 V0.8.4 仓鼠轮式猫跑轮 2.5D 双层渲染：后层支架辐条跑道(y+18) < 轮内狂奔猫咪(y+21) < 前层开放木框(y+23)
+          const wId = f.id;
+          queue.push({ sortY: f.y + 18, z: 0, draw: () => this.drawCatWheelBack(pos, game, t, wId) });
+          queue.push({ sortY: f.y + 23, z: 0, draw: () => this.drawCatWheelFront(pos, game, t, wId) });
         } else if (f.kind === 'catGrass') {
           queue.push({ sortY: f.y + 11, z: 0, draw: () => this.drawCatGrass(pos, t) });
         } else if (f.kind === 'retroTv') {
@@ -5521,7 +5655,11 @@
         let cSortY = cat.y + 9;
         const pDepth = getPerchDepth(cat.spotId);
         if (cat.state === 'hide_under') {
-          cSortY = (cat.spotId === 'underBed' || String(cat.spotId || '').endsWith('_underBed')) ? 115 : 113;
+          if (String(cat.spotId || '').endsWith('_underTable') && pDepth !== null) {
+            cSortY = pDepth;
+          } else {
+            cSortY = (cat.spotId === 'underBed' || String(cat.spotId || '').endsWith('_underBed')) ? 115 : 113;
+          }
         } else if (cat.state === 'carried_by_mom' && cat.carriedByMomId) {
           const mom = game.cats.find((m) => m.id === cat.carriedByMomId);
           cSortY = mom ? (mom.y + 11.5) : (cat.y + 11);
