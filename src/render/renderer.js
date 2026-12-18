@@ -207,6 +207,24 @@
         this.px(bx + 3, by + 2, 4, 4, '#52b788');
         this.px(bx + 4, by + 3, 2, 2, '#95d5b2');
         this.px(bx + 8, by + 4, 2, 2, '#ff8fab');
+      } else if (type === 'milk') {
+        // 🍼 奶瓶/小奶滴气泡（小奶猫吃奶专属！）
+        this.px(bx + 5, by + 1, 3, 1, '#ffd166');
+        this.px(bx + 4, by + 2, 5, 1, '#90e0ef');
+        this.px(bx + 4, by + 3, 5, 5, '#ffffff');
+        this.px(bx + 5, by + 4, 3, 3, '#e0f7fa');
+        this.px(bx + 5, by + 3, 1, 4, '#90e0ef');
+      } else if (type === 'teach') {
+        // 💡 教学小灯泡（猫妈教砂盆 / 教捕猎专属！）
+        this.px(bx + 5, by + 1, 3, 1, '#ffd166');
+        this.px(bx + 4, by + 2, 5, 3, '#ffea00');
+        this.px(bx + 5, by + 5, 3, 1, '#f4a261');
+        this.px(bx + 5, by + 6, 3, 1, '#adb5bd');
+        this.px(bx + 5, by + 2, 1, 2, '#ffffff');
+      } else if (type === 'pregnant') {
+        // 🤰 孕期双粉心暖光气泡
+        this.drawHeart(bx + 4, by + 2, '#ff8fab');
+        this.px(bx + 9, by + 1, 2, 2, '#ffd166');
       }
     }
 
@@ -1020,10 +1038,17 @@
       for (const poop of game.poops) {
         const px = Math.round(poop.x);
         const py = Math.round(poop.y);
-        this.px(px + 1, py, 3, 1, '#7f4f24');
-        this.px(px, py + 1, 5, 2, '#6f4518');
-        this.px(px - 1, py + 3, 7, 2, '#582f0e');
-        this.px(px + 2, py + 1, 1, 1, '#9c6644');
+        if (poop.outside) {
+          // 💩 奶猫盆外迷你便便（比成猫更小一圈，一眼看出是奶猫干的好事！）
+          this.px(px + 1, py + 1, 2, 1, '#8d5524');
+          this.px(px, py + 2, 4, 2, '#6f4518');
+          this.px(px + 1, py + 2, 1, 1, '#a97142');
+        } else {
+          this.px(px + 1, py, 3, 1, '#7f4f24');
+          this.px(px, py + 1, 5, 2, '#6f4518');
+          this.px(px - 1, py + 3, 7, 2, '#582f0e');
+          this.px(px + 2, py + 1, 1, 1, '#9c6644');
+        }
       }
     }
 
@@ -2016,10 +2041,21 @@
         return;
       }
 
+      // 🍼 V0.8.0 新生迷你小奶猫专属绘制（紧凑圆润 8×6 奶猫体格，支持双亲遗传色/异瞳/被妈妈叼后颈/吃奶/学砂盆/学捕猎 + 统一 1px 像素黑边！）
+      if (cat.isBaby) {
+        this._beginCatBuffer(gx, oy);
+        this.drawBabyKitten(cat, gx, oy, squishY, body, stripe, belly, ear, eye, t);
+        this._endCatBuffer(!nightStealthActive);
+        if (cat.bubble) {
+          this.drawBubble(gx, oy - 11, cat.bubble, t);
+        }
+        return;
+      }
+
       // 开启猫猫本体离屏绘制（黑猫入夜隐身时自动跳过黑边，保留只剩两只亮黄大眼彩蛋！）
       this._beginCatBuffer(gx, oy);
 
-      if (cat.state === 'jump_prep') {
+      if (cat.state === 'jump_prep' || cat.state === 'teach_hunt') {
         // 🦘 经典跳高前蓄力：前身压低贴地 + 后臀微翘扭动校准 + 尾巴左右摇动 + 抬头盯高台！
         const flip = cat.dir < 0;
         const wiggle = Math.floor(t * 14) % 2;
@@ -2303,8 +2339,8 @@
         this.px(gx + 3, oy + 3 + heave, 2, 1, '#2b211e');
         this.px(gx + 6, oy + 3 + heave, 2, 1, '#2b211e');
         this.px(gx + 4, oy + 4 + heave, 3, 2, '#95d5b2'); // 发绿小脸
-      } else if (cat.state === 'sleep') {
-        // 蜷成一团睡懒觉
+      } else if (cat.state === 'sleep' || cat.state === 'nursing_mom') {
+        // 蜷成一团睡懒觉 / 温柔侧卧哺乳小奶猫
         this.px(gx + 1, oy + 3 + squishY, 10, 6 - squishY, body);
         this.px(gx + 2, oy + 2 + squishY, 8, 1, body);
         this.px(gx + 4, oy + 3 + squishY, 2, 1, stripe);
@@ -2314,8 +2350,12 @@
         this.px(gx + 2, oy + 6, 2, 1, '#2b211e');
         this.px(gx + 5, oy + 6, 2, 1, '#2b211e');
         this.px(gx + 10, oy + 7, 2, 1, stripe);
-        const zy = Math.floor((t * 1.6) % 7);
-        this.drawZ(gx + 9, oy - 3 - zy);
+        if (cat.state === 'nursing_mom') {
+          this.px(gx + 3, oy + 7, 6, 2, belly);
+        } else {
+          const zy = Math.floor((t * 1.6) % 7);
+          this.drawZ(gx + 9, oy - 3 - zy);
+        }
       } else if (cat.state === 'loaf' || cat.state === 'window_breeze') {
         // 🍞 农民揣（揣手）：圆润吐司面包造型，两只前爪收进胸口！
         const br = Math.floor(t * 1.5) % 2;
@@ -2469,7 +2509,7 @@
         if (cat.breedId === 'siamese') this.px(gx + 1, oy + 3, 3, 2, stripe);
         this.px(gx + 2, oy + 4, 2, 1, '#2b211e');
         this.drawMoodTail(gx + 11, oy + 2 - s, cat, t, 1);
-      } else if (cat.state === 'bury') {
+      } else if (cat.state === 'bury' || cat.state === 'teach_litter') {
         // 🏖️ 修复版认真埋屎：保留全部品种色块（肚皮/条纹/粉耳/鼻头/异瞳），前爪清晰往前刨砂！
         const dig = Math.floor(t * 10) % 2;
         const leftEye = cat.oddEyes ? '#4cc9f0' : eye;
@@ -2895,8 +2935,22 @@
         }
       }
 
+      // 🤰 孕期母猫圆滚滚小孕肚微视觉表现
+      if (cat.pregnant && cat.state !== 'sleep' && cat.state !== 'belly_up' && cat.state !== 'side_stretch') {
+        this.px(gx + 3, oy + 7, 6, 2, belly);
+        this.px(gx + 4, oy + 8, 4, 1, body);
+      }
+
       // 🧣 统一精准全姿态穿戴套装层（自动按当前动作锚点精准贴合头/眼/颈/身！）
       this.drawCatOutfit(cat, gx, oy, squishY, t);
+
+      // ✂️ 医院绝育术后专属超萌透明「伊丽莎白圈」（在黑边外层轻透绘制，不遮萌脸！）
+      if ((cat.coneTimer || 0) > 0) {
+        const coneAnchor = this._getOutfitAnchor(cat, gx, oy, squishY, t);
+        this._deferredEffects.push(() => {
+          this.drawElizabethCone(coneAnchor, gx, oy);
+        });
+      }
 
       // 领地老大专属迷你金皇冠 👑（统一精准锚定在猫头正上方 1px！）
       if (game.getAlphaCatId && game.getAlphaCatId() === cat.id && cat.state !== 'sleep') {
@@ -2935,6 +2989,133 @@
       if (cat.bubble) {
         this.drawBubble(gx + 1, oy - 13, cat.bubble, t);
       }
+    }
+
+    /**
+     * 🍼 V0.8.0 迷你小奶猫专属像素绘师：
+     * - 大圆头 + 尖尖小耳 + 水汪汪大眼（支持蓝金异瞳）+ 迷你小短腿
+     * - 专属动作：被妈妈叼后颈悬空蜷缩(carried_by_mom)、侧趴咕咚吃奶(nurse)、
+     *   伏低摇屁股学捕猎(learn_hunt)、认真盯砂盆(learn_litter)、蹦蹦跳跳跟妈走(follow_mom/wander/zoomies)
+     */
+    drawBabyKitten(cat, gx, oy, squishY, body, stripe, belly, ear, eye, t) {
+      const st = cat.state;
+      const flip = cat.dir < 0;
+      const leftEye = cat.oddEyes ? '#4cc9f0' : eye;
+      const rightEye = cat.oddEyes ? '#ffb703' : eye;
+      const blink = (Math.floor(t * 2.2) % 8) === 0;
+      const bx = gx + 2;
+
+      if (st === 'carried_by_mom') {
+        // 🐱 被猫妈妈叼着后颈：四脚悬空自然垂下 + 后颈触发乖巧开关蜷缩微晃！
+        const sway = Math.round(Math.sin(t * 9) * 0.7);
+        // 挂在妈妈嘴下的圆润小奶猫背与肚皮
+        this.px(bx + 1 + sway, oy + 1, 6, 4, body);
+        this.px(bx + 2 + sway, oy + 3, 4, 2, belly);
+        this.px(bx + 3 + sway, oy + 1, 2, 1, stripe);
+        // 悬空乖巧耷拉的四只迷你小短爪 + 夹紧的小尾巴
+        this.px(bx + 1 + sway, oy + 5, 1, 2, belly);
+        this.px(bx + 5 + sway, oy + 5, 1, 2, belly);
+        this.px(bx + (flip ? 7 : 0) + sway, oy + 3, 1, 2, stripe);
+        // 呆萌小脑袋
+        const hx = bx + (flip ? -1 : 3) + sway;
+        this.px(hx, oy - 2, 5, 4, body);
+        this.px(hx, oy - 3, 1, 1, body);
+        this.px(hx + 4, oy - 3, 1, 1, body);
+        this.px(hx + 1, oy, 1, 1, leftEye);
+        this.px(hx + 3, oy, 1, 1, rightEye);
+        this.px(hx + 2, oy + 1, 1, 1, '#ff9ebb');
+        return;
+      }
+
+      if (st === 'sleep') {
+        const br = Math.floor(t * 1.6) % 2;
+        this.px(bx + 1, oy + 4 + br, 6, 4 - br, body);
+        this.px(bx + 2, oy + 3 + br, 4, 1, body);
+        this.px(bx + 3, oy + 4 + br, 2, 1, stripe);
+        this.px(bx + 2, oy + 6, 1, 1, '#2b211e');
+        this.px(bx + 5, oy + 6, 1, 1, '#2b211e');
+        this.drawZ(bx + 6, oy - 1 - Math.floor((t * 1.6) % 5));
+        return;
+      }
+
+      if (st === 'nurse') {
+        // 🍼 侧趴在妈妈肚皮边小嘴一拱一拱咕咚吃奶！
+        const suck = Math.floor(t * 8) % 2;
+        this.px(bx + 1, oy + 4, 6, 4, body);
+        this.px(bx + 2, oy + 5, 4, 2, belly);
+        this.px(bx - 1 - suck, oy + 2, 5, 4, body);
+        this.px(bx - 1 - suck, oy + 1, 1, 1, body);
+        this.px(bx + 3 - suck, oy + 1, 1, 1, body);
+        this.px(bx - suck, oy + 4, 1, 1, '#2b211e');
+        this.px(bx + 7, oy + 4 + suck, 2, 1, stripe);
+        return;
+      }
+
+      if (st === 'learn_hunt') {
+        // 🎯 学捕猎：有样学样压低迷你前胸 + 翘小屁股摇小尾巴！
+        const wig = Math.floor(t * 14) % 2;
+        this.px(bx, oy + 4 + wig, 4, 4, body);
+        this.px(bx + 3, oy + 5, 4, 3, body);
+        this.px(bx - 2, oy + 4 + wig, 2, 1, stripe);
+        this.px(bx + 4, oy + 1, 5, 4, body);
+        this.px(bx + 4, oy, 1, 1, body);
+        this.px(bx + 8, oy, 1, 1, body);
+        this.px(bx + 7, oy + 2, 1, 2, rightEye);
+        this.px(bx + 8, oy + 3, 1, 1, '#ff9ebb');
+        return;
+      }
+
+      const isMoving = st === 'wander' || st === 'follow_mom' || st === 'zoomies' || st === 'chase' || st === 'chase_mouse' || st === 'chase_critter' || st === 'play_chase' || st === 'play_run';
+      const step = Math.floor(t * (st === 'zoomies' ? 14 : 8)) % 2;
+      const hop = isMoving ? (step ? -1 : 0) : 0;
+
+      // 迷你小身子 + 奶白小肚皮 + 翘起的小三角奶猫尾巴
+      this.px(bx + 1, oy + 4 + hop, 6, 4 - squishY, body);
+      this.px(bx + 2, oy + 5 + hop, 4, 3 - squishY, belly);
+      this.px(bx + 3, oy + 4 + hop, 2, 1, stripe);
+      const tx = flip ? bx + 7 : bx - 1;
+      this.px(tx, oy + 3 + hop, 2, 1, stripe);
+      this.px(tx + (flip ? 1 : -1), oy + 2 + hop, 1, 2, body);
+      // 迷你小短脚
+      this.px(bx + 1, oy + 8 + (isMoving && step ? -1 : 0), 2, 1, belly);
+      this.px(bx + 5, oy + 8 + (isMoving && !step ? -1 : 0), 2, 1, belly);
+
+      // 圆滚滚大比例小奶猫脑袋 + 粉粉小耳尖 + 水汪汪大眼睛！
+      const hx = bx + (isMoving ? (flip ? -1 : 2) : 0);
+      this.px(hx, oy - 1 + hop, 7, 5, body);
+      this.px(hx, oy - 3 + hop, 2, 2, cat.breedId === 'siamese' ? stripe : body);
+      this.px(hx + 5, oy - 3 + hop, 2, 2, cat.breedId === 'siamese' ? stripe : body);
+      this.px(hx + 1, oy - 2 + hop, 1, 1, ear);
+      this.px(hx + 5, oy - 2 + hop, 1, 1, ear);
+      if (cat.breedId === 'siamese') this.px(hx + 2, oy + 1 + hop, 3, 2, stripe);
+      else this.px(hx + 3, oy - 1 + hop, 1, 2, stripe);
+      if (st === 'sick') {
+        this.px(hx + 1, oy + 1 + hop, 2, 1, '#2b211e');
+        this.px(hx + 4, oy + 1 + hop, 2, 1, '#2b211e');
+        this.px(hx + 2, oy + 3 + hop, 3, 1, '#95d5b2');
+      } else if (!blink) {
+        this.px(hx + 1, oy + 1 + hop, 2, 2, leftEye);
+        this.px(hx + 4, oy + 1 + hop, 2, 2, rightEye);
+        this.px(hx + 1, oy + 1 + hop, 1, 1, '#ffffff');
+        this.px(hx + 4, oy + 1 + hop, 1, 1, '#ffffff');
+      } else {
+        this.px(hx + 1, oy + 2 + hop, 2, 1, '#2b211e');
+        this.px(hx + 4, oy + 2 + hop, 2, 1, '#2b211e');
+      }
+      this.px(hx + 3, oy + 3 + hop, 1, 1, '#ff9ebb');
+    }
+
+    /** ✂️ 医院绝育术后超萌透明像素伊丽莎白圈（轻透环绕猫颈，不挡萌脸！） */
+    drawElizabethCone(anchor, gx, oy) {
+      const cx = (anchor && Number.isFinite(anchor.neckX)) ? anchor.neckX : (gx + 2);
+      const cy = (anchor && Number.isFinite(anchor.neckY)) ? anchor.neckY : (oy + 3);
+      const cw = (anchor && Number.isFinite(anchor.neckW)) ? Math.max(6, anchor.neckW) : 8;
+      // 半透明冰蓝白塑料喇叭边 + 顶部弧形护圈
+      this.px(cx - 2, cy - 2, cw + 4, 2, 'rgba(202, 240, 248, 0.72)');
+      this.px(cx - 3, cy - 4, 2, 4, 'rgba(224, 247, 250, 0.78)');
+      this.px(cx + cw + 1, cy - 4, 2, 4, 'rgba(224, 247, 250, 0.78)');
+      this.px(cx - 2, cy - 5, cw + 4, 1, 'rgba(144, 224, 239, 0.85)');
+      this.px(cx - 1, cy, cw + 2, 1, '#48cae4');
     }
 
     /**
@@ -5266,6 +5447,9 @@
         const pDepth = getPerchDepth(cat.spotId);
         if (cat.state === 'hide_under') {
           cSortY = (cat.spotId === 'underBed' || String(cat.spotId || '').endsWith('_underBed')) ? 115 : 113;
+        } else if (cat.state === 'carried_by_mom' && cat.carriedByMomId) {
+          const mom = game.cats.find((m) => m.id === cat.carriedByMomId);
+          cSortY = mom ? (mom.y + 11.5) : (cat.y + 11);
         } else if (cat.state === 'ride_vac' && game.robotVac) {
           cSortY = game.robotVac.y + 5.2;
         } else if (cat.state === 'peek_behind') {

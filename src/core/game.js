@@ -206,6 +206,12 @@
       this.critterSpawnTimer = 28;
       this._nextCritterId = 1;
 
+      // 🐱 V0.8.0 生娃繁育与育幼定时器
+      this.breedCheckTimer = 22;
+      this.momCareTimer = 9;
+      this.parasiteCheckTimer = 65;
+      this.lastVetReport = null;
+
       // 统计与自动存档
       this.stats = {
         totalPets: 0,
@@ -1422,22 +1428,29 @@
       const mbtiMod = MBTI.getModifiers(mbti);
       const gender = (saved && saved.gender) || (Math.random() < (breed.maleChance || 0.5) ? 'male' : 'female');
       const genderPitch = breed.pitch * (gender === 'female' ? 1.07 : 0.94);
+      const isBaby = Boolean(saved && saved.isBaby);
       const ageStage = breed.specialChi
         ? 'kitten'
-        : ((saved && saved.ageStage) || (() => {
-            const r = Math.random();
-            return r < 0.25 ? 'kitten' : (r < 0.85 ? 'adult' : 'senior');
-          })());
+        : isBaby
+          ? 'kitten'
+          : ((saved && saved.ageStage) || (() => {
+              const r = Math.random();
+              return r < 0.25 ? 'kitten' : (r < 0.85 ? 'adult' : 'senior');
+            })());
       const ageMonths = breed.specialChi
         ? 4
-        : ((saved && Number.isFinite(saved.ageMonths))
-          ? Math.max(2, Math.round(saved.ageMonths))
-          : ageStage === 'kitten'
-            ? Math.floor(rand(3, 12))
-            : ageStage === 'senior'
-              ? Math.floor(rand(96, 168))
-              : Math.floor(rand(12, 84)));
-      const baseWeight = breed.specialTotoro
+        : isBaby
+          ? ((saved && Number.isFinite(saved.ageMonths)) ? Math.max(1, Math.round(saved.ageMonths)) : 1)
+          : ((saved && Number.isFinite(saved.ageMonths))
+            ? Math.max(2, Math.round(saved.ageMonths))
+            : ageStage === 'kitten'
+              ? Math.floor(rand(3, 12))
+              : ageStage === 'senior'
+                ? Math.floor(rand(96, 168))
+                : Math.floor(rand(12, 84)));
+      const baseWeight = isBaby
+        ? rand(0.6, 1.1)
+        : breed.specialTotoro
         ? rand(12.5, 14.8)
         : breed.specialPanda
           ? rand(8.8, 11.4)
@@ -1458,7 +1471,7 @@
                         : rand(3.6, 5.1);
       const weight = (saved && Number.isFinite(saved.weight))
         ? saved.weight
-        : Math.round((baseWeight + (gender === 'male' && !breed.specialChi ? 0.4 : 0)) * 10) / 10;
+        : Math.round((baseWeight + (gender === 'male' && !breed.specialChi && !isBaby ? 0.4 : 0)) * 10) / 10;
 
       const rollTaste = (loveP, neutralP) => {
         const r = Math.random();
@@ -1517,7 +1530,35 @@
           specialChi: Boolean(breed.specialChi),
           specialTotoro: Boolean(breed.specialTotoro),
         },
-        palette: breed.palette,
+        palette: (saved && saved.customPalette && typeof saved.customPalette === 'object')
+          ? Object.assign({}, breed.palette, saved.customPalette)
+          : breed.palette,
+        customPalette: (saved && saved.customPalette && typeof saved.customPalette === 'object')
+          ? Object.assign({}, saved.customPalette)
+          : null,
+        isHidden: Boolean(breed.hidden),
+        // 🐱 V0.8.0 生娃遗传、育幼与医院健康档案字段（全量向下兼容旧存档！）
+        isBaby,
+        motherId: (saved && saved.motherId) ? saved.motherId : null,
+        fatherId: (saved && saved.fatherId) ? saved.fatherId : null,
+        motherName: (saved && saved.motherName) ? saved.motherName : '',
+        fatherName: (saved && saved.fatherName) ? saved.fatherName : '',
+        litterTrained: (saved && typeof saved.litterTrained === 'boolean') ? saved.litterTrained : !isBaby,
+        litterSkill: (saved && Number.isFinite(saved.litterSkill)) ? saved.litterSkill : (isBaby ? 0 : 100),
+        huntSkill: (saved && Number.isFinite(saved.huntSkill)) ? saved.huntSkill : (isBaby ? 0 : 100),
+        growthTimer: (saved && Number.isFinite(saved.growthTimer)) ? saved.growthTimer : 0,
+        pregnant: (saved && saved.pregnant && typeof saved.pregnant === 'object') ? Object.assign({}, saved.pregnant) : null,
+        breedCooldown: (saved && Number.isFinite(saved.breedCooldown)) ? Math.max(0, saved.breedCooldown) : 0,
+        neutered: Boolean(saved && saved.neutered),
+        coneTimer: (saved && Number.isFinite(saved.coneTimer)) ? Math.max(0, saved.coneTimer) : 0,
+        dewormTimer: (saved && Number.isFinite(saved.dewormTimer)) ? Math.max(0, saved.dewormTimer) : 0,
+        vaccinated: Boolean(saved && saved.vaccinated),
+        checkupBuff: (saved && Number.isFinite(saved.checkupBuff)) ? Math.max(0, saved.checkupBuff) : 0,
+        carryingKittenId: null,
+        carriedByMomId: null,
+        carePartnerId: null,
+        carryDest: null,
+        babyCuriosityCd: rand(6, 14),
         x, y, z,
         dir: Math.random() > 0.5 ? 1 : -1,
         state: startSpot ? 'sit' : 'wander',
@@ -1813,6 +1854,33 @@
           sick: c.sick || null,
           vetTimer: Math.max(0, Math.round(c.vetTimer || 0)),
           outfitId: c.outfitId || null,
+          customPalette: c.customPalette || null,
+          isBaby: Boolean(c.isBaby),
+          motherId: c.motherId || null,
+          fatherId: c.fatherId || null,
+          motherName: c.motherName || '',
+          fatherName: c.fatherName || '',
+          litterTrained: Boolean(c.litterTrained),
+          litterSkill: Math.round(Number.isFinite(c.litterSkill) ? c.litterSkill : (c.isBaby ? 0 : 100)),
+          huntSkill: Math.round(Number.isFinite(c.huntSkill) ? c.huntSkill : (c.isBaby ? 0 : 100)),
+          growthTimer: Math.round(Number.isFinite(c.growthTimer) ? c.growthTimer : 0),
+          pregnant: c.pregnant ? {
+            partnerId: c.pregnant.partnerId || null,
+            partnerName: c.pregnant.partnerName || '',
+            partnerBreedId: c.pregnant.partnerBreedId || c.breedId,
+            partnerPalette: c.pregnant.partnerPalette || null,
+            partnerMbti: c.pregnant.partnerMbti || c.mbti,
+            partnerOddEyes: Boolean(c.pregnant.partnerOddEyes),
+            timer: Math.max(0, Math.round(c.pregnant.timer || 0)),
+            duration: Math.max(10, Math.round(c.pregnant.duration || 75)),
+            litterSize: c.pregnant.litterSize || 1,
+          } : null,
+          breedCooldown: Math.max(0, Math.round(c.breedCooldown || 0)),
+          neutered: Boolean(c.neutered),
+          coneTimer: Math.max(0, Math.round(c.coneTimer || 0)),
+          dewormTimer: Math.max(0, Math.round(c.dewormTimer || 0)),
+          vaccinated: Boolean(c.vaccinated),
+          checkupBuff: Math.max(0, Math.round(c.checkupBuff || 0)),
         })),
       };
       Platform.saveData(payload);
@@ -1961,8 +2029,12 @@
       return cat.nickname ? `${cat.name}（${cat.nickname}）` : cat.name;
     }
 
-    /** 格式化猫咪具体岁数（幼猫按个月显示，成年/老年按岁显示！） */
+    /** 格式化猫咪具体岁数（新生小奶猫按月/周显示，幼猫按个月，成年/老年按岁！） */
     formatCatAge(cat) {
+      if (cat && cat.isBaby) {
+        const m = Number.isFinite(cat.ageMonths) ? cat.ageMonths : 1;
+        return `${m}个月 (小奶猫)`;
+      }
       const m = Number.isFinite(cat && cat.ageMonths) ? cat.ageMonths : 24;
       if (m < 12) return `${m}个月 (幼猫)`;
       const years = Math.floor(m / 12);
@@ -3195,7 +3267,8 @@
         if (
           c.state === 'at_vet' || c.state === 'fight' || c.state === 'standoff' ||
           c.state === 'stress' || c.state === 'sleep' || c.state === 'poop' ||
-          c.state === 'eat' || c.state === 'drink' || c.sick
+          c.state === 'eat' || c.state === 'drink' || c.sick ||
+          c.carriedByMomId || c.carryingKittenId || c.carePartnerId
         ) continue;
         // 机器猫和懒洋洋的加菲猫通常不追虫子，除非是小鸟好奇观望
         if (c.breedMeta && (c.breedMeta.specialDora || c.breedMeta.specialGarfield) && cr.kind !== 'bird') continue;
@@ -3292,6 +3365,10 @@
       if (this.buffs && (this.buffs.warmShield || 0) > 0) return false;
       const indoor = this.getIndoorTemp();
       const wearingWarm = cat && (cat.outfitId === 'stripe_sweater' || cat.outfitId === 'red_scarf' || cat.outfitId === 'berry_cape');
+      // 🍼 新生小奶猫体质娇弱更怕冷（<19°C 就觉得冷，穿毛衣/围巾可改善）
+      if (cat && cat.isBaby) {
+        return indoor < (wearingWarm ? 15 : 19);
+      }
       if (cat && cat.breedMeta && cat.breedMeta.coldSensitive && !this.furniture.sphynxSweater && !wearingWarm) {
         return indoor < 20;
       }
@@ -3645,12 +3722,13 @@
         this.toast(`${cat.name} 健健康康的，不需要去医院哦~`);
         return false;
       }
-      const cost = 30;
+      const cost = (C.VET_SERVICES && C.VET_SERVICES.hospital ? C.VET_SERVICES.hospital.price : 30);
       if (this.coins < cost) {
         this.toast(`送去宠物医院需要 💰${cost} 猫币，先打工赚点医药费吧！`);
         return false;
       }
       this.coins -= cost;
+      this._releaseCareLink(cat);
       this._releaseSpot(cat);
       cat.state = 'at_vet';
       cat.vetTimer = 40;
@@ -3665,6 +3743,694 @@
       this.save();
       this._notifyUI();
       return true;
+    }
+
+    /** 🛡️ 计算猫咪当前生病风险倍率（小奶猫更娇弱；疫苗/驱虫/体检护盾会大幅降低生病风险！） */
+    getCatIllnessRiskMult(cat, kind = 'cold') {
+      if (!cat) return 1.0;
+      if (cat.breedMeta && cat.breedMeta.specialDora) return 0;
+      let mult = cat.isBaby ? 2.15 : (cat.ageStage === 'senior' ? 1.25 : 1.0);
+      if ((cat.checkupBuff || 0) > 0) mult *= 0.25;
+      if (kind === 'cold' && cat.vaccinated) mult *= 0.35;
+      if ((kind === 'stomach' || kind === 'parasite') && (cat.dewormTimer || 0) > 0) mult *= 0.15;
+      if (kind === 'parasite' && cat.vaccinated) mult *= 0.7;
+      return clamp(mult, 0.05, 3.0);
+    }
+
+    /** 🩺 医院项目 1：全面健康体检（💰25，出具详尽趣味体检报告 + 10 分钟免疫护盾 + 顺手治好潜伏小毛病） */
+    vetCheckup(catId) {
+      const cat = this.cats.find((c) => c.id === catId);
+      if (!cat) return null;
+      if (cat.state === 'at_vet' || cat.state === 'escaped') {
+        this.toast(`${cat.name} 目前不在家，等它回来再体检吧~`);
+        return null;
+      }
+      const svc = (C.VET_SERVICES && C.VET_SERVICES.checkup) || { price: 25, dur: 600 };
+      if (this.coins < svc.price) {
+        this.toast(`全面体检需要 💰${svc.price} 猫币，先打工赚点零花钱吧！`);
+        return null;
+      }
+      this.coins -= svc.price;
+      cat.checkupBuff = Math.max(cat.checkupBuff || 0, svc.dur || 600);
+      cat.mood = clamp(cat.mood + 12, 0, 100);
+      cat.energy = clamp(cat.energy + 15, 0, 100);
+      let curedNote = '';
+      if (cat.sick) {
+        const sickNames = { hairball: '毛球症', cold: '受凉感冒', stomach: '肠胃不适', parasite: '寄生虫不适' };
+        curedNote = `发现并顺手治愈了「${sickNames[cat.sick] || '小毛病'}」`;
+        cat.sick = null;
+        if (cat.state === 'sick') {
+          cat.state = 'sit';
+          cat.stateTimer = 4;
+        }
+      }
+      const notes = [];
+      const tempC = (38.1 + Math.random() * 0.8).toFixed(1);
+      notes.push(`体温 ${tempC}°C（猫咪正常范围 38.0~39.2°C）`);
+      if (cat.isBaby) {
+        notes.push(`娇弱小奶猫体重 ${(cat.weight || 0.8).toFixed(1)}kg，需保持室温 ≥19°C 并建议接种疫苗与驱虫`);
+      } else if ((cat.weight || 4.2) >= 6.4) {
+        notes.push(`体重 ${(cat.weight || 4.2).toFixed(1)}kg 略微超标，医生建议多跑静音猫跑轮减肥哦`);
+      } else {
+        notes.push(`体重 ${(cat.weight || 4.2).toFixed(1)}kg 体态标准，毛发顺滑有光泽`);
+      }
+      if (cat.pregnant) {
+        notes.push(`🤰 B 超确认怀孕中！预计 ${Math.ceil(cat.pregnant.timer || 0)} 秒后喜迎 ${cat.pregnant.litterSize || 1} 只小奶猫`);
+      } else if (cat.neutered) {
+        notes.push('✂️ 已完成科学绝育，情绪平稳健康');
+      } else if (!this.isHiddenCat(cat) && cat.ageStage === 'adult' && !cat.isBaby) {
+        notes.push('适龄未绝育成年猫，可在猫舍繁育或视需要在医院绝育');
+      }
+      notes.push(`免疫：${cat.vaccinated ? '💉 已打疫苗' : '⚠️ 未打猫三联'} · 驱虫：${(cat.dewormTimer || 0) > 0 ? '🛡️ 有效防护中' : '⚠️ 建议驱虫'}`);
+      if (curedNote) notes.unshift(`✨ ${curedNote}`);
+
+      const report = {
+        catId: cat.id,
+        catName: this.getDisplayName(cat),
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        notes,
+      };
+      this.lastVetReport = report;
+      if (Audio.vetCheck) Audio.vetCheck();
+      else Audio.coin();
+      this._spawnSparkles(cat.x + 6, cat.y - cat.z - 4, 8);
+      this.spawnFloatingText(cat.x + 6, cat.y - cat.z - 12, `🩺 ${cat.name} 体检达标! 免疫盾10m`, '#72efdd');
+      this.toast(`🩺 ${cat.name} 全面体检完成！${curedNote ? curedNote + '，并' : ''}获得 10 分钟免疫防护盾（生病率 -75%）！`);
+      this.save();
+      this._notifyUI();
+      return report;
+    }
+
+    /** 🐛 医院项目 2：体内外驱虫（💰28，治愈寄生虫/吃虫闹肚子 + 20 分钟强效驱虫防护！） */
+    vetDeworm(catId) {
+      const cat = this.cats.find((c) => c.id === catId);
+      if (!cat) return false;
+      if (cat.state === 'at_vet' || cat.state === 'escaped') {
+        this.toast(`${cat.name} 目前不在家，等它回来再驱虫吧~`);
+        return false;
+      }
+      const svc = (C.VET_SERVICES && C.VET_SERVICES.deworm) || { price: 28, dur: 1200 };
+      if (this.coins < svc.price) {
+        this.toast(`体内外驱虫需要 💰${svc.price} 猫币，先打工赚点钱吧！`);
+        return false;
+      }
+      this.coins -= svc.price;
+      cat.dewormTimer = Math.max(cat.dewormTimer || 0, svc.dur || 1200);
+      let healed = false;
+      if (cat.sick === 'parasite' || cat.sick === 'stomach') {
+        cat.sick = null;
+        healed = true;
+        if (cat.state === 'sick') {
+          cat.state = 'sit';
+          cat.stateTimer = 4;
+        }
+      }
+      cat.mood = clamp(cat.mood + 10, 0, 100);
+      if (Audio.vetCheck) Audio.vetCheck();
+      else Audio.coin();
+      this._spawnSparkles(cat.x + 6, cat.y - cat.z - 4, 8);
+      this.spawnFloatingText(cat.x + 6, cat.y - cat.z - 12, `🐛 ${cat.name} 驱虫完成! 防护20m`, '#95d5b2');
+      this.toast(`🐛 已为 ${cat.name} 完成体内外驱虫！${healed ? '肚子不适已痊愈，并' : ''}获得 20 分钟强效驱虫防护！`);
+      this.save();
+      this._notifyUI();
+      return true;
+    }
+
+    /** 💉 医院项目 3：猫三联免疫疫苗（💰35，永久生效！尤其保护娇弱小奶猫不易着凉感冒） */
+    vetVaccine(catId) {
+      const cat = this.cats.find((c) => c.id === catId);
+      if (!cat) return false;
+      if (cat.state === 'at_vet' || cat.state === 'escaped') {
+        this.toast(`${cat.name} 目前不在家，等它回来再打疫苗吧~`);
+        return false;
+      }
+      if (cat.vaccinated) {
+        this.toast(`💉 ${cat.name} 已经打过猫三联核心疫苗啦，无需重复接种~`);
+        return false;
+      }
+      if (cat.sick) {
+        this.toast(`⚠️ ${cat.name} 正在生病中，请先治好病再接种疫苗哦！`);
+        return false;
+      }
+      const svc = (C.VET_SERVICES && C.VET_SERVICES.vaccine) || { price: 35 };
+      if (this.coins < svc.price) {
+        this.toast(`接种猫三联疫苗需要 💰${svc.price} 猫币！`);
+        return false;
+      }
+      this.coins -= svc.price;
+      cat.vaccinated = true;
+      cat.mood = clamp(cat.mood + 8, 0, 100);
+      if (Audio.vetCheck) Audio.vetCheck();
+      else Audio.coin();
+      this._spawnSparkles(cat.x + 6, cat.y - cat.z - 4, 10);
+      this.spawnFloatingText(cat.x + 6, cat.y - cat.z - 12, `💉 ${cat.name} 接种疫苗成功!`, '#72efdd');
+      this.toast(`💉 ${cat.name} 已永久接种猫三联核心疫苗，免疫力大增（感冒着凉风险 -65%）！`);
+      this.save();
+      this._notifyUI();
+      return true;
+    }
+
+    /** ✂️ 医院项目 4：科学绝育手术（💰60，仅限成年未怀孕普通猫，术后佩戴超萌像素伊丽莎白圈 45s，永久不再繁育且更温顺！） */
+    vetNeuter(catId) {
+      const cat = this.cats.find((c) => c.id === catId);
+      if (!cat) return false;
+      if (cat.state === 'at_vet' || cat.state === 'escaped') {
+        this.toast(`${cat.name} 目前不在家，等它回来再做手术吧~`);
+        return false;
+      }
+      if (this.isHiddenCat(cat)) {
+        this.toast(`✨ ${cat.name} 是特殊隐藏限定猫，不参与繁育也无需绝育哦~`);
+        return false;
+      }
+      if (cat.neutered) {
+        this.toast(`✂️ ${cat.name} 已经完成绝育啦~`);
+        return false;
+      }
+      if (cat.isBaby || cat.ageStage === 'kitten') {
+        this.toast(`🍼 ${cat.name} 还是未成年小猫，等长大成年后再考虑绝育吧~`);
+        return false;
+      }
+      if (cat.pregnant) {
+        this.toast(`🤰 ${cat.name} 正在怀孕待产中，不可进行绝育手术！`);
+        return false;
+      }
+      if (cat.sick) {
+        this.toast(`⚠️ ${cat.name} 正在生病中，请先治愈后再绝育哦！`);
+        return false;
+      }
+      const svc = (C.VET_SERVICES && C.VET_SERVICES.neuter) || { price: 60, dur: 45 };
+      if (this.coins < svc.price) {
+        this.toast(`科学绝育手术需要 💰${svc.price} 猫币！`);
+        return false;
+      }
+      this.coins -= svc.price;
+      this._releaseCareLink(cat);
+      cat.neutered = true;
+      cat.coneTimer = svc.dur || 45;
+      cat.mood = clamp(cat.mood + 6, 0, 100);
+      cat.squash = 0.25;
+      if (cat.state !== 'sleep') {
+        cat.state = 'sit';
+        cat.stateTimer = 5;
+      }
+      if (Audio.vetHeal) Audio.vetHeal();
+      else Audio.coin();
+      this._spawnSparkles(cat.x + 6, cat.y - cat.z - 4, 10);
+      this.spawnFloatingText(cat.x + 6, cat.y - cat.z - 12, `✂️ ${cat.name} 绝育完成! 戴伊丽莎白圈~`, '#90e0ef');
+      this.toast(`✂️ ${cat.name} 已顺利完成科学绝育并戴上超萌伊丽莎白圈（休养 45 秒）！今后不再繁育且脾气更温顺~`);
+      this.save();
+      this._notifyUI();
+      return true;
+    }
+
+    // ============ 🐱 V0.8.0 猫咪生娃、遗传与育幼系统 ============
+
+    isHiddenCat(cat) {
+      if (!cat) return false;
+      if (cat.isHidden) return true;
+      const b = C.CAT_BREEDS.find((x) => x.id === cat.breedId);
+      return Boolean(b && b.hidden);
+    }
+
+    /** 评估一只猫当前是否满足繁育条件（返回 { ok, reason }） */
+    getBreedEligibility(cat, isManual = false) {
+      if (!cat) return { ok: false, reason: '未找到猫咪' };
+      if (this.isHiddenCat(cat)) return { ok: false, reason: '隐藏限定猫不参与繁育' };
+      if (cat.isBaby || cat.ageStage === 'kitten') return { ok: false, reason: '未成年幼猫不可繁育' };
+      if (cat.ageStage === 'senior') return { ok: false, reason: '老年猫安心养老不繁育' };
+      if (cat.neutered) return { ok: false, reason: '✂️ 已绝育' };
+      if (cat.pregnant) return { ok: false, reason: `🤰 怀孕待产中 (${Math.ceil(cat.pregnant.timer || 0)}s)` };
+      if ((cat.breedCooldown || 0) > 0) return { ok: false, reason: `产后休养中 (${Math.ceil(cat.breedCooldown)}s)` };
+      if (cat.sick) return { ok: false, reason: '生病中需先治愈' };
+      if (cat.state === 'at_vet' || cat.state === 'escaped' || cat.state === 'stress') return { ok: false, reason: '暂不在可互动状态' };
+      const minAff = isManual
+        ? ((C.BREEDING && C.BREEDING.MIN_MATCH_AFFECTION) || 20)
+        : ((C.BREEDING && C.BREEDING.MIN_NATURAL_AFFECTION) || 45);
+      if ((cat.affection || 0) < minAff) return { ok: false, reason: `好感不足 ♥${Math.round(cat.affection || 0)}/${minAff}` };
+      return { ok: true, reason: '适龄可繁育' };
+    }
+
+    /** 💕 猫舍手动牵线：让选中的适龄未绝育公猫与母猫贴贴约会并顺利怀上宝宝！ */
+    startManualMatch(maleId, femaleId) {
+      if (this.cats.length >= this.getMaxCats()) {
+        this.toast(`猫窝已满员（${this.cats.length}/${this.getMaxCats()}），先去商店买「🪪 猫窝扩容许可」再准备迎新吧~`);
+        return false;
+      }
+      const male = this.cats.find((c) => c.id === maleId);
+      const female = this.cats.find((c) => c.id === femaleId);
+      if (!male || !female || male.id === female.id) {
+        this.toast('请选择一只适龄公猫和一只适龄母猫进行牵线哦~');
+        return false;
+      }
+      if (male.gender !== 'male' || female.gender !== 'female') {
+        this.toast('需要一公一母才能繁育小奶猫哦~');
+        return false;
+      }
+      const mEl = this.getBreedEligibility(male, true);
+      if (!mEl.ok) { this.toast(`${male.name}：${mEl.reason}`); return false; }
+      const fEl = this.getBreedEligibility(female, true);
+      if (!fEl.ok) { this.toast(`${female.name}：${fEl.reason}`); return false; }
+
+      const cost = (C.BREEDING && C.BREEDING.MATCH_COST) || 20;
+      if (this.coins < cost) {
+        this.toast(`安排温馨牵线约会需要 💰${cost} 猫币！`);
+        return false;
+      }
+      this.coins -= cost;
+      this._releaseCareLink(male);
+      this._releaseCareLink(female);
+      this._startCuddle(male, female);
+      this._impregnateFemale(female, male, true);
+      this.save();
+      this._notifyUI();
+      return true;
+    }
+
+    /** 🤰 让母猫怀上宝宝（记录父本全部基因以便出生时精准遗传！） */
+    _impregnateFemale(female, male, isManual = false) {
+      if (!female || !male || female.pregnant || female.neutered || male.neutered) return false;
+      if (this.cats.length >= this.getMaxCats()) return false;
+      const dur = (C.BREEDING && C.BREEDING.PREGNANCY_DURATION) || 75;
+      const freeSlots = Math.max(1, this.getMaxCats() - this.cats.length);
+      const maxLitter = Math.min(freeSlots, (C.BREEDING && C.BREEDING.MAX_LITTER_SIZE) || 2);
+      const litterSize = (maxLitter >= 2 && Math.random() < 0.48) ? 2 : 1;
+      female.pregnant = {
+        partnerId: male.id,
+        partnerName: male.name,
+        partnerBreedId: male.breedId,
+        partnerPalette: Object.assign({}, male.palette),
+        partnerMbti: male.mbti,
+        partnerOddEyes: Boolean(male.oddEyes),
+        timer: dur,
+        duration: dur,
+        litterSize,
+      };
+      female.mood = clamp(female.mood + 15, 0, 100);
+      male.mood = clamp(male.mood + 15, 0, 100);
+      this._setBubble(female, 'pregnant', 5.0);
+      this._spawnHearts(female.x + 6, female.y - female.z - 6, 6);
+      Audio.purr();
+      this.spawnFloatingText(female.x + 6, female.y - female.z - 14, `🤰 ${female.name} 怀上小宝宝啦!`, '#ff8fab');
+      this.toast(`💕 喜讯！${female.name} 与 ${male.name} ${isManual ? '牵线成功' : '情投意合'}，${female.name} 怀上宝宝啦（约 ${dur} 秒后生产）！`);
+      return true;
+    }
+
+    /** 💕 自然孕育判定（高好感成年未绝育公母普通猫贴贴/互舔时有概率自然怀上！） */
+    _tryNaturalBreeding(catA, catB, chance = 0.34) {
+      if (!catA || !catB || catA.id === catB.id) return false;
+      if (this.cats.length >= this.getMaxCats()) return false;
+      if (catA.gender === catB.gender) return false;
+      const male = catA.gender === 'male' ? catA : catB;
+      const female = catA.gender === 'female' ? catA : catB;
+      if (!this.getBreedEligibility(male, false).ok) return false;
+      if (!this.getBreedEligibility(female, false).ok) return false;
+      if (Math.random() < chance) {
+        return this._impregnateFemale(female, male, false);
+      }
+      return false;
+    }
+
+    /** 🧬 遗传算法：融合双亲品种、混色毛色、异瞳与 MBTI 生成新生迷你小奶猫 */
+    _buildInheritedKittenSpec(mom, preg) {
+      const momBreed = C.CAT_BREEDS.find((b) => b.id === mom.breedId && !b.hidden) || C.CAT_BREEDS[0];
+      const dadBreed = C.CAT_BREEDS.find((b) => b.id === preg.partnerBreedId && !b.hidden) || momBreed;
+      const pickMomBreed = Math.random() < 0.5;
+      const chosenBreed = pickMomBreed ? momBreed : dadBreed;
+      const otherPal = pickMomBreed ? (preg.partnerPalette || dadBreed.palette) : mom.palette;
+
+      // 28% 概率诞生双亲混色基因（如大橘+黑猫生出奶油黑纹小花猫），其余直接继承父或母纯正花色
+      let customPalette = null;
+      if (mom.breedId !== dadBreed.id && Math.random() < 0.28) {
+        customPalette = {
+          body: Math.random() < 0.5 ? chosenBreed.palette.body : otherPal.body,
+          stripe: Math.random() < 0.5 ? otherPal.stripe : chosenBreed.palette.stripe,
+          belly: Math.random() < 0.5 ? chosenBreed.palette.belly : otherPal.belly,
+          ear: chosenBreed.palette.ear,
+          eye: Math.random() < 0.5 ? chosenBreed.palette.eye : otherPal.eye,
+        };
+      }
+
+      // 异瞳高遗传率
+      let oddChance = chosenBreed.oddEyeChance || 0.04;
+      if (mom.oddEyes && preg.partnerOddEyes) oddChance = 0.72;
+      else if (mom.oddEyes || preg.partnerOddEyes) oddChance = 0.42;
+      const oddEyes = Math.random() < oddChance;
+
+      // MBTI 四维逐位遗传（40% 随妈、40% 随爸、20% 基因突变）
+      const mMbti = (mom.mbti || 'ENFP').split('');
+      const dMbti = (preg.partnerMbti || 'ISFJ').split('');
+      const axes = [['E', 'I'], ['N', 'S'], ['F', 'T'], ['J', 'P']];
+      let mbti = '';
+      for (let i = 0; i < 4; i++) {
+        const r = Math.random();
+        if (r < 0.4) mbti += mMbti[i] || axes[i][0];
+        else if (r < 0.8) mbti += dMbti[i] || axes[i][1];
+        else mbti += axes[i][Math.random() < 0.5 ? 0 : 1];
+      }
+
+      const usedNames = new Set(this.cats.map((c) => c.name));
+      const cutePrefixes = ['小', '奶', '糯', '团', '糖', '豆', '咪', '萌'];
+      const basePool = [
+        ...(chosenBreed.altNames || []),
+        `小${mom.name.slice(0, 2)}`,
+        `奶${chosenBreed.name.slice(0, 1)}`,
+        `${pick(cutePrefixes)}${chosenBreed.name.slice(-1)}`,
+      ];
+      let name = basePool.find((n) => n && !usedNames.has(n));
+      if (!name) {
+        let idx = 1;
+        while (usedNames.has(`小${mom.name.slice(0, 2)}${idx}`)) idx++;
+        name = `小${mom.name.slice(0, 2)}${idx}`;
+      }
+      const gender = Math.random() < (chosenBreed.maleChance || 0.5) ? 'male' : 'female';
+      return { chosenBreed, customPalette, oddEyes, mbti, name, gender };
+    }
+
+    /** 🍼 母猫平安分娩：在温暖位置产下 1~2 只迷你小奶猫！ */
+    _deliverKittens(mom) {
+      if (!mom || !mom.pregnant) return [];
+      const preg = mom.pregnant;
+      mom.pregnant = null;
+      mom.breedCooldown = (C.BREEDING && C.BREEDING.POSTPARTUM_COOLDOWN) || 150;
+
+      const freeSlots = Math.max(0, this.getMaxCats() - this.cats.length);
+      if (freeSlots <= 0) {
+        this.toast(`⚠️ 猫窝已满员，${mom.name} 暂时把小奶猫寄养在猫咖育婴室啦（扩容后再领新娃吧）~`);
+        return [];
+      }
+      const count = clamp(preg.litterSize || 1, 1, freeSlots);
+
+      // 让猫妈回到地板舒适区方便带娃
+      if ((mom.z || 0) > 1) {
+        const floorPt = this._nearbyFloorPoint(mom.x, mom.y, mom.id);
+        this._releaseSpot(mom);
+        mom.x = floorPt.x;
+        mom.y = floorPt.y;
+        mom.z = 0;
+      }
+      mom.state = 'sit';
+      mom.stateTimer = 8;
+
+      const babies = [];
+      for (let i = 0; i < count; i++) {
+        const spec = this._buildInheritedKittenSpec(mom, preg);
+        const bx = clamp(mom.x + (i === 0 ? -9 : 11), C.FLOOR_BOUNDS.minX + 4, C.FLOOR_BOUNDS.maxX - 8);
+        const by = clamp(mom.y + 4, C.FLOOR_BOUNDS.minY + 4, C.FLOOR_BOUNDS.maxY - 6);
+        const baby = this._createCatFromBreed(
+          spec.chosenBreed,
+          {
+            isBaby: true,
+            ageStage: 'kitten',
+            ageMonths: 1,
+            gender: spec.gender,
+            oddEyes: spec.oddEyes,
+            customPalette: spec.customPalette,
+            motherId: mom.id,
+            fatherId: preg.partnerId || null,
+            motherName: mom.name,
+            fatherName: preg.partnerName || '',
+            litterTrained: false,
+            litterSkill: 0,
+            huntSkill: 0,
+            growthTimer: 0,
+            hunger: 72,
+            energy: 95,
+            mood: 92,
+            affection: 32,
+          },
+          null,
+          spec.mbti,
+          spec.name
+        );
+        baby.x = bx;
+        baby.y = by;
+        baby.z = 0;
+        baby.state = 'follow_mom';
+        baby.stateTimer = rand(8, 14);
+        baby.pitch = Math.min(1.55, (baby.pitch || 1.1) * 1.28);
+        this._setBubble(baby, 'heart', 4.5);
+        this.cats.push(baby);
+        babies.push(baby);
+      }
+
+      if (Audio.birthChime) Audio.birthChime();
+      else Audio.boxOpen();
+      this._spawnHearts(mom.x + 6, mom.y - 6, 8);
+      this._spawnSparkles(mom.x + 6, mom.y - 4, 12);
+      const namesStr = babies.map((b) => `${b.name}(${b.oddEyes ? '👁️异瞳·' : ''}${b.mbti})`).join('、');
+      this.spawnFloatingText(mom.x + 6, mom.y - 16, `🎉 ${mom.name}生了${babies.length}只小奶猫!`, '#ff8fab');
+      this.toast(`🍼 恭喜！${mom.name} 平安产下 ${babies.length} 只小奶猫：${namesStr}！快照顾娇弱小奶猫吧~`);
+      this.save();
+      this._notifyUI();
+      return babies;
+    }
+
+    /** 安全解除母子绑定关系（防止任何一方被中断/送医院时卡死！） */
+    _releaseCareLink(cat) {
+      if (!cat) return;
+      if (cat.carryingKittenId) {
+        const kid = this.cats.find((c) => c.id === cat.carryingKittenId);
+        if (kid) {
+          kid.carriedByMomId = null;
+          kid.z = 0;
+          kid.y = clamp(cat.y + 3, C.FLOOR_BOUNDS.minY + 4, C.FLOOR_BOUNDS.maxY - 6);
+          kid.state = 'sit';
+          kid.stateTimer = 4;
+        }
+        cat.carryingKittenId = null;
+        cat.carryDest = null;
+      }
+      if (cat.carriedByMomId) {
+        const mom = this.cats.find((c) => c.id === cat.carriedByMomId);
+        if (mom && mom.carryingKittenId === cat.id) {
+          mom.carryingKittenId = null;
+          mom.carryDest = null;
+          if (mom.state === 'carry_kitten') { mom.state = 'sit'; mom.stateTimer = 3; }
+        }
+        cat.carriedByMomId = null;
+        cat.z = 0;
+      }
+      if (cat.carePartnerId) {
+        const other = this.cats.find((c) => c.id === cat.carePartnerId);
+        if (other && other.carePartnerId === cat.id) {
+          other.carePartnerId = null;
+          if (['nursing_mom', 'nurse', 'teach_litter', 'learn_litter', 'teach_hunt', 'learn_hunt'].includes(other.state)) {
+            other.state = 'sit';
+            other.stateTimer = 3.5;
+          }
+        }
+        cat.carePartnerId = null;
+      }
+    }
+
+    /** 找小奶猫的猫妈妈（还在家且未住院/未逃出） */
+    _getAvailableMom(kitten) {
+      if (!kitten || !kitten.motherId) return null;
+      const mom = this.cats.find((c) => c.id === kitten.motherId);
+      if (!mom || mom.state === 'at_vet' || mom.state === 'escaped' || mom.state === 'fight' || mom.state === 'standoff' || mom.state === 'grapple') return null;
+      return mom;
+    }
+
+    /** 🍼 小奶猫找猫妈妈吃奶（妈妈温柔侧卧，小奶猫钻进妈妈怀里咕咚喝奶！） */
+    _startNursing(kitten, mom) {
+      if (!kitten || !mom || mom.sick || mom.state === 'at_vet' || mom.carryingKittenId) return false;
+      this._releaseCareLink(kitten);
+      this._releaseCareLink(mom);
+      this._releaseSpot(kitten);
+      this._releaseSpot(mom);
+      const pt = this._pickClearFloorPoint(clamp(mom.x, 26, this.getWorldWidth() - 28), clamp(Math.max(mom.y, 124), 120, 172), 18, 12);
+      mom.x = pt.x; mom.y = pt.y; mom.z = 0; mom.jump = null; mom.dir = 1;
+      kitten.x = clamp(pt.x + 2, C.FLOOR_BOUNDS.minX + 2, C.FLOOR_BOUNDS.maxX - 6);
+      kitten.y = clamp(pt.y + 3, C.FLOOR_BOUNDS.minY + 4, C.FLOOR_BOUNDS.maxY - 4);
+      kitten.z = 0; kitten.jump = null; kitten.dir = -1;
+
+      const dur = rand(5.2, 7.0);
+      mom.state = 'nursing_mom';
+      mom.stateTimer = dur;
+      mom.carePartnerId = kitten.id;
+      kitten.state = 'nurse';
+      kitten.stateTimer = dur;
+      kitten.carePartnerId = mom.id;
+      this._setBubble(kitten, 'milk', dur);
+      this._setBubble(mom, 'heart', dur);
+      if (Audio.kittenMeow) Audio.kittenMeow();
+      else Audio.purr();
+      this._spawnHearts(mom.x + 6, mom.y - 5, 3);
+      this.spawnFloatingText(kitten.x + 4, kitten.y - 12, `🍼 ${kitten.name}找妈妈吃奶~`, '#fff3d6');
+      return true;
+    }
+
+    /** 🐱 猫妈妈叼着小猫后颈带去妈妈想去的地方！（经典后颈锁定姿势！） */
+    _startCarryKitten(mom, kitten, destPt = null) {
+      if (!mom || !kitten || mom.sick || mom.carryingKittenId || kitten.carriedByMomId) return false;
+      if (mom.state === 'at_vet' || kitten.state === 'at_vet' || mom.state === 'fight' || kitten.state === 'fight') return false;
+      this._releaseCareLink(mom);
+      this._releaseCareLink(kitten);
+      this._releaseSpot(mom);
+      this._releaseSpot(kitten);
+      mom.z = 0; mom.jump = null; mom.pendingJump = null; mom.pendingWalkGoal = null; mom.pendingFloorGoal = null;
+      kitten.z = 0; kitten.jump = null; kitten.pendingJump = null; kitten.pendingWalkGoal = null; kitten.pendingFloorGoal = null;
+
+      // 让妈妈瞬间靠到小猫旁叼起后颈，然后运去妈妈想去的位置（如暖炉/地毯/纸箱/沙发旁/砂盆旁）
+      mom.x = clamp(kitten.x - 4, C.FLOOR_BOUNDS.minX + 4, C.FLOOR_BOUNDS.maxX - 10);
+      mom.y = clamp(kitten.y, C.FLOOR_BOUNDS.minY + 4, C.FLOOR_BOUNDS.maxY - 6);
+      let dest = destPt;
+      if (!dest) {
+        const candidates = [];
+        if (this.furniture.heater && this.heaterOn && C.SPOTS.heaterSpot1) candidates.push({ x: C.SPOTS.heaterSpot1.x, y: C.SPOTS.heaterSpot1.y, label: '暖炉边' });
+        if (C.SPOTS.rugCenter) candidates.push({ x: C.SPOTS.rugCenter.x + rand(-10, 10), y: C.SPOTS.rugCenter.y + rand(-6, 6), label: '温暖地毯' });
+        if (C.SPOTS.sofaLeft) candidates.push({ x: C.SPOTS.sofaLeft.x + 8, y: 120, label: '沙发旁' });
+        if (this.furniture.cozyBed && C.SPOTS.bedLeft) candidates.push({ x: C.SPOTS.bedLeft.x + 8, y: 122, label: '大床边' });
+        const picked = candidates.length > 0 ? pick(candidates) : { x: rand(34, this.getWorldWidth() - 34), y: rand(126, 168), label: '安全角落' };
+        const clear = this._pickClearFloorPoint(picked.x, picked.y, 16, 12, mom.id);
+        dest = { x: clear.x, y: clear.y, label: picked.label };
+      }
+      mom.carryingKittenId = kitten.id;
+      mom.carryDest = dest;
+      mom.state = 'carry_kitten';
+      mom.targetX = dest.x;
+      mom.targetY = dest.y;
+      mom.stateTimer = Math.max(5.0, dist(mom.x, mom.y, dest.x, dest.y) / 14 + 3.5);
+      kitten.carriedByMomId = mom.id;
+      kitten.state = 'carried_by_mom';
+      kitten.stateTimer = mom.stateTimer + 2;
+      if (Audio.kittenMeow) Audio.kittenMeow();
+      this._setBubble(mom, 'heart', 3.5);
+      this.spawnFloatingText(mom.x + 6, mom.y - 14, `🐱 ${mom.name}叼着${kitten.name}后颈带娃!`, '#ffd166');
+      return true;
+    }
+
+    /** 💩 未学会用砂盆的小奶猫在猫砂盆外面就地拉了迷你小便便！ */
+    _babyPoopOutside(kitten) {
+      kitten.bladder = 0;
+      kitten.mood = clamp(kitten.mood + 6, 0, 100);
+      const px = clamp(kitten.x + rand(-2, 6), C.FLOOR_BOUNDS.minX + 4, this.getWorldWidth() - 10);
+      const py = clamp(kitten.y + 4, C.FLOOR_BOUNDS.minY + 4, C.FLOOR_BOUNDS.maxY - 4);
+      if (this.poops.length < this.getMaxPoops() + 3) {
+        this.poops.push({
+          id: `poop_baby_${Date.now()}_${Math.floor(Math.random() * 999)}`,
+          boxUid: 'outside',
+          outside: true,
+          x: px,
+          y: py,
+        });
+      }
+      kitten.state = 'sit';
+      kitten.stateTimer = 3.5;
+      this._setBubble(kitten, 'poop', 3.0);
+      if (Audio.kittenMeow) Audio.kittenMeow();
+      this.spawnFloatingText(kitten.x + 4, kitten.y - 12, `💩 哎呀！${kitten.name}拉在盆外啦!`, '#f4a261');
+      this.toast(`💩 ${kitten.name} 还没学会用猫砂盆，拉在地板外面了！点「🧹 铲屎」清理，猫妈妈马上会教它哦~`);
+      // 猫妈妈看到宝宝拉外面，立刻来教用猫砂盆！
+      const mom = this._getAvailableMom(kitten);
+      if (mom && !mom.sick && !mom.carryingKittenId && Math.random() < 0.72) {
+        this._startTeachLitter(mom, kitten);
+      }
+      this.save();
+      this._notifyUI();
+    }
+
+    /** 🪨 猫妈妈亲自演示教小奶猫哪里上厕所！（教满 2 次彻底学会独立用盆！） */
+    _startTeachLitter(mom, kitten) {
+      if (!mom || !kitten || mom.sick || mom.carryingKittenId || kitten.carriedByMomId) return false;
+      this._releaseCareLink(mom);
+      this._releaseCareLink(kitten);
+      this._releaseSpot(mom);
+      this._releaseSpot(kitten);
+      const lt = (this.furnitureLayout && this.furnitureLayout.litterBox) || { x: 106, y: 174 };
+      const tx = clamp(lt.x + 8, C.FLOOR_BOUNDS.minX + 8, this.getWorldWidth() - 16);
+      const ty = clamp(lt.y + 3, C.FLOOR_BOUNDS.minY + 8, C.FLOOR_BOUNDS.maxY - 4);
+      mom.x = tx; mom.y = ty; mom.z = 0; mom.jump = null; mom.dir = -1;
+      kitten.x = clamp(tx - 16, C.FLOOR_BOUNDS.minX + 4, this.getWorldWidth() - 18);
+      kitten.y = clamp(ty + 2, C.FLOOR_BOUNDS.minY + 6, C.FLOOR_BOUNDS.maxY - 4);
+      kitten.z = 0; kitten.jump = null; kitten.dir = 1;
+
+      const dur = 5.4;
+      mom.state = 'teach_litter';
+      mom.stateTimer = dur;
+      mom.carePartnerId = kitten.id;
+      kitten.state = 'learn_litter';
+      kitten.stateTimer = dur;
+      kitten.carePartnerId = mom.id;
+      this._setBubble(mom, 'teach', dur);
+      this._setBubble(kitten, 'teach', dur);
+      Audio.purr();
+      this.spawnFloatingText(mom.x + 4, mom.y - 15, `🪨 ${mom.name}教${kitten.name}用猫砂盆!`, '#72efdd');
+      return true;
+    }
+
+    /** 🎯 猫妈妈亲自示范教小奶猫怎么伏击捕猎！（学满后获捕猎小能手加成！） */
+    _startTeachHunt(mom, kitten) {
+      if (!mom || !kitten || mom.sick || mom.carryingKittenId || kitten.carriedByMomId) return false;
+      this._releaseCareLink(mom);
+      this._releaseCareLink(kitten);
+      this._releaseSpot(mom);
+      this._releaseSpot(kitten);
+      const pt = this._pickClearFloorPoint(clamp(mom.x, 34, this.getWorldWidth() - 36), clamp(Math.max(mom.y, 130), 124, 170), 20, 14);
+      mom.x = pt.x - 6; mom.y = pt.y; mom.z = 0; mom.jump = null; mom.dir = 1;
+      kitten.x = pt.x + 8; kitten.y = pt.y + 3; kitten.z = 0; kitten.jump = null; kitten.dir = 1;
+
+      const dur = 5.6;
+      mom.state = 'teach_hunt';
+      mom.stateTimer = dur;
+      mom.carePartnerId = kitten.id;
+      kitten.state = 'learn_hunt';
+      kitten.stateTimer = dur;
+      kitten.carePartnerId = mom.id;
+      this._setBubble(mom, 'teach', dur);
+      this._setBubble(kitten, 'bolt', dur);
+      Audio.meow(mom.pitch, 'happy');
+      this.spawnFloatingText(mom.x + 6, mom.y - 14, `🎯 ${mom.name}教${kitten.name}伏击捕猎!`, '#ffd166');
+      return true;
+    }
+
+    /** 🎬 导演测试：一键生小奶猫（或让已怀孕猫立刻分娩！） */
+    triggerInstantBirthDemo() {
+      if (this.cats.length >= this.getMaxCats()) {
+        this.toast(`猫窝已满员（${this.cats.length}/${this.getMaxCats()}），先扩容再演示生小猫吧~`);
+        return false;
+      }
+      const pregMom = this.cats.find((c) => c.pregnant);
+      if (pregMom) {
+        pregMom.pregnant.timer = 0.2;
+        this.toast(`🍼 ${pregMom.name} 即将分娩，请看画布！`);
+        return true;
+      }
+      let mom = this.cats.find((c) => c.gender === 'female' && !this.isHiddenCat(c) && !c.isBaby && !c.neutered && c.state !== 'at_vet');
+      let dad = this.cats.find((c) => c.gender === 'male' && !this.isHiddenCat(c) && !c.isBaby && !c.neutered && c.state !== 'at_vet');
+      if (!mom) {
+        mom = this.cats.find((c) => !this.isHiddenCat(c) && !c.isBaby && c.state !== 'at_vet') || this.cats[0];
+        if (mom) { mom.gender = 'female'; mom.neutered = false; mom.ageStage = 'adult'; }
+      }
+      if (!dad) {
+        dad = this.cats.find((c) => c.id !== (mom && mom.id) && !this.isHiddenCat(c) && !c.isBaby && c.state !== 'at_vet') || mom;
+      }
+      if (!mom || !dad) return false;
+      mom.breedCooldown = 0;
+      mom.affection = Math.max(mom.affection || 0, 60);
+      dad.affection = Math.max(dad.affection || 0, 60);
+      this._impregnateFemale(mom, dad, true);
+      if (mom.pregnant) mom.pregnant.timer = 1.5;
+      this.save();
+      this._notifyUI();
+      return true;
+    }
+
+    /** 🎬 导演测试：演示猫妈叼后颈 / 哺乳 / 教砂盆 / 教捕猎 */
+    triggerKittenDemo(kind = 'carry') {
+      let baby = this.cats.find((c) => c.isBaby && c.state !== 'at_vet');
+      if (!baby) {
+        this.toast('家里还没有小奶猫呢，先点「🍼 一键生小猫」迎来小宝宝吧！');
+        return false;
+      }
+      const mom = this._getAvailableMom(baby) || this.cats.find((c) => !c.isBaby && c.id !== baby.id && c.state !== 'at_vet');
+      if (!mom) return false;
+      if (!baby.motherId) { baby.motherId = mom.id; baby.motherName = mom.name; }
+      if (kind === 'nurse') return this._startNursing(baby, mom);
+      if (kind === 'litter') return this._startTeachLitter(mom, baby);
+      if (kind === 'hunt') return this._startTeachHunt(mom, baby);
+      if (kind === 'poop_outside') { baby.litterTrained = false; this._babyPoopOutside(baby); return true; }
+      return this._startCarryKitten(mom, baby);
     }
 
     triggerHideCorner(where = 'auto') {
@@ -3745,7 +4511,7 @@
 
     _alertCatsToMouse() {
       for (const c of this.cats) {
-        if (c.state === 'fight' || c.state === 'standoff' || c.state === 'stress') continue;
+        if (c.state === 'fight' || c.state === 'standoff' || c.state === 'stress' || c.state === 'at_vet' || c.carriedByMomId || c.carryingKittenId || c.carePartnerId) continue;
         // 隐藏彩蛋：未来蓝胖子(机器猫) 极度怕老鼠，立刻吓得原地跳上床/高台！
         if (c.breedMeta && c.breedMeta.specialDora) {
           const safeList = this.furniture.cozyBed
@@ -4726,17 +5492,20 @@
         return false;
       }
       let removed = 0;
+      let removedInBox = 0;
       if (specificPoopId) {
         const idx = this.poops.findIndex((p) => p.id === specificPoopId);
         if (idx >= 0) {
           const p = this.poops[idx];
           this._spawnSparkles(p.x + 2, p.y, 7);
+          if (!p.outside) removedInBox += 1;
           this.poops.splice(idx, 1);
           removed = 1;
         }
       } else {
         for (const p of this.poops) {
           this._spawnSparkles(p.x + 2, p.y, 6);
+          if (!p.outside) removedInBox += 1;
         }
         removed = this.poops.length;
         this.poops = [];
@@ -4748,8 +5517,10 @@
         const reward = (removed * C.SCOOP_REWARD + jBonus) * this.getCoinMult();
         this.coins += reward;
         this.stats.totalScoops += removed;
-        // 铲屎带走对应猫砂盆内的结团猫砂：每铲 1 坨消耗约 8% 猫砂（不影响其他满砂盆！）
-        this.consumeBoxLitter('base', removed * (C.LITTER_SCOOP_COST || 8));
+        // 铲屎带走对应猫砂盆内的结团猫砂（小奶猫拉在地板外面的便便不消耗猫砂盆余砂！）
+        if (removedInBox > 0) {
+          this.consumeBoxLitter('base', removedInBox * (C.LITTER_SCOOP_COST || 8));
+        }
         Audio.scoop();
         Platform.vibrateShort();
         const lb = C.SPOTS.litterBox;
@@ -5490,15 +6261,45 @@
       cat.squash = 0.28;
       Platform.vibrateShort();
 
-      // 生病中的猫：提示买对应药物治疗
+      // 生病中的猫：提示买对应药物治疗或去宠物医院
       if (cat.sick) {
         Audio.sneeze();
-        const medName = cat.sick === 'hairball' ? '🌿 草本化毛膏' : '💊 猫咪感冒药';
+        const medName = cat.sick === 'hairball'
+          ? '🌿 草本化毛膏'
+          : (cat.sick === 'parasite' ? '🐛 医院驱虫' : '💊 猫咪常备药');
         const reason = cat.sick === 'hairball'
           ? '误食毛球得了毛球症'
-          : (cat.sick === 'stomach' ? '乱吃虫子闹肚子生病' : '着凉感冒打喷嚏');
+          : (cat.sick === 'parasite' ? '肚子有寄生虫不适' : (cat.sick === 'stomach' ? '乱吃虫子闹肚子生病' : '着凉感冒打喷嚏'));
         this.spawnFloatingText(cat.x + 6, cat.y - cat.z - 12, `🤒 需要${medName}`, '#95d5b2');
-        this.toast(`🤒 ${cat.name} ${reason}啦！去商店「💊 药品日用」买 ${medName} 或送「🏥 医院」治好它吧！`);
+        this.toast(`🤒 ${cat.name} ${reason}啦！去「🏥 医院」治疗/驱虫，或去商店买 ${medName} 吧！`);
+        this._notifyUI();
+        return;
+      }
+
+      // 🍼 新生小奶猫被撸：软糯小奶喵特别互动
+      if (cat.isBaby) {
+        cat.mood = clamp(cat.mood + 10, 0, 100);
+        cat.affection = clamp(cat.affection + 3, 0, 100);
+        if (Audio.kittenMeow) Audio.kittenMeow();
+        else Audio.meow(1.35, 'happy');
+        this._setBubble(cat, 'heart', 2.4);
+        this._spawnHearts(cat.x + 5, cat.y - cat.z - 5, 3);
+        const tip = cat.litterTrained ? '🍼 奶咪呼噜呼噜~' : '🍼 软萌小奶猫喵呜~';
+        this.spawnFloatingText(cat.x + 5, cat.y - cat.z - 11, tip, '#ffb3c6');
+        this.stats.totalPets += 1;
+        this._notifyUI();
+        return;
+      }
+
+      // 🤰 孕期母猫被轻抚：温柔摸摸孕肚，提示待产剩余秒数！
+      if (cat.pregnant) {
+        cat.mood = clamp(cat.mood + 10, 0, 100);
+        cat.affection = clamp(cat.affection + 2, 0, 100);
+        Audio.purr();
+        this._setBubble(cat, 'pregnant', 3.0);
+        this._spawnHearts(cat.x + 6, cat.y - cat.z - 6, 4);
+        this.spawnFloatingText(cat.x + 6, cat.y - cat.z - 12, `🤰 轻抚孕肚~ 距生娃 ${Math.ceil(cat.pregnant.timer || 0)}s`, '#ff8fab');
+        this.stats.totalPets += 1;
         this._notifyUI();
         return;
       }
@@ -6231,6 +7032,7 @@
       Audio.purr();
       this._spawnHearts(midX + 5, midY - 6, 4);
       this.spawnFloatingText(midX + 5, midY - 12, `💕 ${catA.name} & ${catB.name} 贴贴`, '#ff8fab');
+      this._tryNaturalBreeding(catA, catB, 0.36);
       this._notifyUI();
     }
 
@@ -6256,6 +7058,7 @@
       Audio.purr();
       this._spawnHearts(midX + 4, midY - 6, 4);
       this.spawnFloatingText(midX + 4, midY - 12, `👅 ${catA.name} & ${catB.name} 互相舔毛`, '#ff8fab');
+      this._tryNaturalBreeding(catA, catB, 0.30);
       this._notifyUI();
     }
 
@@ -6487,7 +7290,7 @@
       const isAlpha = this.getAlphaCatId() === cat.id;
       const isDora = Boolean(cat.breedMeta && cat.breedMeta.specialDora);
 
-      // 0. 住院中或生病中的猫保持对应状态
+      // 0. 住院中或生病中的猫保持对应状态；正在被妈妈叼后颈/哺乳/教学中的猫保持互动状态
       if (cat.state === 'at_vet' || (cat.vetTimer || 0) > 0) {
         cat.state = 'at_vet';
         return;
@@ -6496,6 +7299,80 @@
         cat.state = 'sick';
         cat.stateTimer = 8;
         return;
+      }
+      if (cat.state === 'carried_by_mom' || cat.state === 'carry_kitten' || cat.state === 'nursing_mom' || cat.state === 'nurse' || cat.state === 'teach_litter' || cat.state === 'learn_litter' || cat.state === 'teach_hunt' || cat.state === 'learn_hunt') {
+        return;
+      }
+
+      // 🍼 新生小奶猫专属高活力+黏妈行为树：紧跟妈妈、饿了吃奶、未学会用盆可能拉外面、精力极旺好奇心极重！
+      if (cat.isBaby) {
+        const mom = this._getAvailableMom(cat);
+        // 1) 饿了优先找猫妈妈吃奶（妈妈不在家才去舔猫粮碗）
+        if (cat.hunger <= 55) {
+          if (mom && !mom.sick && !mom.carryingKittenId && mom.state !== 'sleep' && mom.state !== 'poop') {
+            if (this._startNursing(cat, mom)) return;
+          }
+          this._sendCatToEat(cat);
+          return;
+        }
+        // 2) 便意满了：没学会用猫砂盆时大概率直接拉在猫砂盆外面！学会后乖乖自己去盆！
+        if (cat.bladder >= 74) {
+          if (!cat.litterTrained && Math.random() < 0.72) {
+            this._babyPoopOutside(cat);
+            return;
+          }
+          if (this.hasAnyLitterBoxWithSand()) {
+            this._sendCatToPoop(cat);
+            return;
+          }
+          this._babyPoopOutside(cat);
+          return;
+        }
+        // 3) 渴了喝点水
+        if ((cat.thirst || 80) <= 40) {
+          this._sendCatToDrink(cat);
+          return;
+        }
+        // 4) 偶尔玩累打个小盹
+        if (cat.energy <= 22) {
+          cat.state = 'sleep';
+          cat.stateTimer = rand(8, 13);
+          return;
+        }
+        // 5) 平时基本一直紧跟在猫妈妈身边（58% 概率 follow_mom）！
+        if (mom && Math.random() < 0.58) {
+          this._releaseSpot(cat);
+          cat.z = 0;
+          cat.state = 'follow_mom';
+          cat.stateTimer = rand(7.5, 13.0);
+          return;
+        }
+        // 6) 精力极旺盛 + 好奇心极重：迷你跑酷 / 好奇乱逛探索家具！
+        if (cat.energy > 45 && Math.random() < 0.42) {
+          this._startZoomies(cat);
+          this.spawnFloatingText(cat.x + 5, cat.y - 10, '⚡ 奶猫好奇乱窜!', '#ffd166');
+          return;
+        }
+        this._releaseSpot(cat);
+        cat.z = 0;
+        cat.state = 'wander';
+        const pt = mom
+          ? this._pickClearFloorPoint(clamp(mom.x + rand(-24, 24), C.FLOOR_BOUNDS.minX + 4, this.getWorldWidth() - 14), clamp(mom.y + rand(-16, 16), C.FLOOR_BOUNDS.minY + 4, C.FLOOR_BOUNDS.maxY - 6), 14, 10, cat.id)
+          : this._pickRoamPoint(cat);
+        cat.targetX = pt.x;
+        cat.targetY = pt.y;
+        cat.stateTimer = rand(4.0, 6.5);
+        return;
+      }
+
+      // 🤰 孕期母猫更喜欢找温暖柔软的地方休息待产
+      if (cat.pregnant && cat.hunger > 42 && cat.bladder < 76 && Math.random() < 0.42) {
+        const cozySpots = [...this._getSpotIdsByRole('bed'), ...this._getSpotIdsByRole('sofa'), ...this._getSpotIdsByRole('rug'), ...this._getSpotIdsByRole('tent')];
+        const free = cozySpots.filter((id) => C.SPOTS[id] && !this._isSpotOccupied(id, cat.id));
+        if (free.length > 0) {
+          this._goToSpot(cat, C.SPOTS[pick(free)], Math.random() < 0.55 ? 'sleep' : 'loaf', 13);
+          return;
+        }
       }
 
       // 🌟 机器猫专属温和行为树（绝不拉屎、绝不舔毛、绝不磨爪、绝不哈气打架、绝不钻纸箱床底；爱吃铜锣烧、爱像人一样躺大床/沙发睡午觉！）
@@ -7095,6 +7972,57 @@
       if (cat.playSwapCd > 0) cat.playSwapCd = Math.max(0, cat.playSwapCd - dt);
       if (cat.escapePerchCd > 0) cat.escapePerchCd = Math.max(0, cat.escapePerchCd - dt);
       if (cat.squash > 0) cat.squash = Math.max(0, cat.squash - dt);
+      if ((cat.breedCooldown || 0) > 0) cat.breedCooldown = Math.max(0, cat.breedCooldown - dt);
+      if ((cat.dewormTimer || 0) > 0) cat.dewormTimer = Math.max(0, cat.dewormTimer - dt);
+      if ((cat.checkupBuff || 0) > 0) cat.checkupBuff = Math.max(0, cat.checkupBuff - dt);
+      if ((cat.coneTimer || 0) > 0) {
+        cat.coneTimer = Math.max(0, cat.coneTimer - dt);
+        if (cat.coneTimer <= 0) {
+          this.spawnFloatingText(cat.x + 6, cat.y - cat.z - 12, `✨ ${cat.name} 摘掉伊丽莎白圈啦!`, '#72efdd');
+        }
+      }
+
+      // 🤰 孕期倒计时推进 & 到点平安分娩小奶猫！
+      if (cat.pregnant && Number.isFinite(cat.pregnant.timer)) {
+        cat.pregnant.timer = Math.max(0, cat.pregnant.timer - dt);
+        if (Math.random() < 0.004 && !cat.bubble) {
+          this._setBubble(cat, 'pregnant', 2.8);
+        }
+        if (cat.pregnant.timer <= 0) {
+          this._deliverKittens(cat);
+        }
+      }
+
+      // 🌱 家庭繁育小猫温和成长：先做可爱小奶猫，学会上盆与捕猎会加速成长，最终长成帅气成年猫！
+      if (cat.motherId && (cat.isBaby || cat.ageStage === 'kitten')) {
+        const learnBoost = (cat.litterTrained ? 1.25 : 1.0) * ((cat.huntSkill || 0) >= 100 ? 1.25 : 1.0);
+        cat.growthTimer = (Number.isFinite(cat.growthTimer) ? cat.growthTimer : 0) + dt * learnBoost;
+        const babyDur = (C.BREEDING && C.BREEDING.BABY_GROW_DURATION) || 260;
+        const adultDur = (C.BREEDING && C.BREEDING.ADULT_GROW_DURATION) || 540;
+        if (cat.isBaby && cat.growthTimer >= babyDur) {
+          cat.isBaby = false;
+          cat.ageMonths = 4;
+          cat.litterTrained = true;
+          cat.weight = Math.max(cat.weight || 1.2, Math.round(rand(2.0, 2.6) * 10) / 10);
+          this._releaseCareLink(cat);
+          this._spawnSparkles(cat.x + 6, cat.y - cat.z - 4, 10);
+          if (Audio.vetHeal) Audio.vetHeal();
+          this.spawnFloatingText(cat.x + 6, cat.y - cat.z - 14, `🎉 ${cat.name}长成活泼小幼猫啦!`, '#ffd166');
+          this.toast(`🌱 喜报！小奶猫 ${cat.name} 已经断奶长大成 4 个月的小幼猫，学会自己照顾自己啦~`);
+          this.save();
+          this._notifyUI();
+        } else if (!cat.isBaby && cat.ageStage === 'kitten' && cat.growthTimer >= adultDur) {
+          cat.ageStage = 'adult';
+          cat.ageMonths = 12;
+          cat.weight = Math.max(cat.weight || 3.2, Math.round(rand(3.6, 4.8) * 10) / 10);
+          this._spawnSparkles(cat.x + 6, cat.y - cat.z - 4, 12);
+          if (Audio.vetHeal) Audio.vetHeal();
+          this.spawnFloatingText(cat.x + 6, cat.y - cat.z - 14, `🎂 ${cat.name}成年啦!`, '#72efdd');
+          this.toast(`🎂 ${cat.name} 满 1 岁成年啦！现在既可以去医院绝育，也能组建自己的小家庭哦~`);
+          this.save();
+          this._notifyUI();
+        }
+      }
       if (cat.bubbleTimer > 0) {
         cat.bubbleTimer -= dt;
         if (cat.bubbleTimer <= 0) cat.bubble = null;
@@ -7233,10 +8161,12 @@
         cat.thirst = clamp((cat.thirst || 80) - 0.50 * dt, 0, 100);
         cat.mood = clamp(cat.mood + 2.0 * dt, 0, 100);
       } else {
-        cat.hunger = clamp(cat.hunger - 0.16 * cat.statsMod.hungerDrain * cat.mbtiMod.hungerMult * dt, 0, 100);
+        const pregHungerMult = cat.pregnant ? 1.45 : (cat.isBaby ? 1.25 : 1.0);
+        const babyEnergyDrainMult = cat.isBaby ? 0.42 : 1.0; // 小奶猫精力极旺盛，很难玩累！
+        cat.hunger = clamp(cat.hunger - 0.16 * cat.statsMod.hungerDrain * cat.mbtiMod.hungerMult * pregHungerMult * dt, 0, 100);
         cat.thirst = clamp((cat.thirst || 80) - 0.14 * dt, 0, 100);
-        cat.energy = clamp(cat.energy - 0.26 * cat.statsMod.energyDrain * cat.mbtiMod.energyMult * dt, 0, 100);
-        if (!isDoraCat) cat.bladder = clamp(cat.bladder + 0.10 * dt, 0, 100);
+        cat.energy = clamp(cat.energy - 0.26 * cat.statsMod.energyDrain * cat.mbtiMod.energyMult * babyEnergyDrainMult * dt, 0, 100);
+        if (!isDoraCat) cat.bladder = clamp(cat.bladder + (cat.isBaby ? 0.18 : 0.10) * dt, 0, 100);
         const odorProtected = Boolean(this.buffs && (this.buffs.odorShield || 0) > 0);
         if ((!odorProtected && this.poops.length >= cat.mbtiMod.dirtyThreshold) || this.furballs.length >= 4) {
           cat.mood = clamp(cat.mood - 0.7 * dt, 0, 100);
@@ -7288,9 +8218,206 @@
         cat.state === 'beg' ||
         cat.state === 'poop' ||
         cat.state === 'bury' ||
+        cat.state === 'follow_mom' ||
+        cat.state === 'nurse' ||
+        cat.state === 'nursing_mom' ||
+        cat.state === 'carry_kitten' ||
+        cat.state === 'teach_litter' ||
+        cat.state === 'learn_litter' ||
+        cat.state === 'teach_hunt' ||
+        cat.state === 'learn_hunt' ||
         (cat.state === 'chase' && !cat.spotId)
       ) {
         cat.z = 0;
+      }
+
+      // ============ 🍼 V0.8.0 母子育幼专属状态机 ============
+      // 1) 小奶猫被猫妈妈叼着后颈：位置精准同步挂在妈妈嘴边！
+      if (cat.state === 'carried_by_mom') {
+        const mom = this.cats.find((c) => c.id === cat.carriedByMomId);
+        if (!mom || mom.state !== 'carry_kitten' || mom.carryingKittenId !== cat.id) {
+          cat.carriedByMomId = null;
+          cat.z = 0;
+          cat.state = 'sit';
+          cat.stateTimer = 3.5;
+          return;
+        }
+        const mDir = mom.dir >= 0 ? 1 : -1;
+        cat.x = mom.x + (mDir > 0 ? 8 : -4);
+        cat.y = mom.y + 1;
+        cat.z = 2;
+        cat.dir = mDir;
+        return;
+      }
+
+      // 2) 猫妈妈叼着小奶猫后颈走向目的地
+      if (cat.state === 'carry_kitten') {
+        const kid = this.cats.find((c) => c.id === cat.carryingKittenId);
+        if (!kid || kid.state !== 'carried_by_mom') {
+          cat.carryingKittenId = null;
+          cat.carryDest = null;
+          cat.state = 'sit';
+          cat.stateTimer = 3.5;
+          return;
+        }
+        cat.stateTimer -= dt;
+        const dest = cat.carryDest || { x: cat.targetX, y: cat.targetY, label: '温暖角落' };
+        const dx = dest.x - cat.x;
+        const dy = dest.y - cat.y;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d > 5 && cat.stateTimer > 0) {
+          const spd = this.getCatMoveSpeed(cat, 'wander_goal') * 0.82;
+          const nav = this._steerOrVaultFurniture(cat, (dx / d) * spd, (dy / d) * spd, spd, dest.x, dest.y);
+          cat.x = clamp(cat.x + nav.vx * dt, C.FLOOR_BOUNDS.minX, C.FLOOR_BOUNDS.maxX);
+          cat.y = clamp(cat.y + nav.vy * dt, C.FLOOR_BOUNDS.minY, C.FLOOR_BOUNDS.maxY);
+          cat.dir = dx >= 0 ? 1 : -1;
+          kid.x = cat.x + (cat.dir >= 0 ? 8 : -4);
+          kid.y = cat.y + 1;
+          kid.z = 2;
+          kid.dir = cat.dir;
+        } else {
+          // 温柔把小奶猫放到目的地并蹭蹭它！
+          kid.carriedByMomId = null;
+          kid.x = clamp(cat.x + (cat.dir >= 0 ? 8 : -6), C.FLOOR_BOUNDS.minX + 3, C.FLOOR_BOUNDS.maxX - 6);
+          kid.y = clamp(cat.y + 2, C.FLOOR_BOUNDS.minY + 4, C.FLOOR_BOUNDS.maxY - 4);
+          kid.z = 0;
+          kid.state = 'sit';
+          kid.stateTimer = rand(4.5, 7.0);
+          kid.mood = clamp(kid.mood + 10, 0, 100);
+          cat.carryingKittenId = null;
+          cat.carryDest = null;
+          cat.state = 'groom';
+          cat.stateTimer = rand(3.5, 5.5);
+          this._spawnHearts(kid.x + 4, kid.y - 6, 3);
+          this.spawnFloatingText(kid.x + 4, kid.y - 12, `💕 送到${dest.label || '安全区'}啦~`, '#ff8fab');
+        }
+        return;
+      }
+
+      // 3) 小奶猫紧跟猫妈妈（follow_mom）
+      if (cat.state === 'follow_mom') {
+        cat.stateTimer -= dt;
+        const mom = this._getAvailableMom(cat);
+        if (!mom) {
+          this._chooseNextAction(cat);
+          return;
+        }
+        // 饿了立刻就近找妈妈吃奶！
+        if (cat.hunger <= 55 && !mom.sick && !mom.carryingKittenId && mom.state !== 'sleep' && mom.state !== 'poop') {
+          if (this._startNursing(cat, mom)) return;
+        }
+        const goalX = clamp(mom.x + (mom.dir >= 0 ? -9 : 11), C.FLOOR_BOUNDS.minX + 3, C.FLOOR_BOUNDS.maxX - 6);
+        const goalY = clamp(Math.max(mom.y + 2, C.FLOOR_BOUNDS.minY + 3), C.FLOOR_BOUNDS.minY + 3, C.FLOOR_BOUNDS.maxY - 5);
+        const dx = goalX - cat.x;
+        const dy = goalY - cat.y;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d > 11) {
+          const spd = this.getCatMoveSpeed(cat, 'wander_goal') * 1.12;
+          const nav = this._steerOrVaultFurniture(cat, (dx / d) * spd, (dy / d) * spd, spd, goalX, goalY);
+          cat.x = clamp(cat.x + nav.vx * dt, C.FLOOR_BOUNDS.minX, C.FLOOR_BOUNDS.maxX);
+          cat.y = clamp(cat.y + nav.vy * dt, C.FLOOR_BOUNDS.minY, C.FLOOR_BOUNDS.maxY);
+          cat.dir = dx >= 0 ? 1 : -1;
+        } else {
+          cat.dir = mom.x >= cat.x ? 1 : -1;
+        }
+        if (cat.stateTimer <= 0) {
+          this._chooseNextAction(cat);
+        }
+        return;
+      }
+
+      // 4) 小奶猫吃奶（nurse）与猫妈妈哺乳（nursing_mom）
+      if (cat.state === 'nurse' || cat.state === 'nursing_mom') {
+        cat.stateTimer -= dt;
+        if (cat.state === 'nurse') {
+          cat.hunger = clamp(cat.hunger + 7.5 * dt, 0, 100);
+          cat.thirst = clamp((cat.thirst || 70) + 5.0 * dt, 0, 100);
+          cat.mood = clamp(cat.mood + 3.5 * dt, 0, 100);
+          cat.affection = clamp(cat.affection + 0.6 * dt, 0, 100);
+          if (Math.random() < 0.08) this._spawnHearts(cat.x + 4, cat.y - 5, 1);
+        } else {
+          cat.hunger = clamp(cat.hunger - 0.8 * dt, 10, 100);
+          cat.mood = clamp(cat.mood + 2.5 * dt, 0, 100);
+          cat.affection = clamp(cat.affection + 0.5 * dt, 0, 100);
+        }
+        if (cat.stateTimer <= 0) {
+          const wasBaby = cat.state === 'nurse';
+          cat.carePartnerId = null;
+          cat.state = 'sit';
+          cat.stateTimer = rand(3.5, 5.5);
+          if (wasBaby) {
+            this.spawnFloatingText(cat.x + 4, cat.y - 11, '🍼 喝饱饱打奶嗝~', '#fff3d6');
+          }
+        }
+        return;
+      }
+
+      // 5) 猫妈妈演示教用猫砂盆（teach_litter）与小奶猫学习（learn_litter）
+      if (cat.state === 'teach_litter' || cat.state === 'learn_litter') {
+        cat.stateTimer -= dt;
+        if (cat.state === 'teach_litter' && Math.random() < 0.25) {
+          this.particles.push({
+            type: 'kibble',
+            x: cat.x + rand(2, 10),
+            y: cat.y + 6,
+            vx: rand(-10, 10),
+            vy: rand(-14, -5),
+            life: 0.3,
+            color: '#e9d8a6',
+          });
+        }
+        if (cat.stateTimer <= 0) {
+          const wasLearner = cat.state === 'learn_litter';
+          cat.carePartnerId = null;
+          cat.state = 'sit';
+          cat.stateTimer = rand(3.5, 5.5);
+          if (wasLearner) {
+            const prevTrained = Boolean(cat.litterTrained);
+            cat.litterSkill = clamp((cat.litterSkill || 0) + 50, 0, 100);
+            if (cat.litterSkill >= 100) {
+              cat.litterTrained = true;
+              if (!prevTrained) {
+                if (Audio.vetHeal) Audio.vetHeal();
+                this._spawnSparkles(cat.x + 5, cat.y - 4, 8);
+                this.spawnFloatingText(cat.x + 5, cat.y - 13, `🎓 ${cat.name}学会用猫砂盆啦!`, '#72efdd');
+                this.toast(`🎓 太棒了！在猫妈妈示范下，小奶猫 ${cat.name} 彻底学会自己去猫砂盆上厕所啦！`);
+              }
+            } else {
+              this.spawnFloatingText(cat.x + 5, cat.y - 12, `🪨 如厕学习进度 ${cat.litterSkill}%`, '#ffe6a7');
+            }
+            this.save();
+            this._notifyUI();
+          }
+        }
+        return;
+      }
+
+      // 6) 猫妈妈演示教捕猎（teach_hunt）与小奶猫练习（learn_hunt）
+      if (cat.state === 'teach_hunt' || cat.state === 'learn_hunt') {
+        cat.stateTimer -= dt;
+        if (Math.random() < 0.14) this._spawnDust(cat.x + 4, cat.y + 6, 1);
+        if (cat.stateTimer <= 0) {
+          const wasLearner = cat.state === 'learn_hunt';
+          cat.carePartnerId = null;
+          cat.state = 'sit';
+          cat.stateTimer = rand(3.5, 5.5);
+          if (wasLearner) {
+            const prevDone = (cat.huntSkill || 0) >= 100;
+            cat.huntSkill = clamp((cat.huntSkill || 0) + 50, 0, 100);
+            cat.mood = clamp(cat.mood + 12, 0, 100);
+            if (cat.huntSkill >= 100 && !prevDone) {
+              if (Audio.vetHeal) Audio.vetHeal();
+              this._spawnSparkles(cat.x + 5, cat.y - 4, 8);
+              this.spawnFloatingText(cat.x + 5, cat.y - 13, `🎯 ${cat.name}学会捕猎啦!`, '#ffd166');
+              this.toast(`🎯 酷！小奶猫 ${cat.name} 跟着妈妈完成了捕猎课程，成为小小捕猎能手！`);
+            } else {
+              this.spawnFloatingText(cat.x + 5, cat.y - 12, `🎯 捕猎学习进度 ${cat.huntSkill}%`, '#ffd166');
+            }
+            this.save();
+            this._notifyUI();
+          }
+        }
+        return;
       }
 
       // 地板浮毛误食风险：若地板积了 2 团以上毛球，贪吃/好奇猫有概率偷吃并引发毛球症（机器猫绝不吃毛球！）
@@ -7343,7 +8470,10 @@
         cat.state !== 'hide_box' &&
         cat.state !== 'hide_under' &&
         cat.state !== 'peek_behind' &&
-        cat.state !== 'sick'
+        cat.state !== 'sick' &&
+        !cat.carriedByMomId &&
+        !cat.carryingKittenId &&
+        !cat.carePartnerId
       ) {
         const catVisualY = cat.y - cat.z + 4;
         const dWand = dist(cat.x + 6, catVisualY, this.wandPos.x, this.wandPos.y);
@@ -8332,14 +9462,15 @@
             if (Audio.eat) Audio.eat();
             else if (Audio.grassCrunch) Audio.grassCrunch();
             const bugLabel = cr.kind === 'crawler' ? '小爬虫' : '小飞虫';
-            if (!cat.sick && !(cat.breedMeta && cat.breedMeta.specialDora) && Math.random() < 0.42) {
+            const stomachChance = clamp(0.42 * this.getCatIllnessRiskMult(cat, 'stomach'), 0.04, 0.85);
+            if (!cat.sick && !(cat.breedMeta && cat.breedMeta.specialDora) && Math.random() < stomachChance) {
               cat.sick = 'stomach';
               cat.state = 'sick';
               cat.mood = clamp(cat.mood - 18, 10, 100);
               this._setBubble(cat, 'sick', 5);
               Audio.sneeze();
               this.spawnFloatingText(cat.x + 6, cat.y - cat.z - 12, `🤢 吃${bugLabel}闹肚子啦!`, '#95d5b2');
-              this.toast(`🤒 ${cat.name} 追到并吃掉了${bugLabel}，结果闹肚子生病了！快买💊药或送🏥医院治疗，记得多开窗通风哦~`);
+              this.toast(`🤒 ${cat.name} 追到并吃掉了${bugLabel}，结果闹肚子生病了！去「🏥 医院」驱虫/住院或买💊药治好它吧~`);
             } else {
               cat.mood = clamp(cat.mood + 6, 0, 100);
               this.spawnFloatingText(cat.x + 6, cat.y - cat.z - 12, `🪲 啊呜！吃掉${bugLabel}`, '#ffd166');
@@ -8567,7 +9698,9 @@
           this.spawnFloatingText(
             cat.x + 6,
             cat.y - cat.z - 10,
-            cat.sick === 'hairball' ? '呕..毛球症' : (cat.sick === 'stomach' ? '🤢 吃虫闹肚子' : '阿嚏!感冒了'),
+            cat.sick === 'hairball'
+              ? '呕..毛球症'
+              : (cat.sick === 'parasite' ? '🐛 肚子长虫不适' : (cat.sick === 'stomach' ? '🤢 吃虫闹肚子' : '阿嚏!感冒了')),
             '#95d5b2'
           );
         }
@@ -9512,24 +10645,91 @@
         }
       }
 
-      // 低温提醒与着凉检测（无毛猫 <20°C 没毛衣，或全屋 <13°C 没开暖炉）
+      // 低温提醒与着凉检测（小奶猫 <19°C 更娇弱易生病；疫苗与体检护盾可大幅防护！）
       this.coldCheckTimer -= dt;
       if (this.coldCheckTimer <= 0) {
-        this.coldCheckTimer = 36;
-        const coldCats = this.cats.filter((c) => !c.sick && c.state !== 'stress' && this.isColdForCat(c));
+        this.coldCheckTimer = 32;
+        const coldCats = this.cats.filter((c) => !c.sick && c.state !== 'stress' && c.state !== 'at_vet' && this.isColdForCat(c));
         if (coldCats.length > 0 && !this.heaterOn) {
           const victim = pick(coldCats);
-          if (this.getIndoorTemp() < 13 && Math.random() < 0.25) {
+          const baseColdProb = victim.isBaby ? 0.34 : (this.getIndoorTemp() < 13 ? 0.25 : 0);
+          const finalColdProb = clamp(baseColdProb * this.getCatIllnessRiskMult(victim, 'cold'), 0, 0.72);
+          if (finalColdProb > 0 && Math.random() < finalColdProb) {
+            this._releaseCareLink(victim);
             victim.sick = 'cold';
             victim.state = 'sick';
             victim.stateTimer = 999;
             Audio.sneeze();
             this._setBubble(victim, 'sick', 6);
             this.spawnFloatingText(victim.x + 6, victim.y - victim.z - 12, `🤧 ${victim.name}冻感冒了!`, '#a8dadc');
-            this.toast(`🤧 室温太低，${victim.name} 着凉感冒了！买「💊 感冒药」治好它并添台「🔥 暖炉」吧！`);
+            this.toast(`🤧 室温偏低，${victim.isBaby ? '娇弱小奶猫 ' : ''}${victim.name} 着凉感冒了！去「🏥 医院」打疫苗/治疗或开暖炉吧！`);
             this._notifyUI();
           } else if (!this.furniture.heater) {
             this.toast(`🥶 室内仅 ${this.getIndoorTemp()}°C，${victim.name} 嫌地板冰凉！快去商店买「🔥 复古小太阳暖炉」吧~`);
+          }
+        }
+      }
+
+      // 🐛 定期寄生虫健康风险检测（未驱虫且屋内有虫/地板脏污时，小奶猫更易触发轻度寄生虫不适，在医院「🐛 驱虫」可彻底防住！）
+      this.parasiteCheckTimer = (Number.isFinite(this.parasiteCheckTimer) ? this.parasiteCheckTimer : 65) - dt;
+      if (this.parasiteCheckTimer <= 0) {
+        this.parasiteCheckTimer = rand(60, 95);
+        const dirtyEnv = (this.indoorCritters && this.indoorCritters.length > 0) || (this.floorStains && this.floorStains.length >= 2) || this.poops.length >= 3;
+        if (dirtyEnv) {
+          const candidates = this.cats.filter((c) => !c.sick && !this.isHiddenCat(c) && c.state !== 'at_vet' && c.state !== 'escaped' && c.state !== 'stress' && (c.dewormTimer || 0) <= 0);
+          if (candidates.length > 0) {
+            const target = candidates.find((c) => c.isBaby) || pick(candidates);
+            const pChance = clamp(0.16 * this.getCatIllnessRiskMult(target, 'parasite'), 0.02, 0.45);
+            if (Math.random() < pChance) {
+              this._releaseCareLink(target);
+              target.sick = 'parasite';
+              target.state = 'sick';
+              target.stateTimer = 999;
+              Audio.sneeze();
+              this._setBubble(target, 'sick', 6);
+              this.spawnFloatingText(target.x + 6, target.y - target.z - 12, `🐛 ${target.name}肚子有虫不适!`, '#95d5b2');
+              this.toast(`🐛 ${target.name} 还没定期驱虫，肚子有点寄生虫不适！去「🏥 医院 → 🐛 驱虫」治好并获得 20 分钟防护吧！`);
+              this._notifyUI();
+            }
+          }
+        }
+      }
+
+      // 🤱 猫妈妈主动育幼总控：定期叼后颈搬运小奶猫 / 教用猫砂盆 / 教伏击捕猎！
+      this.momCareTimer = (Number.isFinite(this.momCareTimer) ? this.momCareTimer : 10) - dt;
+      if (this.momCareTimer <= 0) {
+        this.momCareTimer = rand(11, 18);
+        const babies = this.cats.filter((c) => c.isBaby && !c.sick && c.state !== 'at_vet' && c.state !== 'escaped' && !c.carriedByMomId && !c.carePartnerId);
+        if (babies.length > 0) {
+          const baby = pick(babies);
+          const mom = this._getAvailableMom(baby);
+          if (mom && !mom.sick && !mom.carryingKittenId && !mom.carePartnerId && (mom.state === 'sit' || mom.state === 'wander' || mom.state === 'loaf' || mom.state === 'groom')) {
+            const dMom = dist(mom.x, mom.y, baby.x, baby.y);
+            const roll = Math.random();
+            if (!baby.litterTrained && roll < 0.36) {
+              this._startTeachLitter(mom, baby);
+            } else if ((baby.huntSkill || 0) < 100 && roll < 0.66) {
+              this._startTeachHunt(mom, baby);
+            } else if (dMom > 24 || roll < 0.88) {
+              this._startCarryKitten(mom, baby);
+            }
+          }
+        }
+      }
+
+      // 💕 自然孕育巡检：高好感适龄未绝育公母普通猫在一起时有小概率自然怀上宝宝
+      this.breedCheckTimer = (Number.isFinite(this.breedCheckTimer) ? this.breedCheckTimer : 25) - dt;
+      if (this.breedCheckTimer <= 0) {
+        this.breedCheckTimer = rand(28, 45);
+        if (this.cats.length < this.getMaxCats()) {
+          const eligFemales = this.cats.filter((c) => c.gender === 'female' && this.getBreedEligibility(c, false).ok);
+          const eligMales = this.cats.filter((c) => c.gender === 'male' && this.getBreedEligibility(c, false).ok);
+          if (eligFemales.length > 0 && eligMales.length > 0) {
+            const fem = pick(eligFemales);
+            const nearMale = eligMales.find((m) => dist(m.x, m.y, fem.x, fem.y) < 38);
+            if (nearMale) {
+              this._tryNaturalBreeding(fem, nearMale, 0.22);
+            }
           }
         }
       }
@@ -9662,7 +10862,7 @@
 
       // 1) 兜底防穿模（平时靠 _steerOrVaultFurniture 主动绕开或跨跳，仅当新买家具正好刷在猫脚下时温和滑出最近边缘）
       for (const c of this.cats) {
-        if (c.z >= 1 || c.state === 'ride_vac' || c.state === 'jump' || c.state === 'jump_slip' || c.state === 'jump_fall' || c.state === 'at_vet' || c.state === 'hide_box' || c.state === 'hide_under' || c.state === 'peek_behind' || c.state === 'stress') continue;
+        if (c.z >= 1 || c.state === 'carried_by_mom' || c.state === 'ride_vac' || c.state === 'jump' || c.state === 'jump_slip' || c.state === 'jump_fall' || c.state === 'at_vet' || c.state === 'hide_box' || c.state === 'hide_under' || c.state === 'peek_behind' || c.state === 'stress') continue;
         const obsList = this._getFloorObstacles(c);
         for (const o of obsList) {
           if (c.x >= o.minX && c.x <= o.maxX && c.y >= o.minY && c.y <= o.maxY) {
@@ -9684,6 +10884,7 @@
       const noCollideStates = new Set([
         'cuddle', 'mutual_groom', 'sniff_greet', 'fight', 'standoff', 'grapple', 'chew_pause',
         'at_vet', 'hide_box', 'hide_under', 'peek_behind', 'stress', 'jump', 'jump_slip', 'jump_fall', 'ride_vac',
+        'carried_by_mom', 'carry_kitten', 'nurse', 'nursing_mom', 'teach_litter', 'learn_litter', 'teach_hunt', 'learn_hunt',
       ]);
       const protectedRoutine = new Set(['eat', 'drink', 'poop', 'bury']);
       for (let i = 0; i < this.cats.length; i++) {
@@ -9834,7 +11035,15 @@
         this.fightCooldown -= dt;
         if (this.fightCooldown <= 0 && this.cats.length >= 2) {
           const floorCats = this.cats.filter(
-            (c) => c.z < 2 && !(c.breedMeta && (c.breedMeta.specialDora || c.breedMeta.specialPanda || c.breedMeta.specialKitty || c.breedMeta.specialManeki || c.breedMeta.specialTotoro)) && (c.state === 'wander' || c.state === 'sit' || c.state === 'zoomies')
+            (c) =>
+              c.z < 2 &&
+              !c.isBaby &&
+              !c.pregnant &&
+              !c.carryingKittenId &&
+              !c.carriedByMomId &&
+              !c.carePartnerId &&
+              !(c.breedMeta && (c.breedMeta.specialDora || c.breedMeta.specialPanda || c.breedMeta.specialKitty || c.breedMeta.specialManeki || c.breedMeta.specialTotoro)) &&
+              (c.state === 'wander' || c.state === 'sit' || c.state === 'zoomies')
           );
           if (floorCats.length >= 2) {
             for (let i = 0; i < floorCats.length; i++) {
@@ -9846,8 +11055,9 @@
                     (b.submittedToId === a.id && !this.isStubborn(b));
                   const hasPeacemaker = this.cats.some((c) => c.mbti === 'ENFJ');
                   const maleBoost = (a.gender === 'male' || b.gender === 'male') ? 1.15 : 0.85;
+                  const neuterCalm = (a.neutered ? 0.6 : 1.0) * (b.neutered ? 0.6 : 1.0);
                   const mbtiFight = ((a.mbtiMod.fightMult + b.mbtiMod.fightMult) / 2) * (hasPeacemaker ? 0.55 : 1.0);
-                  const chance = 0.13 * maleBoost * (peacefulSub ? 0.2 : 1.0) * ((a.statsMod.fightChance + b.statsMod.fightChance) / 2) * mbtiFight;
+                  const chance = 0.13 * maleBoost * neuterCalm * (peacefulSub ? 0.2 : 1.0) * ((a.statsMod.fightChance + b.statsMod.fightChance) / 2) * mbtiFight;
                   if (Math.random() < chance) {
                     this._startFight(a, b);
                   } else {
