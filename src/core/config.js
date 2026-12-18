@@ -2,7 +2,7 @@
   const PixelCat = (global.PixelCat = global.PixelCat || {});
 
   const Config = {
-    VERSION: 'v0.8.1',
+    VERSION: 'v0.8.2',
     SAVE_VERSION: 2,
 
     // 逻辑像素分辨率（搭配顶部 HUD 和底部操作栏后正好组成标准 9:16 竖屏）
@@ -167,6 +167,7 @@
     // 🍖 喂食弹窗可投喂的背包零食清单（均需先去商店购买存入背包，投喂 N 只猫消耗 N 份，库存不足无法投喂！）
     FEED_SNACKS: [
       { invKey: 'catCan',      icon: '🥫', name: '主食猫罐头',   type: 'meal',     hunger: 35, mood: 20, affection: 6,  desc: '满满真肉主食罐：饱腹 +35 · 心情 +20 · 好感 +6' },
+      { invKey: 'birthdayCake',icon: '🎂', name: '宠物肉泥蛋糕', type: 'cake',     hunger: 30, mood: 35, affection: 14, desc: '猫咪专属无糖鸡肉羊奶蛋糕！平时吃心情+35/好感+14；生日当天吃触发全屋派对好感+28+红包！' },
       { invKey: 'catStrip',    icon: '🍡', name: '美味营养猫条', type: 'meal',     hunger: 18, mood: 24, affection: 10, desc: '鲜香肉泥猫条：饱腹 +18 · 心情 +24 · 好感 +10' },
       { invKey: 'freezeDried', icon: '🍗', name: '冻干双拼肉粒', type: 'meal',     hunger: 26, mood: 18, affection: 7,  desc: '高蛋白双拼冻干：饱腹 +26 · 心情 +18 · 好感 +7' },
       { invKey: 'hairballGel', icon: '🌿', name: '草本化毛膏',   type: 'hairball', hunger: 6,  mood: 12, affection: 8,  desc: '治愈选中猫毛球症并预防吐毛 · 好感 +8' },
@@ -199,6 +200,17 @@
         desc: '买后存入背包！在「🥣 喂食」中投喂猫猫，真肉大满足：饱腹 +35、心情 +20、好感 +6！',
         currency: 'coins',
         price: 18,
+        repeatable: true,
+      },
+      {
+        id: 'birthday_cake',
+        category: 'food',
+        iconKey: 'birthday_cake',
+        name: '宠物肉泥生日蛋糕',
+        icon: '🎂',
+        desc: '猫咪可食用无糖鸡肉羊奶小蛋糕！买后在「🥣 喂食」投喂：心情+35/好感+14，猫咪生日当天吃直接开全屋庆生派对！',
+        currency: 'coins',
+        price: 26,
         repeatable: true,
       },
       {
@@ -1933,6 +1945,16 @@
 
     // 📜 版本更新日志（供设置弹窗展示）
     CHANGELOG: [
+      {
+        ver: 'V0.8.2',
+        title: '🧬 遗传概率学 · 🎂 猫咪生日蛋糕 · 3 项核心体验修复',
+        items: [
+          '繁育配色严格按遗传概率学：30% 全像爸爸、30% 全像妈妈、40% 逐部位父母混色融合（毛色/花纹/肚皮/瞳色独立遗传）',
+          '猫舍详情新增「📜 身世来源」（初始元老 / 街角盲盒 / 珍稀猫笼 / 商店限定 / 由哪两只猫繁育与遗传基因）与「🎂 猫咪生日」',
+          '商店零食栏新增「🎂 宠物肉泥生日蛋糕」（💰26，猫咪可食用），猫咪生日当天投喂直接触发全屋庆生派对与好感翻倍',
+          '彻底修复 3 项体验问题：猫咪骑扫地机脚部穿模（精准端坐圆盘顶面）、铲屎「买并倒满」偶发无响应、以及「🛠️ 装修」等侧栏按钮偶发需多次点击的问题',
+        ],
+      },
       {
         ver: 'V0.8.1',
         title: '📸 萌猫拍立得拍照相册 + 🤖 扫地机电量回充',

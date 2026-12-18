@@ -30,7 +30,7 @@
       this.inventory = {
         renameCards: 0, litterBags: 0, catnip: 0, catnipBall: 0,
         hairballGel: 0, catMeds: 0, freezeDried: 0, catSlotCards: 0,
-        catCan: 0, catStrip: 0, shrimp: 0, beef: 0, goatMilk: 0,
+        catCan: 0, catStrip: 0, birthdayCake: 0, shrimp: 0, beef: 0, goatMilk: 0,
         lemon: 0, chili: 0, petWipes: 0,
         airFreshener: 0, bugSpray: 0, scratchShield: 0, peacePheromone: 0, luckyBell: 0,
         odorCapsule: 0, warmPatch: 0, coolMist: 0, furRoller: 0, photoFilm: 0, tasteReset: 0,
@@ -1548,6 +1548,15 @@
         isHidden: Boolean(breed.hidden),
         // 🐱 V0.8.0 生娃遗传、育幼与医院健康档案字段（全量向下兼容旧存档！）
         isBaby,
+        origin: (saved && saved.origin) ? saved.origin : (breed.hidden ? 'shop_special' : (saved && saved.motherId ? 'bred' : 'mystery_normal')),
+        inheritType: (saved && saved.inheritType) ? saved.inheritType : null,
+        birthday: (saved && saved.birthday && Number.isFinite(saved.birthday.month) && Number.isFinite(saved.birthday.day))
+          ? { month: clamp(Math.round(saved.birthday.month), 1, 12), day: clamp(Math.round(saved.birthday.day), 1, 28) }
+          : (() => {
+              const now = new Date();
+              if (isBaby) return { month: now.getMonth() + 1, day: Math.min(28, now.getDate()) };
+              return { month: Math.floor(rand(1, 13)), day: Math.floor(rand(1, 29)) };
+            })(),
         motherId: (saved && saved.motherId) ? saved.motherId : null,
         fatherId: (saved && saved.fatherId) ? saved.fatherId : null,
         motherName: (saved && saved.motherName) ? saved.motherName : '',
@@ -1640,7 +1649,7 @@
           {
             renameCards: 0, litterBags: 0, catnip: 0, catnipBall: 0,
             hairballGel: 0, catMeds: 0, freezeDried: 0, catSlotCards: 0,
-            catCan: 0, catStrip: 0, shrimp: 0, beef: 0, goatMilk: 0,
+            catCan: 0, catStrip: 0, birthdayCake: 0, shrimp: 0, beef: 0, goatMilk: 0,
             lemon: 0, chili: 0, petWipes: 0,
             airFreshener: 0, bugSpray: 0, scratchShield: 0, peacePheromone: 0, luckyBell: 0,
             odorCapsule: 0, warmPatch: 0, coolMist: 0, furRoller: 0, photoFilm: 0, tasteReset: 0,
@@ -1757,8 +1766,8 @@
         const orange = C.CAT_BREEDS.find((b) => b.id === 'orange');
         const tuxedo = C.CAT_BREEDS.find((b) => b.id === 'tuxedo');
         this.cats = [
-          this._createCatFromBreed(orange, null, 'sofaLeft'),
-          this._createCatFromBreed(tuxedo, null, 'treeTop'),
+          this._createCatFromBreed(orange, { origin: 'starter' }, 'sofaLeft'),
+          this._createCatFromBreed(tuxedo, { origin: 'starter' }, 'treeTop'),
         ];
         // 让大橘开局惬意揣手，奶牛猫在猫爬架顶层悠闲俯视
         this.cats[0].state = 'loaf';
@@ -1878,6 +1887,11 @@
           outfitId: c.outfitId || null,
           customPalette: c.customPalette || null,
           isBaby: Boolean(c.isBaby),
+          origin: c.origin || 'mystery_normal',
+          inheritType: c.inheritType || null,
+          birthday: (c.birthday && Number.isFinite(c.birthday.month) && Number.isFinite(c.birthday.day))
+            ? { month: c.birthday.month, day: c.birthday.day }
+            : { month: 1, day: 1 },
           motherId: c.motherId || null,
           fatherId: c.fatherId || null,
           motherName: c.motherName || '',
@@ -1934,7 +1948,7 @@
       this.inventory = {
         renameCards: 0, litterBags: 0, catnip: 0, catnipBall: 0,
         hairballGel: 0, catMeds: 0, freezeDried: 0, catSlotCards: 0,
-        catCan: 0, catStrip: 0, shrimp: 0, beef: 0, goatMilk: 0,
+        catCan: 0, catStrip: 0, birthdayCake: 0, shrimp: 0, beef: 0, goatMilk: 0,
         lemon: 0, chili: 0, petWipes: 0,
         airFreshener: 0, bugSpray: 0, scratchShield: 0, peacePheromone: 0, luckyBell: 0,
         odorCapsule: 0, warmPatch: 0, coolMist: 0, furRoller: 0, photoFilm: 0, tasteReset: 0,
@@ -2055,6 +2069,38 @@
       return cat.nickname ? `${cat.name}（${cat.nickname}）` : cat.name;
     }
 
+    /** 🎂 格式化猫咪生日 & 检测今天是否为猫咪生日！ */
+    formatCatBirthday(cat) {
+      const bd = cat && cat.birthday;
+      if (!bd || !Number.isFinite(bd.month) || !Number.isFinite(bd.day)) return '神秘日期';
+      return `${bd.month}月${bd.day}日`;
+    }
+
+    isCatBirthdayToday(cat) {
+      const bd = cat && cat.birthday;
+      if (!bd) return false;
+      const now = new Date();
+      return bd.month === (now.getMonth() + 1) && bd.day === now.getDate();
+    }
+
+    /** 📜 格式化猫咪身世来源（初始元老 / 街角盲盒 / 珍稀猫笼 / 商店限定 / 由哪两只猫繁育+遗传基因） */
+    formatCatOrigin(cat) {
+      if (!cat) return '神秘邂逅';
+      if (cat.origin === 'bred' || cat.motherName || cat.fatherName) {
+        const inheritMap = {
+          father: '🧬 全像爸爸',
+          mother: '🧬 全像妈妈',
+          mixed:  '🧬 部分像爸·部分像妈',
+        };
+        const geneTag = cat.inheritType && inheritMap[cat.inheritType] ? `（${inheritMap[cat.inheritType]}）` : '';
+        return `🍼 由「${cat.motherName || '猫妈'}」×「${cat.fatherName || '猫爸'}」繁育诞生${geneTag}`;
+      }
+      if (cat.origin === 'starter') return '🏠 猫窝初始元老成员';
+      if (cat.origin === 'mystery_rare') return '🎁 珍稀救援猫笼盲盒邂逅';
+      if (cat.origin === 'shop_special' || this.isHiddenCat(cat)) return '🌟 商店隐藏限定专区解锁';
+      return '📦 街角纸箱盲盒邂逅';
+    }
+
     /** 格式化猫咪具体岁数（新生小奶猫按月/周显示，幼猫按个月，成年/老年按岁！） */
     formatCatAge(cat) {
       if (cat && cat.isBaby) {
@@ -2119,9 +2165,12 @@
       this.inventory[invKey] = stock - targets.length;
       Platform.vibrateShort();
 
-      if (snack.type === 'meal') {
-        if (Audio.eat) Audio.eat();
+      if (snack.type === 'meal' || snack.type === 'cake') {
+        const isCake = snack.type === 'cake';
+        if (isCake && Audio.birthChime) Audio.birthChime();
+        else if (Audio.eat) Audio.eat();
         else Audio.kibble();
+        let birthdayStars = [];
         for (const c of targets) {
           if (c.state === 'hide_box' || c.state === 'hide_under' || c.state === 'peek_behind') {
             this._releaseSpot(c);
@@ -2132,15 +2181,31 @@
           c.climbQueue = null;
           c.state = 'sit';
           c.stateTimer = 4.5;
-          c.squash = 0.26;
+          c.squash = 0.28;
+          const isBday = isCake && this.isCatBirthdayToday(c);
+          const affGain = isBday ? (snack.affection || 14) * 2 : (snack.affection || 6);
           c.hunger = clamp(c.hunger + (snack.hunger || 20), 0, 100);
-          c.mood = clamp(c.mood + (snack.mood || 18), 0, 100);
-          c.affection = clamp(c.affection + (snack.affection || 6), 0, 100);
-          this._setBubble(c, 'heart', 3.0);
-          this._spawnHearts(c.x + 6, c.y - c.z - 5, 4);
-          this.spawnFloatingText(c.x + 6, c.y - c.z - 12, `${snack.icon} 炫${snack.name}! +${snack.affection}♥`, '#ffd166');
+          c.mood = clamp(c.mood + (isBday ? 100 : (snack.mood || 18)), 0, 100);
+          c.affection = clamp(c.affection + affGain, 0, 100);
+          this._setBubble(c, 'heart', 3.4);
+          this._spawnHearts(c.x + 6, c.y - c.z - 5, isBday ? 7 : 4);
+          if (isCake) this._spawnSparkles(c.x + 6, c.y - c.z - 4, isBday ? 12 : 6);
+          if (isBday) {
+            birthdayStars.push(c.name);
+            this.coins += 20;
+            this.spawnFloatingText(c.x + 6, c.y - c.z - 14, `🎉 ${c.name}生日快乐! +${affGain}♥ +20💰`, '#ffd166');
+          } else {
+            this.spawnFloatingText(c.x + 6, c.y - c.z - 12, `${snack.icon} 炫${snack.name}! +${affGain}♥`, '#ffd166');
+          }
         }
-        this.toast(`${snack.icon} 已给 ${targets.length} 只猫猫投喂「${snack.name}」（消耗 ${targets.length} 份，背包余 ${this.inventory[invKey]} 份）！`);
+        if (birthdayStars.length > 0) {
+          for (const oc of this.cats) {
+            if (oc.state !== 'at_vet' && oc.state !== 'escaped') oc.mood = clamp(oc.mood + 18, 0, 100);
+          }
+          this.toast(`🎉 生日派对！${birthdayStars.join('、')} 在生日当天吃到「🎂 宠物肉泥蛋糕」，好感双倍 + 全屋欢庆 + 寿星红包💰20！`);
+        } else {
+          this.toast(`${snack.icon} 已给 ${targets.length} 只猫猫投喂「${snack.name}」（消耗 ${targets.length} 份，背包余 ${this.inventory[invKey]} 份）！`);
+        }
       } else if (snack.type === 'hairball') {
         if (Audio.vetHeal) Audio.vetHeal();
         else Audio.purr();
@@ -2436,6 +2501,9 @@
       } else if (item.id === 'cat_can') {
         this.inventory.catCan = (this.inventory.catCan || 0) + 1;
         this.toast(`🥫 已购入「主食猫罐头」×1 并放入背包（当前 ${this.inventory.catCan} 罐），点底部「🥣 喂食」投喂吧！`);
+      } else if (item.id === 'birthday_cake') {
+        this.inventory.birthdayCake = (this.inventory.birthdayCake || 0) + 1;
+        this.toast(`🎂 已购入「宠物肉泥生日蛋糕」×1 并放入背包（当前 ${this.inventory.birthdayCake} 个），点底部「🥣 喂食」给爱猫庆生吧！`);
       } else if (item.id === 'cat_strip') {
         this.inventory.catStrip = (this.inventory.catStrip || 0) + 1;
         this.toast(`🍡 已购入「美味营养猫条」×1 并放入背包（当前 ${this.inventory.catStrip} 条），点底部「🥣 喂食」投喂吧！`);
@@ -4080,24 +4148,41 @@
       return false;
     }
 
-    /** 🧬 遗传算法：融合双亲品种、混色毛色、异瞳与 MBTI 生成新生迷你小奶猫 */
+    /** 🧬 遗传算法（严格符合经典概率学）：30% 全像爸爸 · 30% 全像妈妈 · 40% 逐部位父母混色遗传！ */
     _buildInheritedKittenSpec(mom, preg) {
       const momBreed = C.CAT_BREEDS.find((b) => b.id === mom.breedId && !b.hidden) || C.CAT_BREEDS[0];
       const dadBreed = C.CAT_BREEDS.find((b) => b.id === preg.partnerBreedId && !b.hidden) || momBreed;
-      const pickMomBreed = Math.random() < 0.5;
-      const chosenBreed = pickMomBreed ? momBreed : dadBreed;
-      const otherPal = pickMomBreed ? (preg.partnerPalette || dadBreed.palette) : mom.palette;
+      const momPal = Object.assign({}, momBreed.palette, mom.palette || {});
+      const dadPal = Object.assign({}, dadBreed.palette, preg.partnerPalette || {});
 
-      // 28% 概率诞生双亲混色基因（如大橘+黑猫生出奶油黑纹小花猫），其余直接继承父或母纯正花色
+      const gRoll = Math.random();
+      let inheritType = 'mixed';
+      let chosenBreed = momBreed;
       let customPalette = null;
-      if (mom.breedId !== dadBreed.id && Math.random() < 0.28) {
-        customPalette = {
-          body: Math.random() < 0.5 ? chosenBreed.palette.body : otherPal.body,
-          stripe: Math.random() < 0.5 ? otherPal.stripe : chosenBreed.palette.stripe,
-          belly: Math.random() < 0.5 ? chosenBreed.palette.belly : otherPal.belly,
-          ear: chosenBreed.palette.ear,
-          eye: Math.random() < 0.5 ? chosenBreed.palette.eye : otherPal.eye,
-        };
+
+      if (gRoll < 0.30) {
+        // 30% 全像爸爸（品种与整套配色全部遗传爸爸！）
+        inheritType = 'father';
+        chosenBreed = dadBreed;
+        customPalette = Object.assign({}, dadPal);
+      } else if (gRoll < 0.60) {
+        // 30% 全像妈妈（品种与整套配色全部遗传妈妈！）
+        inheritType = 'mother';
+        chosenBreed = momBreed;
+        customPalette = Object.assign({}, momPal);
+      } else {
+        // 40% 部分像爸 · 部分像妈（按 5 个外观位点独立 50/50 自由组合，并确保父/母特征至少各占 1 位！）
+        inheritType = 'mixed';
+        chosenBreed = Math.random() < 0.5 ? momBreed : dadBreed;
+        const keys = ['body', 'stripe', 'belly', 'ear', 'eye'];
+        const picks = keys.map(() => (Math.random() < 0.5 ? 'mom' : 'dad'));
+        if (picks.every((p) => p === 'mom')) picks[Math.floor(Math.random() * keys.length)] = 'dad';
+        if (picks.every((p) => p === 'dad')) picks[Math.floor(Math.random() * keys.length)] = 'mom';
+        customPalette = {};
+        for (let i = 0; i < keys.length; i++) {
+          const k = keys[i];
+          customPalette[k] = picks[i] === 'mom' ? momPal[k] : dadPal[k];
+        }
       }
 
       // 异瞳高遗传率
@@ -4133,7 +4218,7 @@
         name = `小${mom.name.slice(0, 2)}${idx}`;
       }
       const gender = Math.random() < (chosenBreed.maleChance || 0.5) ? 'male' : 'female';
-      return { chosenBreed, customPalette, oddEyes, mbti, name, gender };
+      return { chosenBreed, customPalette, inheritType, oddEyes, mbti, name, gender };
     }
 
     /** 🍼 母猫平安分娩：在温暖位置产下 1~2 只迷你小奶猫！ */
@@ -4166,10 +4251,14 @@
         const spec = this._buildInheritedKittenSpec(mom, preg);
         const bx = clamp(mom.x + (i === 0 ? -9 : 11), C.FLOOR_BOUNDS.minX + 4, C.FLOOR_BOUNDS.maxX - 8);
         const by = clamp(mom.y + 4, C.FLOOR_BOUNDS.minY + 4, C.FLOOR_BOUNDS.maxY - 6);
+        const nowBd = new Date();
         const baby = this._createCatFromBreed(
           spec.chosenBreed,
           {
             isBaby: true,
+            origin: 'bred',
+            inheritType: spec.inheritType || 'mixed',
+            birthday: { month: nowBd.getMonth() + 1, day: Math.min(28, nowBd.getDate()) },
             ageStage: 'kitten',
             ageMonths: 1,
             gender: spec.gender,
@@ -5401,7 +5490,7 @@
           } else {
             rider.x = v.x - 6;
             rider.y = v.y;
-            rider.z = 5;
+            rider.z = 9;
             rider.dir = v.dir || 1;
             rider.mood = clamp(rider.mood + 1.8 * dt, 0, 100);
             v.riderTimer = (Number.isFinite(v.riderTimer) ? v.riderTimer : 12) - dt;
@@ -5419,6 +5508,8 @@
           const candidate = this.cats.find((c) =>
             c.z < 1 &&
             !c.sick &&
+            !c.isBaby &&
+            !c.carriedByMomId &&
             (c.state === 'sit' || c.state === 'wander' || c.state === 'loaf') &&
             dist(c.x + 6, c.y + 4, v.x, v.y) < 30
           );
@@ -5431,7 +5522,7 @@
             candidate.state = 'ride_vac';
             candidate.x = v.x - 6;
             candidate.y = v.y;
-            candidate.z = 5;
+            candidate.z = 9;
             candidate.dir = v.dir || 1;
             candidate.squash = 0.25;
             candidate.mood = clamp(candidate.mood + 12, 0, 100);
@@ -5547,7 +5638,10 @@
           : isLegendDirect
             ? 'rugCenter'
             : 'cardboardBox';
-      const newCat = this._createCatFromBreed(breed, { gender: pending.gender }, startSpot, pending.mbti, cleanFormal);
+      const originTag = isLegendDirect
+        ? 'shop_special'
+        : (pending.tier === 'rare' ? 'mystery_rare' : 'mystery_normal');
+      const newCat = this._createCatFromBreed(breed, { gender: pending.gender, origin: originTag }, startSpot, pending.mbti, cleanFormal);
       newCat.nickname = cleanNick;
       newCat.gender = pending.gender || newCat.gender;
       newCat.oddEyes = Boolean(pending.oddEyes);
@@ -5682,7 +5776,8 @@
         }
         Audio.scoop();
         Platform.vibrateShort();
-        const lb = C.SPOTS.litterBox;
+        const firstLt = this.getAllFurnitureItems().find((f) => f.kind === 'litterBox' || f.kind === 'smartLitter');
+        const lb = C.SPOTS.litterBox || firstLt || { x: (this.cameraX || 0) + 106, y: 174 };
         const label = jBonus > 0 ? `洁癖加成 +${reward}` : `铲屎 +${reward}`;
         this.spawnFloatingText(lb.x + 4, lb.y - 10, label, '#72efdd');
         for (const c of this.cats) {
@@ -5782,7 +5877,8 @@
       if (Audio.litterPour) Audio.litterPour();
       else Audio.kibble();
       Platform.vibrateShort();
-      const lb = C.SPOTS.litterBox;
+      const firstLitter = this.getAllFurnitureItems().find((f) => f.kind === 'litterBox' || f.kind === 'smartLitter');
+      const lb = C.SPOTS.litterBox || firstLitter || { x: (this.cameraX || 0) + 106, y: 174 };
       this._spawnSparkles(lb.x + 6, lb.y + 4, 9);
       this.spawnFloatingText(lb.x + 6, lb.y - 10, '🪨 倒入新猫砂 100%!', '#72efdd');
       for (const c of this.cats) c.mood = clamp(c.mood + 6, 0, 100);
@@ -5809,7 +5905,8 @@
       Audio.coin();
       Audio.kibble();
       Platform.vibrateShort();
-      const lb = C.SPOTS.litterBox;
+      const firstLitter = this.getAllFurnitureItems().find((f) => f.kind === 'litterBox' || f.kind === 'smartLitter');
+      const lb = C.SPOTS.litterBox || firstLitter || { x: (this.cameraX || 0) + 106, y: 174 };
       this._spawnSparkles(lb.x + 6, lb.y + 4, 9);
       this.spawnFloatingText(lb.x + 6, lb.y - 10, '🪨 买砂倒满 100%!', '#72efdd');
       for (const c of this.cats) c.mood = clamp(c.mood + 6, 0, 100);

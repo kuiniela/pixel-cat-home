@@ -159,12 +159,23 @@
 
       btnWand.classList.toggle('active', game.wandMode || (game.rcMouse && game.rcMouse.active));
 
+      // 🛠️ 关键修复：绝不在 syncHUD 高频刷新时重建按钮 innerHTML（防止按下与抬起之间销毁子 span 吞掉 click 事件！）
+      const setDockBtn = (btn, ico, txt) => {
+        if (!btn) return;
+        const icoEl = btn.querySelector('.li-ico');
+        const txtEl = btn.querySelector('.li-txt');
+        if (icoEl && txtEl) {
+          if (icoEl.textContent !== ico) icoEl.textContent = ico;
+          if (txtEl.textContent !== txt) txtEl.textContent = txt;
+        } else {
+          btn.innerHTML = `<span class="li-ico">${ico}</span><span class="li-txt">${txt}</span>`;
+        }
+      };
+
       // 🏡 横向全景滑屏按钮 & 🛠️ 装修模式状态同步（左上角上emoji下文字竖排图标栏！）
       if (btnEditLayout) {
         btnEditLayout.classList.toggle('active', Boolean(game.editMode));
-        btnEditLayout.innerHTML = game.editMode
-          ? '<span class="li-ico">✅</span><span class="li-txt">装修中</span>'
-          : '<span class="li-ico">🛠️</span><span class="li-txt">装修</span>';
+        setDockBtn(btnEditLayout, game.editMode ? '✅' : '🛠️', game.editMode ? '装修中' : '装修');
       }
       if (badgeCats) {
         const escCnt = game.cats.filter((c) => c.state === 'escaped').length;
@@ -211,7 +222,7 @@
         const indoor = game.getIndoorTemp();
         const tooCold = indoor < 16;
         const tooHot = indoor >= 30;
-        btnWeatherQuick.innerHTML = `<span class="li-ico">🌡️</span><span class="li-txt">室内${indoor}°</span>`;
+        setDockBtn(btnWeatherQuick, '🌡️', `室内${indoor}°`);
         btnWeatherQuick.classList.toggle('cold', tooCold);
         btnWeatherQuick.classList.toggle('hot', tooHot);
         btnWeatherQuick.classList.toggle('alert-blink', tooCold || tooHot);
@@ -219,14 +230,14 @@
       if (btnSeasonWeather) {
         const wInfo = PixelCat.Weather ? PixelCat.Weather.getConditionInfo(game.weatherCondition) : { icon: '☀️', label: '晴朗', short: '晴' };
         const sInfo = (PixelCat.Weather && PixelCat.Weather.getSeasonInfo) ? PixelCat.Weather.getSeasonInfo() : { icon: '❄️', label: '冬季', short: '冬' };
-        btnSeasonWeather.innerHTML = `<span class="li-ico">${wInfo.icon}</span><span class="li-txt">${sInfo.short || sInfo.label.slice(0, 1)}·${wInfo.short || wInfo.label}</span>`;
+        setDockBtn(btnSeasonWeather, wInfo.icon, `${sInfo.short || sInfo.label.slice(0, 1)}·${wInfo.short || wInfo.label}`);
         btnSeasonWeather.title = `${sInfo.label} · ${wInfo.label}（点击切换预览天气）`;
       }
       if (btnWindowAirQuick) {
         const air = Math.round(Number.isFinite(game.freshAir) ? game.freshAir : 92);
         const badAir = air <= 20;
         const freshLockSec = Math.ceil((game.buffs && game.buffs.airFresh) || 0);
-        btnWindowAirQuick.innerHTML = `<span class="li-ico">🍃</span><span class="li-txt">新风${air}</span>`;
+        setDockBtn(btnWindowAirQuick, '🍃', `新风${air}`);
         btnWindowAirQuick.classList.remove('active');
         btnWindowAirQuick.classList.toggle('sick-alert', badAir);
         btnWindowAirQuick.classList.toggle('alert-blink', badAir);
@@ -235,7 +246,7 @@
       }
       if (btnHeaterQuick) {
         btnHeaterQuick.style.display = (game.getFurnitureCount && game.getFurnitureCount('heater') > 0) ? 'flex' : 'none';
-        btnHeaterQuick.innerHTML = `<span class="li-ico">🔥</span><span class="li-txt">${game.heaterOn ? '暖炉开' : '暖炉关'}</span>`;
+        setDockBtn(btnHeaterQuick, '🔥', game.heaterOn ? '暖炉开' : '暖炉关');
         btnHeaterQuick.classList.toggle('hot', Boolean(game.heaterOn));
       }
       if (btnAirConQuick) {
@@ -247,7 +258,7 @@
           : rawMode === 'heat' ? '制热25°'
             : rawMode === 'auto' ? (effMode === 'heat' ? '自制热' : effMode === 'cool' ? '自制冷' : '恒温24°')
               : '空调关';
-        btnAirConQuick.innerHTML = `<span class="li-ico">${acIco}</span><span class="li-txt">${acTxt}</span>`;
+        setDockBtn(btnAirConQuick, acIco, acTxt);
         btnAirConQuick.classList.toggle('active', rawMode === 'cool' || (rawMode === 'auto' && effMode !== 'heat'));
         btnAirConQuick.classList.toggle('hot', rawMode === 'heat' || (rawMode === 'auto' && effMode === 'heat'));
       }
@@ -1234,7 +1245,7 @@
           <div class="card-item" style="flex-direction:column;align-items:stretch;gap:6px">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
               <div class="card-title">🪨 盆内猫砂余量：${litPct}%</div>
-              <button id="btnBuyPourLitter" class="mini-btn gold-btn">买并倒满 💰${price}</button>
+              <button id="btnBuyPourLitter" class="mini-btn gold-btn" ${litPct >= 98 ? 'disabled style="opacity:0.5"' : ''}>${litPct >= 98 ? '已满 100%' : `买并倒满 💰${price}`}</button>
             </div>
             <div class="progress-track"><div class="progress-fill" style="width:${litPct}%;background:${litPct <= 20 ? '#e63946' : '#e9d8a6'}"></div></div>
             <div class="card-sub">${statusHint}</div>
@@ -1257,7 +1268,9 @@
       `);
 
       document.getElementById('btnBuyPourLitter').onclick = () => {
-        if (game.quickBuyAndPourLitter()) closeModal();
+        const ok = game.quickBuyAndPourLitter();
+        if (ok) closeModal();
+        else openLitterModal();
       };
       document.getElementById('btnGoBagLitter').onclick = () => openBagModal('daily');
       document.getElementById('btnGoShopLitter').onclick = () => openShopModal('daily');
@@ -2526,9 +2539,12 @@
         const weightVal = Number.isFinite(c.weight) ? c.weight.toFixed(1) : '4.2';
         const weightNote = (c.weight || 4) >= 6.2 ? `${weightVal}kg(微胖)` : `${weightVal}kg`;
         const temperament = game.isStubborn(c) ? '倔脾气(爱争老大)' : (c.submittedToId ? '已服从老大' : '温顺好说话');
-        const lineageLine = (c.motherName || c.fatherName)
-          ? `<div class="cat-trait" style="color:#ffb3c6">👨‍👩‍👧 血缘档案：妈妈「${c.motherName || '未知'}」 × 爸爸「${c.fatherName || '未知'}」</div>`
-          : '';
+        const originText = game.formatCatOrigin ? game.formatCatOrigin(c) : '📦 街角纸箱盲盒邂逅';
+        const bdayText = game.formatCatBirthday ? game.formatCatBirthday(c) : '神秘日期';
+        const isBdayToday = game.isCatBirthdayToday ? game.isCatBirthdayToday(c) : false;
+        const bdayBadge = isBdayToday ? `<span class="preg-tag">🎉 今天过生日!</span>` : '';
+        const lineageLine = `<div class="cat-trait" style="color:#ffb3c6">📜 来源：${originText}</div>
+          <div class="cat-trait" style="color:#a8f0e4">🎂 生日：${bdayText} ${isBdayToday ? '（快去商店买🎂宠物肉泥蛋糕给它庆生吧！）' : '（商店可买🎂宠物肉泥蛋糕投喂~）'}</div>`;
         const babyTrainHtml = c.isBaby ? `
           <div style="margin-top:6px;padding:7px 9px;border-radius:9px;background:#36231c;border:1px solid #6b4c3e;display:flex;flex-direction:column;gap:4px">
             <div style="font-size:11px;font-weight:800;color:#ffd166">🍼 小奶猫成长课堂（由猫妈妈亲自教学）</div>
@@ -2582,6 +2598,7 @@
                   ${genderBadge}
                   ${alphaBadge}
                   ${oddBadge}
+                  ${bdayBadge}
                   ${babyBadge}
                   ${pregBadge}
                   ${neuterBadge}

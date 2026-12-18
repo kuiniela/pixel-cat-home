@@ -1977,10 +1977,12 @@
       const step = Math.floor(t * (cat.state === 'zoomies' || cat.state === 'chase' || cat.state === 'chase_mouse' || cat.state === 'chase_critter' || cat.state === 'play_chase' || cat.state === 'play_run' ? 12 : 4.5)) % 2;
 
       const inMidAir = cat.state === 'jump' || cat.state === 'jump_slip' || cat.state === 'jump_fall';
-      const shadowY = inMidAir ? gy + 8 : oy + 8;
-      const shadowScale = inMidAir ? Math.max(0.5, 1 - oz / 95) : 1;
-      const sw = Math.max(6, Math.round(11 * shadowScale));
-      this.px(gx + Math.round((12 - sw) / 2), shadowY, sw, 2, 'rgba(35, 18, 10, 0.26)');
+      if (cat.state !== 'ride_vac') {
+        const shadowY = inMidAir ? gy + 8 : oy + 8;
+        const shadowScale = inMidAir ? Math.max(0.5, 1 - oz / 95) : 1;
+        const sw = Math.max(6, Math.round(11 * shadowScale));
+        this.px(gx + Math.round((12 - sw) / 2), shadowY, sw, 2, 'rgba(35, 18, 10, 0.26)');
+      }
 
       if (game.showZGuide && oz > 1) {
         for (let y = oy + 9; y < gy + 8; y += 3) {
@@ -2790,7 +2792,7 @@
           this.px(hx + 3, hy + 2, 2, 1, '#2b211e');
           this.px(hx + 5, hy + 3, 1, 1, '#ff9ebb');
         }
-      } else if (cat.state === 'sit' || cat.state === 'wait_queue' || cat.state === 'beg' || cat.state === 'poop' || cat.state === 'cuddle' || cat.state === 'sniff_greet' || cat.state === 'play_perch' || cat.state === 'watch_tv' || cat.state === 'play_piano' || cat.state === 'eat_grass' || cat.state === 'mouse_release') {
+      } else if (cat.state === 'sit' || cat.state === 'ride_vac' || cat.state === 'wait_queue' || cat.state === 'beg' || cat.state === 'poop' || cat.state === 'cuddle' || cat.state === 'sniff_greet' || cat.state === 'play_perch' || cat.state === 'watch_tv' || cat.state === 'play_piano' || cat.state === 'eat_grass' || cat.state === 'mouse_release') {
         const strain = cat.state === 'poop' ? (Math.floor(t * 10) % 2) : 0;
         const isMale = cat.gender === 'male';
         const chubbyPad = meta.chubby ? 1 : 0;
@@ -3165,7 +3167,7 @@
       if (st === 'stand' || st === 'watch_bird' || st === 'scratch_furn' || st === 'window_danger') {
         return { headX: gx + 3, headY: oy - 5, headW: 6, eyeY: oy - 3, neckX: gx + 3, neckY: oy, neckW: 6, bodyX: gx + 3, bodyY: oy, bodyW: 6, bodyH: 7 };
       }
-      if (st === 'sit' || st === 'wait_queue' || st === 'beg' || st === 'poop' || st === 'cuddle' || st === 'sniff_greet' || st === 'play_perch' || st === 'watch_tv' || st === 'play_piano' || st === 'eat_grass' || st === 'mouse_release' || st === 'groom' || st === 'chew_pause') {
+      if (st === 'sit' || st === 'ride_vac' || st === 'wait_queue' || st === 'beg' || st === 'poop' || st === 'cuddle' || st === 'sniff_greet' || st === 'play_perch' || st === 'watch_tv' || st === 'play_piano' || st === 'eat_grass' || st === 'mouse_release' || st === 'groom' || st === 'chew_pause') {
         return { headX: gx + 2, headY: by - 1, headW: 8, eyeY: by + 1, neckX: gx + 2, neckY: by + 3, neckW: 8, bodyX: gx + 2, bodyY: by + 3, bodyW: 8, bodyH: 5 - squishY };
       }
       if (st === 'loaf' || st === 'shiver' || st === 'warm_heater' || st === 'knead' || st === 'bury' || st === 'stress' || st === 'sick' || st === 'window_breeze') {
@@ -3312,7 +3314,7 @@
           headTopY = oy + dip;
         }
       } else if (
-        st === 'sit' || st === 'wait_queue' || st === 'beg' || st === 'poop' || st === 'cuddle' ||
+        st === 'sit' || st === 'ride_vac' || st === 'wait_queue' || st === 'beg' || st === 'poop' || st === 'cuddle' ||
         st === 'sniff_greet' || st === 'play_perch' || st === 'watch_tv' || st === 'play_piano' ||
         st === 'eat_grass' || st === 'mouse_release' || st === 'groom' || st === 'chew_pause'
       ) {
@@ -3835,7 +3837,7 @@
 
       // === 1. 坐姿 (正面面对镜头：草莓披风仅露脖前绿条系绳 + 小系结，红披风垂在身后！) ===
       if (
-        st === 'sit' || st === 'wait_queue' || st === 'beg' || st === 'poop' || st === 'cuddle' ||
+        st === 'sit' || st === 'ride_vac' || st === 'wait_queue' || st === 'beg' || st === 'poop' || st === 'cuddle' ||
         st === 'sniff_greet' || st === 'play_perch' || st === 'watch_tv' || st === 'play_piano' ||
         st === 'eat_grass' || st === 'mouse_release' || st === 'groom' || st === 'chew_pause'
       ) {
@@ -5977,6 +5979,13 @@
       p(15, 8, 2, 16, '#ffd166'); p(8, 15, 16, 2, '#ffd166');
       p(11, 11, 3, 3, '#c77dff'); p(18, 18, 3, 3, '#72efdd');
       p(5, 6, 2, 2, '#ffe6a7'); p(25, 23, 2, 2, '#ffe6a7');
+    } else if (iconKey === 'birthday_cake') {
+      // 🎂 宠物肉泥生日蛋糕（底盘 + 鸡肉奶油胚 + 三文鱼粉夹层 + 小鱼干顶饰 + 暖黄小蜡烛！）
+      p(5, 24, 22, 3, '#e9d8a6'); p(7, 26, 18, 2, '#c9b382');
+      p(7, 13, 18, 11, '#f4d58d'); p(7, 18, 18, 3, '#ff8fab');
+      p(7, 13, 18, 3, '#fff8f0'); p(9, 16, 3, 2, '#fff8f0'); p(16, 16, 4, 2, '#fff8f0'); p(22, 16, 2, 2, '#fff8f0');
+      p(15, 7, 2, 6, '#72efdd'); p(15, 4, 2, 3, '#ffd166'); p(15, 3, 2, 1, '#ff5e7e');
+      p(10, 10, 3, 2, '#f4a261'); p(19, 10, 3, 2, '#f4a261');
     }
   };
 
