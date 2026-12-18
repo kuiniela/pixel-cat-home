@@ -4521,14 +4521,47 @@
       this.px(x + 9, y + 36, 4, 3, '#f4a261');
     }
 
-    drawCactusScratcher(pos) {
+    /** 🌵 V0.8.6 仙人掌猫抓柱（支持 3 阶段磨爪破损视觉：起毛散绳 / 露纸筒芯 / 大破口+红黄感叹号提示修补！） */
+    drawCactusScratcher(pos, game = null, t = 0) {
       const x = pos.x, y = pos.y;
+      const dur = (game && game.durability && typeof game.durability.cactus === 'number') ? game.durability.cactus : 100;
+      // 底座托盘
       this.px(x + 2, y + 18, 10, 4, '#ddb892');
+      this.px(x + 2, y + 21, 10, 1, '#b08968');
+      // 绿色剑麻仙人掌主干与左右分支
       this.px(x + 5, y + 3, 4, 16, '#52b788');
       this.px(x + 6, y + 4, 2, 14, '#74c69d');
       this.px(x + 1, y + 8, 4, 3, '#52b788'); this.px(x + 1, y + 5, 2, 4, '#52b788');
       this.px(x + 9, y + 10, 4, 3, '#52b788'); this.px(x + 11, y + 7, 2, 4, '#52b788');
-      this.px(x + 6, y + 1, 2, 2, '#ff5e7e'); // 顶上小红花
+
+      // 阶段 1 (<65%)：轻度抓毛，绿色剑麻绳起毛散丝 + 抓痕
+      if (dur < 65) {
+        this.px(x + 4, y + 12, 1, 1, '#faedcd');
+        this.px(x + 9, y + 14, 2, 1, '#faedcd');
+        this.px(x + 6, y + 11, 2, 1, '#2d6a4f');
+        this.px(x + 5, y + 15, 3, 1, '#2d6a4f');
+      }
+      // 阶段 2 (<35%)：严重抓烂，麻绳大片脱落露出棕色内筒纸芯 + 垂落断绳
+      if (dur < 35) {
+        this.px(x + 5, y + 10, 4, 6, '#7f5539');
+        this.px(x + 4, y + 11, 1, 3, '#faedcd');
+        this.px(x + 9, y + 12, 2, 2, '#faedcd');
+        this.px(x + 10, y + 14, 1, 3, '#e6ccb2');
+        this.px(x + 3, y + 17, 3, 1, '#95d5b2');
+      }
+      // 阶段 3 (<=12%)：彻底抓坏大豁口 + 小花歪斜 + 顶部闪烁红黄感叹号提示修补！
+      if (dur <= 12) {
+        this.px(x + 5, y + 8, 4, 9, '#3b2416');
+        this.px(x + 4, y + 13, 6, 1, '#faedcd');
+        this.px(x + 7, y + 2, 2, 2, '#ff5e7e'); // 歪掉的小红花
+        if (Math.floor(t * 3) % 2 === 0) {
+          this.px(x + 6, y - 10, 3, 6, '#e63946');
+          this.px(x + 7, y - 9, 1, 4, '#ffd166');
+          this.px(x + 6, y - 3, 3, 2, '#e63946');
+        }
+      } else {
+        this.px(x + 6, y + 1, 2, 2, '#ff5e7e'); // 完好顶上小红花
+      }
     }
 
     /** 🎡 V0.8.4 仓鼠轮式「静音猫跑轮」后层（A型底座 + 旋转辐条 + 软木跑道防滑格 + 铜轴承，猫在轮内奔跑时 100% 清晰可见！） */
@@ -4658,10 +4691,14 @@
       this.px(x + 8 - sway, y + 1, 2, 5, '#40916c');
     }
 
-    drawHammockPod(pos, t) {
+    /** 🛸 V0.8.6 太空舱墙面吊篮（带墙面膨胀壁挂支架，除窗户窗帘外全墙面皆可自由挂装！） */
+    drawHammockPod(pos, t, game = null) {
       const x = pos.x, y = pos.y;
       const sw = Math.round(Math.sin(t * 2) * 0.6);
-      this.px(x + 10, y - 6, 2, 8, '#adb5bd');
+      // 墙面固定壁挂支架底座 + 金属吊杆
+      this.px(x + 8, y - 4, 6, 3, '#8d6e63');
+      this.px(x + 10, y - 3, 2, 1, '#ffd166');
+      this.px(x + 10, y - 2, 2, 5, '#adb5bd');
       this.px(x + 2 + sw, y + 2, 18, 18, '#e9ecef');
       this.px(x + 4 + sw, y + 4, 14, 14, '#caf0f8');
       this.px(x + 5 + sw, y + 13, 12, 5, '#ffcad4');
@@ -5572,7 +5609,7 @@
           queue.push({ sortY: 96, z: 0, draw: () => this.drawBookshelf(pos) });
         } else if (f.kind === 'hammockPod') {
           const hamSpotId = f.isExtra ? `${f.id}_hammock` : 'base_hammockPod_hammock';
-          queue.push({ sortY: 97, z: 0, draw: () => this.drawHammockPod(pos, t) });
+          queue.push({ sortY: 97, z: 0, draw: () => this.drawHammockPod(pos, t, game) });
           postOverlays.push(() => {
             const hamCats = (game.cats || []).filter((c) =>
               c.spotId === hamSpotId && c.state !== 'wander' && c.state !== 'jump' && c.state !== 'jump_prep' && c.state !== 'jump_slip' && c.state !== 'jump_fall'
@@ -5586,7 +5623,7 @@
           queue.push({ sortY: f.y + 11, z: 0, draw: () => this.drawWoodTableBack(pos) });
           queue.push({ sortY: f.y + 18, z: 0, draw: () => this.drawWoodTableFront(pos) });
         } else if (f.kind === 'cactusScratcher') {
-          queue.push({ sortY: f.y + 20, z: 0, draw: () => this.drawCactusScratcher(pos) });
+          queue.push({ sortY: f.y + 20, z: 0, draw: () => this.drawCactusScratcher(pos, game, t) });
         } else if (f.kind === 'catWheel') {
           // 🎡 V0.8.4 仓鼠轮式猫跑轮 2.5D 双层渲染：后层支架辐条跑道(y+18) < 轮内狂奔猫咪(y+21) < 前层开放木框(y+23)
           const wId = f.id;

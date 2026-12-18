@@ -74,8 +74,8 @@
       this.heaterOn = false;
       this.airConOn = false;
       this.airConMode = 'off'; // 'off' | 'auto' | 'cool' | 'heat'
-      // 家具耐久度（猫在沙发/猫爬架/大床/窗帘/普通纱窗磨爪会慢慢消耗，破损后可花猫币修补）
-      this.durability = { sofa: 100, tree: 100, bed: 100, screen: 100, curtain: 100 };
+      // 家具耐久度（所有可磨爪的家具/窗帘/普通纱窗/仙人掌抓柱均会真实磨损，破损后可花猫币修补！）
+      this.durability = { sofa: 100, tree: 100, bed: 100, screen: 100, curtain: 100, cactus: 100 };
 
       // IP 实时天气与气温系统（带平滑温控室内气温模拟：暖炉恒温上限 23°C，空调自动制冷/制热恒温 24°C！）
       this.weatherMode = 'auto'; // 'auto' | 'sunny' | 'hot' | 'rain' | 'snow' | 'storm'
@@ -436,8 +436,8 @@
       const viewMinX = clamp(camX + 6, 4, Math.max(4, worldW - d.w - 4));
       const viewMaxX = clamp(camX + C.WIDTH - d.w - 6, viewMinX, Math.max(viewMinX, worldW - d.w - 4));
       const all = this.getAllFurnitureItems();
-      const minY = kind === 'airCon' ? 6 : (kind === 'hammockPod' ? 30 : (kind === 'robotDock' ? 98 : (d.type === 'wall' ? Math.max(10, Math.min(d.y, 82)) : 88)));
-      const maxY = kind === 'airCon' ? 30 : (kind === 'hammockPod' ? 76 : (kind === 'robotDock' ? 98 : (d.type === 'wall' ? Math.min(110, Math.max(d.y + 8, 92)) : (C.HEIGHT - d.h - 8))));
+      const minY = kind === 'airCon' ? 6 : (kind === 'hammockPod' ? 6 : (kind === 'robotDock' ? 98 : (d.type === 'wall' ? Math.max(10, Math.min(d.y, 82)) : 88)));
+      const maxY = kind === 'airCon' ? 30 : (kind === 'hammockPod' ? 74 : (kind === 'robotDock' ? 98 : (d.type === 'wall' ? Math.min(110, Math.max(d.y + 8, 92)) : (C.HEIGHT - d.h - 8))));
 
       let best = { x: Math.round((viewMinX + viewMaxX) * 0.5), y: clamp(d.y, minY, maxY) };
       let bestScore = -1e9;
@@ -460,6 +460,24 @@
             best = { x: cx, y: 98 };
           }
         }
+      } else if (kind === 'hammockPod') {
+        // 🛸 V0.8.6 太空吊篮：除了窗户与窗帘之外，全墙面任意位置(y: 6..74)皆可自由摆放！
+        for (let attempt = 0; attempt < 48; attempt++) {
+          const cx = Math.round(rand(attempt < 32 ? viewMinX : 4, attempt < 32 ? viewMaxX : Math.max(4, worldW - d.w - 4)));
+          const cy = Math.round(rand(6, 74));
+          if (!this.isHammockPodWallValid(cx, cy)) continue;
+          let minDist = 999;
+          for (const f of all) {
+            if (f.type !== 'wall') continue;
+            const dd = dist(cx + d.w * 0.5, cy + d.h * 0.5, f.x + f.w * 0.5, f.y + f.h * 0.5);
+            if (dd < minDist) minDist = dd;
+          }
+          if (minDist > bestScore) {
+            bestScore = minDist;
+            best = { x: cx, y: cy };
+          }
+        }
+        if (!this.isHammockPodWallValid(best.x, best.y)) best = { x: 14, y: 46 };
       } else {
         for (let attempt = 0; attempt < 32; attempt++) {
           const cx = Math.round(rand(viewMinX, viewMaxX));
@@ -816,7 +834,7 @@
         L[id].x = clamp(Math.round(L[id].x), 2, Math.max(2, worldW - d.w - 2));
         if (d.type === 'wall') {
           if (id === 'airCon') L[id].y = clamp(Math.round(L[id].y), 4, 34);
-          else if (id === 'hammockPod') L[id].y = clamp(Math.round(L[id].y), 32, 66);
+          else if (id === 'hammockPod') L[id].y = clamp(Math.round(L[id].y), 6, 74);
           else if (id === 'sofa' || id === 'cozyBed') L[id].y = clamp(Math.round(L[id].y), 80, 152);
           else L[id].y = d.y;
         } else {
@@ -980,7 +998,11 @@
         } else if (kind === 'bookshelf') {
           regSpot(`${uidPrefix}_shelfTop`, { name: '书架顶层', role: 'bookshelfTop', x: fx + 5, y: 94, z: 59, elevated: true, warm: false, depthY: 99 });
         } else if (kind === 'cactusScratcher') {
-          regSpot(`${uidPrefix}_cactus`, { name: '仙人掌抓柱位', role: 'cactus', x: clamp(fx + 12, 12, worldW - 14), y: clamp(fy + 14, 114, 186), z: 0, elevated: false, warm: false });
+          // 🌵 V0.8.6 精准贴合仙人掌柱身磨爪：默认站柱右侧面朝左(-1)狂抓；若仙人掌紧贴右墙则自动改站柱左侧面朝右(+1)！
+          const standRight = (fx + 22 <= worldW);
+          const sx = standRight ? clamp(fx + 10, 8, worldW - 14) : clamp(fx - 8, 6, worldW - 14);
+          const sDir = standRight ? -1 : 1;
+          regSpot(`${uidPrefix}_cactus`, { name: '仙人掌抓柱位', role: 'cactus', scratchDir: sDir, x: sx, y: clamp(fy + 13, 114, 186), z: 0, elevated: false, warm: false, depthY: fy + 21 });
         } else if (kind === 'catWheel') {
           const wheelId = uidPrefix === 'base_catWheel' ? 'catWheel' : uidPrefix;
           const wy = clamp(fy + 15, 114, 186);
@@ -989,7 +1011,7 @@
         } else if (kind === 'catGrass') {
           regSpot(`${uidPrefix}_grass`, { name: '猫草啃食位', role: 'grass', x: clamp(fx - 9, 10, worldW - 14), y: clamp(fy + 4, 114, 186), z: 0, elevated: false, warm: false });
         } else if (kind === 'hammockPod') {
-          regSpot(`${uidPrefix}_hammock`, { name: '太空舱吊篮内', role: 'hammock', enclosed: true, furnId: uidPrefix === 'base_hammockPod' ? 'hammockPod' : uidPrefix, x: fx + 5, y: 95, z: clamp(95 - (fy + 10), 18, 60), elevated: true, warm: true, depthY: 100 });
+          regSpot(`${uidPrefix}_hammock`, { name: '太空舱吊篮内', role: 'hammock', enclosed: true, furnId: uidPrefix === 'base_hammockPod' ? 'hammockPod' : uidPrefix, x: fx + 5, y: 95, z: clamp(95 - (fy + 10), 10, 82), elevated: true, warm: true, depthY: 100 });
         } else if (kind === 'retroTv') {
           regSpot(`${uidPrefix}_tvView`, { name: '电视前观影位', role: 'tv', x: clamp(fx + 5, 12, worldW - 14), y: clamp(fy + 22, 118, 188), z: 0, elevated: false, warm: false });
           regSpot(`${uidPrefix}_tvTop`, { name: '复古电视机顶', role: 'tvTop', x: fx + 5, y: clamp(fy + 18, 118, 188), z: 26, elevated: true, warm: true, depthY: fy + 21 });
@@ -1030,7 +1052,7 @@
         ef.x = clamp(Math.round(ef.x), 2, Math.max(2, worldW - d.w - 2));
         if (d.type === 'wall') {
           if (ef.kind === 'airCon') ef.y = clamp(Math.round(ef.y), 4, 34);
-          else if (ef.kind === 'hammockPod') ef.y = clamp(Math.round(ef.y), 32, 66);
+          else if (ef.kind === 'hammockPod') ef.y = clamp(Math.round(ef.y), 6, 74);
           else if (ef.kind === 'sofa' || ef.kind === 'cozyBed') ef.y = clamp(Math.round(ef.y), 80, 152);
           else ef.y = d.y;
         } else {
@@ -1281,7 +1303,7 @@
           if (k === 'airCon') { px = wb.x1 - d.w - 4; py = 10; }
           else if (k === 'catTree') { px = wb.x1 - d.w - 4; py = 40; }
           else if (k === 'bookshelf') { px = wb.x0 + 4; py = 42; }
-          else if (k === 'hammockPod') { px = wb.x0 + 26; py = 46; }
+          else if (k === 'hammockPod') { px = wb.x0 + 12; py = 46; }
           else if (k === 'lamp') { px = Math.round((wb.x0 + wb.x1) * 0.5) - 6; py = 63; }
           else if (k === 'sofa') { px = wb.x0 + 6; py = 84; }
           else if (k === 'cozyBed') { px = Math.round((wb.x0 + wb.x1 - d.w) * 0.5); py = 86; }
@@ -1290,7 +1312,16 @@
             ? { x: clamp(px, wb.x0, wb.x1 - d.w), y: py }
             : (k === 'robotDock'
               ? findFreeSpot(placedWall, px, 98, d.w, d.h, wb.x0 + 2, wb.x1 - 2, 98, 98, 8, 4)
-              : findFreeSpot(placedWall, px, py, d.w, d.h, wb.x0, wb.x1, Math.max(8, py - 4), Math.min(114, py + 4), 5, 4));
+              : (k === 'hammockPod'
+                ? (() => {
+                    for (const candX of [wb.x0 + 12, wb.x1 - d.w - 6, wb.x0 + 24, wb.x0 + 4]) {
+                      for (const candY of [44, 20, 64]) {
+                        if (this.isHammockPodWallValid(candX, candY)) return { x: candX, y: candY };
+                      }
+                    }
+                    return { x: clamp(px, wb.x0, wb.x1 - d.w), y: 64 };
+                  })()
+                : findFreeSpot(placedWall, px, py, d.w, d.h, wb.x0, wb.x1, Math.max(8, py - 4), Math.min(114, py + 4), 5, 4)));
           placedWall.push(applyPos(f, pos.x, k === 'robotDock' ? 98 : pos.y));
         }
       }
@@ -1455,13 +1486,30 @@
       return null;
     }
 
+    /** 🛸 V0.8.6 校验太空吊篮墙面位置：除窗户和窗帘之外，全墙面(y: 6..74)任何位置都可以自由摆放！ */
+    isHammockPodWallValid(x, y) {
+      const worldW = this.getWorldWidth();
+      if (x < 2 || x > Math.max(2, worldW - 24) || y < 6 || y > 74) return false;
+      const podL = x + 1, podR = x + 21;
+      const podT = y - 2, podB = y + 21;
+      const wins = this.getWindowXs ? this.getWindowXs() : [50];
+      for (const wx of wins) {
+        const winL = wx - 7, winR = wx + 53;
+        const winT = 10, winB = 60;
+        if (podL < winR && podR > winL && podT < winB && podB > winT) {
+          return false;
+        }
+      }
+      return true;
+    }
+
     moveFurniture(id, rawX, rawY) {
       const defs = C.DEFAULT_FURNITURE_LAYOUT || {};
       const worldW = this.getWorldWidth();
       const clampYFor = (kind, def, ry) => {
         if (def.type === 'wall') {
           if (kind === 'airCon') return clamp(Math.round(ry), 4, 34);
-          if (kind === 'hammockPod') return clamp(Math.round(ry), 32, 66);
+          if (kind === 'hammockPod') return clamp(Math.round(ry), 6, 74); // 🛸 全墙面自由上下移动，避开窗户窗帘即可！
           if (kind === 'sofa' || kind === 'cozyBed') return clamp(Math.round(ry), 80, 152);
           if (kind === 'robotDock') return 98; // 🔌 只能靠墙插在墙面电源插座上！
           return def.y;
@@ -1477,6 +1525,13 @@
           if ((this._dockWarnCd || 0) <= 0) {
             this._dockWarnCd = 1.6;
             this.toast('⚠️ 充电座需靠墙插电并留出前方回充净空区，不能紧贴其他家具哦！');
+          }
+          return false;
+        }
+        if (id === 'hammockPod' && !this.isHammockPodWallValid(nx, ny)) {
+          if ((this._dockWarnCd || 0) <= 0) {
+            this._dockWarnCd = 1.6;
+            this.toast('⚠️ 太空吊篮不能挡住窗户和窗帘，其他墙面位置都可以自由摆放哦！');
           }
           return false;
         }
@@ -1509,6 +1564,13 @@
           if ((this._dockWarnCd || 0) <= 0) {
             this._dockWarnCd = 1.6;
             this.toast('⚠️ 充电座需靠墙插电并留出前方回充净空区，不能紧贴其他家具哦！');
+          }
+          return false;
+        }
+        if (ef.kind === 'hammockPod' && !this.isHammockPodWallValid(nx, ny)) {
+          if ((this._dockWarnCd || 0) <= 0) {
+            this._dockWarnCd = 1.6;
+            this.toast('⚠️ 太空吊篮不能挡住窗户和窗帘，其他墙面位置都可以自由摆放哦！');
           }
           return false;
         }
@@ -1863,7 +1925,7 @@
         this.airConOn = Boolean(save.airConOn && this.furniture.airCon);
         this.airConMode = this.furniture.airCon ? (save.airConMode || (this.airConOn ? 'auto' : 'off')) : 'off';
         this.airConOn = this.airConMode !== 'off';
-        this.durability = Object.assign({ sofa: 100, tree: 100, bed: 100, screen: 100, curtain: 100 }, save.durability || {});
+        this.durability = Object.assign({ sofa: 100, tree: 100, bed: 100, screen: 100, curtain: 100, cactus: 100 }, save.durability || {});
         this.weatherMode = save.weatherMode || 'auto';
         if (this.weatherMode !== 'auto') {
           this._applyManualWeather(this.weatherMode);
@@ -1987,6 +2049,7 @@
           bed: Math.round(this.durability.bed),
           screen: Math.round(typeof this.durability.screen === 'number' ? this.durability.screen : 100),
           curtain: Math.round(typeof this.durability.curtain === 'number' ? this.durability.curtain : 100),
+          cactus: Math.round(typeof this.durability.cactus === 'number' ? this.durability.cactus : 100),
         },
         weatherMode: this.weatherMode,
         food: Math.round(this.food),
@@ -2175,7 +2238,7 @@
       this.heaterOn = false;
       this.airConOn = false;
       this.airConMode = 'off';
-      this.durability = { sofa: 100, tree: 100, bed: 100, screen: 100, curtain: 100 };
+      this.durability = { sofa: 100, tree: 100, bed: 100, screen: 100, curtain: 100, cactus: 100 };
       this.weatherMode = 'auto';
       this.rcMouse.active = false;
       this.shelfCup.fallen = false;
@@ -3973,6 +4036,7 @@
         { key: 'sofa', name: '客厅大沙发', cost: 15, active: true },
         { key: 'tree', name: '猫爬架', cost: 15, active: true },
         { key: 'bed', name: '珊瑚绒大床', cost: 15, active: Boolean(this.furniture && this.furniture.cozyBed) },
+        { key: 'cactus', name: '仙人掌猫抓柱', cost: 15, active: Boolean(this.furniture && this.furniture.cactusScratcher) },
         { key: 'curtain', name: '客厅窗帘', cost: 15, active: true },
         { key: 'screen', name: '普通防蚊纱窗', cost: 18, active: Boolean(this.isNylonScreen && this.isNylonScreen()) },
       ];
@@ -4014,9 +4078,9 @@
       return true;
     }
 
-    /** 修补被猫抓坏的家具、窗帘与普通纱窗耐久度（💰15~18 修补回 100%） */
+    /** 修补被猫抓坏的所有可磨爪家具、仙人掌抓柱、窗帘与普通纱窗耐久度（💰15~18 修补回 100%） */
     repairFurniture(key) {
-      const names = { sofa: '沙发', tree: '猫爬架', bed: '大床', curtain: '客厅窗帘', screen: '普通防蚊纱窗' };
+      const names = { sofa: '沙发', tree: '猫爬架', bed: '大床', cactus: '仙人掌猫抓柱', curtain: '客厅窗帘', screen: '普通防蚊纱窗' };
       if (!names[key]) return false;
       if (key === 'screen' && !this.isNylonScreen()) {
         this.toast('当前未安装普通防蚊纱窗，不需要修补哦~');
@@ -4035,8 +4099,9 @@
       this.coins -= cost;
       this.durability[key] = 100;
       Audio.coin();
-      const fxX = (key === 'screen' || key === 'curtain') ? 72 : (key === 'sofa' ? 30 : 112);
-      const fxY = (key === 'screen' || key === 'curtain') ? 36 : 95;
+      const cacPos = this.furnitureLayout && this.furnitureLayout.cactusScratcher;
+      const fxX = key === 'cactus' && cacPos ? (cacPos.x + 7) : ((key === 'screen' || key === 'curtain') ? 72 : (key === 'sofa' ? 30 : 112));
+      const fxY = key === 'cactus' && cacPos ? (cacPos.y + 8) : ((key === 'screen' || key === 'curtain') ? 36 : 95);
       this._spawnSparkles(fxX, fxY, 10);
       this.spawnFloatingText(fxX, fxY - 9, `🧵 ${names[key]}翻新 100%!`, '#72efdd');
       this.toast(`🧵 已将「${names[key]}」修补翻新如初（耐久 100%）！`);
@@ -7203,6 +7268,7 @@
         if (f.kind === 'sofa') durKey = 'sofa';
         else if (f.kind === 'catTree') durKey = 'tree';
         else if (f.kind === 'cozyBed') durKey = 'bed';
+        else if (f.kind === 'cactusScratcher') durKey = 'cactus';
         if (!durKey) continue;
         const dVal = (this.durability && typeof this.durability[durKey] === 'number') ? this.durability[durKey] : 100;
         const padTop = dVal <= 12 ? 18 : 2;
@@ -9929,7 +9995,10 @@
           } else if (next === 'scratch_furn') {
             cat.state = 'scratch_furn';
             cat.stateTimer = rand(4.5, 7.2);
-            cat.dir = cat.scratchTarget === 'sofa' ? -1 : 1;
+            const spScr = cat.spotId ? C.SPOTS[cat.spotId] : null;
+            cat.dir = (spScr && Number.isFinite(spScr.scratchDir))
+              ? spScr.scratchDir
+              : ((cat.scratchTarget === 'sofa' || cat.scratchTarget === 'cactus') ? -1 : 1);
             Audio.scratch();
           } else if (next === 'wait_queue') {
             cat.state = 'wait_queue';
@@ -10191,7 +10260,10 @@
             } else if (fg.nextState === 'scratch_furn') {
               cat.state = 'scratch_furn';
               cat.stateTimer = rand(4.5, 7.2);
-              cat.dir = cat.scratchTarget === 'sofa' ? -1 : 1;
+              const spScr = cat.spotId ? C.SPOTS[cat.spotId] : null;
+              cat.dir = (spScr && Number.isFinite(spScr.scratchDir))
+                ? spScr.scratchDir
+                : ((cat.scratchTarget === 'sofa' || cat.scratchTarget === 'cactus') ? -1 : 1);
               Audio.scratch();
             } else if (fg.nextState === 'play_piano') {
               cat.state = 'play_piano';
@@ -11194,13 +11266,16 @@
       }
 
       if (cat.state === 'scratch_furn') {
-        // 🐾 站立抓挠沙发/猫爬架/窗帘/窗纱磨爪：掉出碎屑颗粒 + 消耗对应耐久度！
+        // 🐾 站立抓挠沙发/猫爬架/仙人掌猫抓柱/窗帘/窗纱磨爪：严格面向被抓物体 + 掉碎屑 + 真实消耗对应耐久度！
         cat.stateTimer -= dt;
         cat.mood = clamp(cat.mood + 2.5 * dt, 0, 100);
         const target = (cat.scratchTarget === 'cactus' || cat.scratchTarget === 'tree' || cat.scratchTarget === 'curtain' || cat.scratchTarget === 'screen')
           ? cat.scratchTarget
           : 'sofa';
-        cat.dir = target === 'sofa' ? -1 : 1;
+        const spScr = cat.spotId ? C.SPOTS[cat.spotId] : null;
+        cat.dir = (spScr && Number.isFinite(spScr.scratchDir))
+          ? spScr.scratchDir
+          : ((target === 'sofa' || target === 'cactus') ? -1 : 1);
 
         // 🛡️ 如果猫试图抓高清隐形金刚网：纹丝不动零损耗，震麻小爪爪后乖乖放弃！
         if (target === 'screen' && this.isSteelScreen && this.isSteelScreen()) {
@@ -11211,28 +11286,29 @@
           return;
         }
 
-        const curDurVal = (target !== 'cactus' && this.durability && typeof this.durability[target] === 'number' && Number.isFinite(this.durability[target]))
+        const prev = (this.durability && typeof this.durability[target] === 'number' && Number.isFinite(this.durability[target]))
           ? this.durability[target]
           : 100;
-        const prev = target === 'cactus' ? 100 : curDurVal;
         const hasFurnShield = Boolean(this.buffs && (this.buffs.furnShield || 0) > 0);
-        if (target !== 'cactus' && !hasFurnShield) {
+        if (!hasFurnShield) {
           const clawMult = this.clawTrimTimer > 0 ? 0.25 : 1.0;
           const baseRate = target === 'screen'
             ? 3.2
             : target === 'curtain'
               ? 2.4
-              : (target === 'sofa' ? (this.furniture.cactusScratcher ? 1.1 : 2.6) : 1.1);
+              : target === 'cactus'
+                ? 2.0
+                : (target === 'sofa' ? (this.furniture.cactusScratcher ? 1.1 : 2.6) : 1.1);
           this.durability[target] = Math.max(0, prev - baseRate * clawMult * dt);
         }
         cat.scratchFxCd = (cat.scratchFxCd || 0) - dt;
         if (cat.scratchFxCd <= 0) {
           cat.scratchFxCd = 0.45;
           Audio.scratch();
-          const pColor = target === 'sofa' ? '#f29e86' : target === 'curtain' ? '#fff3d6' : target === 'screen' ? '#ffffff' : '#e6ccb2';
+          const pColor = target === 'sofa' ? '#f29e86' : target === 'curtain' ? '#fff3d6' : target === 'screen' ? '#ffffff' : target === 'cactus' ? '#74c69d' : '#e6ccb2';
           this.particles.push({
             type: 'kibble',
-            x: cat.x + (target === 'sofa' ? 0 : 10),
+            x: cat.x + (cat.dir < 0 ? 1 : 10),
             y: cat.y - (cat.z || 0) - 2,
             vx: rand(-10, 10),
             vy: rand(-18, -6),
@@ -11248,8 +11324,12 @@
           this.spawnFloatingText(cat.x + 6, cat.y - cat.z - 12, '🪟 窗帘被抓出大破洞啦!', '#ff5e7e');
           this.toast(`🪟 ${cat.name} 把客厅窗帘抓破啦！点窗帘或去商店「🔧 修补」缝补翻新吧~`);
           this._notifyUI();
-        } else if (target !== 'cactus' && prev >= 55 && this.durability[target] < 55) {
-          const nameMap = { sofa: '沙发', tree: '猫爬架', curtain: '窗帘', screen: '普通纱窗' };
+        } else if (target === 'cactus' && prev > 20 && this.durability.cactus <= 20) {
+          this.spawnFloatingText(cat.x + 6, cat.y - cat.z - 12, '🌵 仙人掌抓柱被抓烂啦!', '#ff5e7e');
+          this.toast(`🌵 ${cat.name} 把仙人掌猫抓柱磨得破破烂烂啦！点仙人掌或去商店「🔧 修补」翻新吧~`);
+          this._notifyUI();
+        } else if (prev >= 55 && this.durability[target] < 55) {
+          const nameMap = { sofa: '沙发', tree: '猫爬架', cactus: '仙人掌猫抓柱', curtain: '窗帘', screen: '普通纱窗' };
           const fname = nameMap[target] || '家具';
           this.spawnFloatingText(cat.x + 5, cat.y - (cat.z || 0) - 12, `🐾 ${fname}被抓起毛啦!`, '#ff8fab');
           this.toast(`🐾 ${cat.name} 把${fname}抓出破损痕迹了！可去商店「🔧 修补」翻新~`);

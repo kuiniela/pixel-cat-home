@@ -2294,6 +2294,15 @@
           { key: 'bed',     icon: '🛏️', name: '珊瑚绒大床', dur: Math.round((game.durability && game.durability.bed) ?? 100), cost: 15 },
           { key: 'curtain', icon: curCurtainInfo.icon || '🪟', name: `客厅窗帘（${curCurtainInfo.name}）`, dur: Math.round((game.durability && typeof game.durability.curtain === 'number') ? game.durability.curtain : 100), cost: 15 },
         ];
+        if (game.furniture && game.furniture.cactusScratcher) {
+          rows.push({
+            key: 'cactus',
+            icon: '🌵',
+            name: '仙人掌猫抓柱',
+            dur: Math.round((game.durability && typeof game.durability.cactus === 'number') ? game.durability.cactus : 100),
+            cost: 15,
+          });
+        }
         if (game.isNylonScreen && game.isNylonScreen()) {
           const sInfo = game.getScreenMeta ? game.getScreenMeta() : { name: '普通防蚊纱窗', icon: '🕸️' };
           rows.push({
@@ -2306,7 +2315,7 @@
         }
         const repAll = game.getRepairAllSummary ? game.getRepairAllSummary() : { count: 0, totalCost: 0, items: [] };
         return `
-          <p class="modal-tip">🔧 <strong>修补与翻新专线</strong>：猫猫磨爪会磨损沙发、大床、猫爬架、窗帘与普通纱窗！也可去「🎒 道具」买防抓喷雾保护家具~</p>
+          <p class="modal-tip">🔧 <strong>修补与翻新专线</strong>：猫猫磨爪会真实磨损沙发、大床、猫爬架、仙人掌猫抓柱、窗帘与普通纱窗！也可去「🎒 道具」买防抓喷雾保护家具~</p>
           <div class="card-list">
             <div class="card-item" style="border:1px solid rgba(255,209,102,0.55);background:rgba(255,209,102,0.08)">
               <div class="card-left">
