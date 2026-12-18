@@ -959,6 +959,30 @@
         }
       }
 
+      // === 地板脏污 / 泥爪印 / 家具底积灰（可用 🧼 洗脱一体机 或 🤖 扫地机器人清理！） ===
+      for (const st of game.floorStains || []) {
+        const sx = Math.round(st.x);
+        const sy = Math.round(st.y);
+        if (st.kind === 'paw') {
+          // 泥爪印
+          this.px(sx + 1, sy + 1, 4, 2, 'rgba(92, 58, 33, 0.72)');
+          this.px(sx, sy, 1, 1, 'rgba(92, 58, 33, 0.72)');
+          this.px(sx + 2, sy - 1, 1, 1, 'rgba(92, 58, 33, 0.72)');
+          this.px(sx + 4, sy, 1, 1, 'rgba(92, 58, 33, 0.72)');
+        } else if (st.kind === 'spill') {
+          // 奶渍/水渍小污点
+          this.px(sx, sy, 6, 3, 'rgba(130, 110, 88, 0.48)');
+          this.px(sx + 1, sy - 1, 4, 1, 'rgba(130, 110, 88, 0.42)');
+          this.px(sx + 2, sy + 1, 2, 1, 'rgba(255, 250, 240, 0.45)');
+        } else {
+          // 家具底/墙角小灰团
+          this.px(sx, sy + 2, 7, 1, 'rgba(30, 22, 18, 0.25)');
+          this.px(sx + 1, sy, 5, 2, '#9a9690');
+          this.px(sx, sy + 1, 7, 1, '#7c7872');
+          this.px(sx + 2, sy, 2, 1, '#bdb9b2');
+        }
+      }
+
       // === 猫砂盆底盘（支持基础盆 + 所有加购额外猫砂盆，仅绘制实际摆放中的盆，并独立显示各自余砂量！） ===
       const drawLitterBaseAt = (lx2, ly2, boxUid) => {
         const litPct = game.getBoxLitter ? game.getBoxLitter(boxUid) : (Number.isFinite(game.litter) ? game.litter : 100);
@@ -4974,6 +4998,76 @@
       }
     }
 
+    /** 🤖 智能扫地机器人（全屋自动吸毛洗污 + 猫咪可跳上去兜风！） */
+    drawRobotVac(game, t) {
+      const v = game.robotVac;
+      if (!v) return;
+      const vx = Math.round(v.x);
+      const vy = Math.round(v.y);
+      const active = Boolean(v.active);
+      // 柔和贴地投影
+      this.px(vx - 7, vy + 3, 14, 2, 'rgba(30, 18, 12, 0.28)');
+      // 旋转小边刷（开机时高速扫尘！）
+      if (active) {
+        const sw = Math.floor(t * 14) % 2;
+        this.px(vx - 9, vy + 1 + sw, 2, 1, '#72efdd');
+        this.px(vx + 7, vy + 2 - sw, 2, 1, '#72efdd');
+      }
+      // 底部深灰防撞圈 + 机身侧边
+      this.px(vx - 7, vy + 1, 14, 3, '#343a40');
+      this.px(vx - 6, vy + 3, 12, 1, '#212529');
+      // 顶部银白圆盘机身
+      this.px(vx - 7, vy - 1, 14, 3, '#dee2e6');
+      this.px(vx - 5, vy - 2, 10, 4, '#f8f9fa');
+      // 激光导航雷达小圆顶 + 状态 LED 灯环
+      this.px(vx - 2, vy - 2, 4, 2, '#adb5bd');
+      const ledColor = active
+        ? (Math.floor(t * 4) % 2 === 0 ? '#00f5d4' : '#72efdd')
+        : '#ffb703';
+      this.px(vx - 1, vy - 2, 2, 1, ledColor);
+      // 方向前进小指示灯
+      const fOff = (v.dir || 1) >= 0 ? 4 : -5;
+      this.px(vx + fOff, vy, 1, 1, active ? '#48cae4' : '#6c757d');
+    }
+
+    /** 🧼 无线洗脱一体机手持拖拽刷头（可探进沙发底/床底/桌底清理脏污和浮毛！） */
+    drawMopTool(game, t) {
+      if (!game.mopMode || !game.mopPos) return;
+      const mx = Math.round(game.mopPos.x);
+      const my = Math.round(game.mopPos.y);
+      const scrubbing = Boolean(game.mopPos.active);
+      const vib = scrubbing ? (Math.floor(t * 24) % 2) : 0;
+
+      // 洗地水雾光晕（伸进家具底或拖拽擦地时格外清晰！）
+      if (scrubbing) {
+        this.ctx.fillStyle = 'rgba(114, 239, 221, 0.24)';
+        this.ctx.beginPath();
+        this.ctx.arc(mx, my + 1, 11, 0, Math.PI * 2);
+        this.ctx.fill();
+      }
+
+      // 底部高速滚刷头
+      this.px(mx - 8, my + 2, 16, 2, 'rgba(30, 18, 12, 0.24)');
+      this.px(mx - 8, my - 1, 16, 4, '#2b3340');
+      this.px(mx - 7, my, 14, 2, scrubbing ? (vib ? '#48cae4' : '#90e0ef') : '#adb5bd');
+      // 滚刷保护白盖
+      this.px(mx - 7, my - 2, 14, 2, '#f8f9fa');
+      this.px(mx - 2, my - 2, 4, 1, '#00b4d8');
+
+      // 斜向上延伸的净水箱机身 + 无线手持杆（伸进沙发底时只露出倾斜长杆与水箱！）
+      for (let i = 0; i < 16; i++) {
+        const pxX = mx + Math.round(i * 0.45);
+        const pxY = my - 3 - i;
+        this.px(pxX, pxY, 2, 2, i >= 3 && i <= 10 ? '#48cae4' : '#e9ecef');
+        if (i >= 4 && i <= 9) {
+          this.px(pxX - 1, pxY, 1, 1, '#caf0f8');
+        }
+      }
+      // 顶部握把
+      this.px(mx + 6, my - 21, 5, 2, '#2b3340');
+      this.px(mx + 7, my - 20, 2, 1, '#00f5d4');
+    }
+
     /** 💨 长期关窗低新风度时，屋内空气中缓慢飘散的猫毛絮与微尘粒子 */
     drawLowFreshAirMotes(game, t) {
       const air = Number.isFinite(game.freshAir) ? game.freshAir : 92;
@@ -5108,6 +5202,9 @@
           : (game.rcMouse.y + 2);
         queue.push({ sortY: mSortY, z: game.rcMouse.z || 0, draw: () => this.drawRcMouse(game, t) });
       }
+      if (game.furniture && game.furniture.robotVac && game.robotVac) {
+        queue.push({ sortY: game.robotVac.y + 4, z: 0, draw: () => this.drawRobotVac(game, t) });
+      }
       if (Array.isArray(game.indoorCritters)) {
         for (const cr of game.indoorCritters) {
           queue.push({
@@ -5143,6 +5240,8 @@
         const pDepth = getPerchDepth(cat.spotId);
         if (cat.state === 'hide_under') {
           cSortY = (cat.spotId === 'underBed' || String(cat.spotId || '').endsWith('_underBed')) ? 115 : 113;
+        } else if (cat.state === 'ride_vac' && game.robotVac) {
+          cSortY = game.robotVac.y + 5.2;
         } else if (cat.state === 'peek_behind') {
           cSortY = Number.isFinite(cat.peekSortY) ? cat.peekSortY : (cat.y + 4);
         } else if (cat.state !== 'jump' && cat.state !== 'jump_slip' && cat.state !== 'jump_fall' && pDepth !== null) {
@@ -5172,6 +5271,7 @@
       this.drawLowFreshAirMotes(game, t);
       this.drawParticles(game);
       this.drawWand(game, t);
+      this.drawMopTool(game, t);
 
       if (game.editMode) {
         this.drawEditOverlay(game, t);
@@ -5535,6 +5635,49 @@
       p(12, 7, 8, 6, '#adb5bd'); p(14, 5, 4, 4, '#e9ecef'); p(15, 11, 2, 4, '#495057');
       p(8, 15, 6, 11, '#ff758f'); p(18, 15, 6, 11, '#ff758f');
       p(10, 17, 2, 6, '#fffdf7'); p(20, 17, 2, 6, '#fffdf7');
+    } else if (iconKey === 'air_freshener') {
+      // 🌿 森林空气清新剂
+      p(12, 6, 8, 4, '#ffffff'); p(18, 7, 4, 2, '#95d5b2');
+      p(10, 10, 12, 16, '#52b788'); p(11, 11, 10, 14, '#74c69d');
+      p(13, 14, 6, 6, '#ffffff'); p(14, 15, 4, 4, '#2d6a4f');
+      p(23, 5, 2, 1, '#caf0f8'); p(25, 7, 2, 1, '#caf0f8'); p(24, 9, 2, 1, '#90e0ef');
+    } else if (iconKey === 'bug_spray') {
+      // 🛡️ 宠物安全驱虫喷雾
+      p(12, 6, 8, 4, '#f8f9fa'); p(19, 7, 4, 2, '#ffd166');
+      p(10, 10, 12, 16, '#0096c7'); p(11, 11, 10, 14, '#48cae4');
+      p(13, 13, 6, 7, '#ffffff'); p(14, 14, 4, 4, '#00b4d8'); p(15, 18, 2, 2, '#00b4d8');
+      p(24, 6, 2, 2, '#ffd166'); p(26, 9, 2, 1, '#caf0f8');
+    } else if (iconKey === 'scratch_shield') {
+      // ✨ 家具防抓保护喷雾
+      p(12, 6, 8, 4, '#fffdf7'); p(19, 7, 3, 2, '#ff8fab');
+      p(10, 10, 12, 16, '#f4a261'); p(11, 11, 10, 14, '#ffd166');
+      p(13, 14, 6, 6, '#fffdf7'); p(15, 15, 2, 4, '#e76f51'); p(14, 16, 4, 2, '#e76f51');
+      p(23, 5, 2, 2, '#fff3b0'); p(25, 8, 2, 2, '#ffe6a7');
+    } else if (iconKey === 'peace_pheromone') {
+      // 💜 费洛蒙情绪安抚器
+      p(12, 5, 2, 4, '#adb5bd'); p(18, 5, 2, 4, '#adb5bd');
+      p(8, 9, 16, 17, '#7b2cbf'); p(10, 11, 12, 13, '#9d4edd');
+      p(12, 14, 8, 6, '#ff8fab'); p(14, 20, 4, 2, '#ff8fab');
+      p(13, 15, 2, 2, '#ffc2d1');
+    } else if (iconKey === 'lucky_bell') {
+      // 🔔 招财幸运挂铃
+      p(11, 5, 10, 4, '#e63946'); p(9, 7, 4, 3, '#ff5e7e'); p(19, 7, 4, 3, '#ff5e7e');
+      p(9, 10, 14, 13, '#ffd166'); p(11, 9, 10, 15, '#ffd166');
+      p(11, 12, 3, 4, '#fff3b0'); p(10, 17, 12, 2, '#d4822a');
+      p(14, 18, 4, 4, '#5c3a21');
+    } else if (iconKey === 'wet_dry_vac') {
+      // 🧼 无线洗脱一体机
+      p(19, 4, 5, 2, '#2b3340'); p(17, 6, 3, 7, '#e9ecef');
+      p(14, 10, 5, 11, '#48cae4'); p(15, 11, 2, 8, '#caf0f8');
+      p(7, 21, 18, 5, '#2b3340'); p(8, 20, 16, 2, '#f8f9fa');
+      p(9, 23, 14, 2, '#72efdd'); p(5, 24, 2, 1, '#90e0ef'); p(25, 24, 2, 1, '#90e0ef');
+    } else if (iconKey === 'robot_vac') {
+      // 🤖 智能扫地机器人
+      p(5, 13, 22, 10, '#343a40'); p(6, 10, 20, 11, '#dee2e6');
+      p(8, 9, 16, 11, '#f8f9fa');
+      p(11, 12, 10, 5, '#00f5d4'); p(13, 13, 6, 3, '#adb5bd');
+      p(15, 14, 2, 1, '#ffffff');
+      p(3, 19, 3, 2, '#72efdd'); p(26, 19, 3, 2, '#72efdd');
     }
   };
 

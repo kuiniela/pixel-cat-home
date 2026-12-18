@@ -32,6 +32,7 @@
         hairballGel: 0, catMeds: 0, freezeDried: 0, catSlotCards: 0,
         catCan: 0, catStrip: 0, shrimp: 0, beef: 0, goatMilk: 0,
         lemon: 0, chili: 0, petWipes: 0,
+        airFreshener: 0, bugSpray: 0, scratchShield: 0, peacePheromone: 0, luckyBell: 0,
       };
       this.furniture = {
         fishTank: false,
@@ -39,6 +40,8 @@
         waterFountain: false,
         petBrush: false,
         nailClipper: false,
+        wetDryVac: false,
+        robotVac: false,
         creamSofa: false,
         starLamp: false,
         cozyBed: false,
@@ -124,7 +127,27 @@
       this.litterLevels = { base: C.LITTER_MAX };
       this.poops = [];
       this.furballs = [];
+      this.floorStains = [];
       this.shedTimer = 75;
+      this.stainTimer = 52;
+      this.buffs = { airFresh: 0, bugShield: 0, furnShield: 0, pheromone: 0, coinBoost: 0 };
+      this.mopMode = false;
+      this.mopPos = { x: 72, y: 144, active: false };
+      this.mopSparkleCd = 0;
+      this.robotVac = {
+        active: false,
+        x: 68,
+        y: 152,
+        vx: 22,
+        vy: 10,
+        targetX: 98,
+        targetY: 146,
+        retargetCd: 0,
+        riderCatId: null,
+        rideTimer: 0,
+        rideCd: 5,
+        cleanCd: 0,
+      };
       this.windowBird = null;
       this.birdCooldown = 36;
       this.cats = [];
@@ -1102,7 +1125,7 @@
       return false;
     }
 
-    /** ✨ 一键智能摆好：按功能分区（靠墙休息区 / 右侧吃喝区 / 角落如厕区 / 宽敞玩乐地毯区）与已扩建厅数自动整齐无重叠摆放！ */
+    /** ✨ 一键智能摆好：根据当前房屋宽度（1/2/3 厅）均衡分布全屋家具，绝不挤在最左边，按功能分区整齐无重叠！ */
     smartAutoArrangeFurniture() {
       const defs = C.DEFAULT_FURNITURE_LAYOUT || {};
       const worldW = this.getWorldWidth();
@@ -1117,6 +1140,18 @@
 
       const placedWall = [];
       const placedFloor = [];
+      const wingWallLoad = new Array(wings).fill(0);
+      const wingFloorLoad = new Array(wings).fill(0);
+
+      const pickLightestWing = (loads, prefWing = null) => {
+        if (prefWing !== null && prefWing < wings && loads[prefWing] <= Math.min(...loads) + 1) return prefWing;
+        let best = 0;
+        for (let i = 1; i < wings; i++) {
+          if (loads[i] < loads[best]) best = i;
+        }
+        return best;
+      };
+
       const overlaps = (list, x, y, w, h, pad = 2) => list.some((r) => (
         x < r.x + r.w + pad && x + w + pad > r.x && y < r.y + r.h + pad && y + h + pad > r.y
       ));
@@ -1135,11 +1170,11 @@
         return { x: cx, y: cy, w: d.w, h: d.h };
       };
 
-      const findFreeSpot = (list, prefX, prefY, w, h, minX, maxX, minY, maxY, stepX = 8, stepY = 10) => {
+      const findFreeSpot = (list, prefX, prefY, w, h, minX, maxX, minY, maxY, stepX = 6, stepY = 8) => {
         const cx0 = clamp(prefX, minX, Math.max(minX, maxX - w));
         const cy0 = clamp(prefY, minY, Math.max(minY, maxY - h));
         if (!overlaps(list, cx0, cy0, w, h, 2)) return { x: cx0, y: cy0 };
-        let best = { x: cx0, y: cy0 };
+        let best = null;
         let bestDist = 1e9;
         for (let y = minY; y <= maxY - h; y += stepY) {
           for (let x = minX; x <= maxX - w; x += stepX) {
@@ -1149,84 +1184,115 @@
             }
           }
         }
-        return best;
+        if (best) return best;
+        // 实在放不下再放宽到全屋找空位
+        for (let y = minY; y <= maxY - h; y += stepY) {
+          for (let x = 4; x <= worldW - w - 4; x += stepX) {
+            if (!overlaps(list, x, y, w, h, 1)) {
+              const dd = dist(x, y, cx0, cy0);
+              if (dd < bestDist) { bestDist = dd; best = { x, y }; }
+            }
+          }
+        }
+        return best || { x: cx0, y: cy0 };
       };
 
-      // 1) 靠墙与高空家具（空调 / 猫爬架 / 书架 / 吊篮 / 暖灯 / 沙发 / 大床）
-      const wallOrder = ['airCon', 'catTree', 'bookshelf', 'hammockPod', 'lamp', 'sofa', 'cozyBed'];
-      const kindIdx = {};
+      // 1) 靠墙与高空家具：按已解锁厅数均衡分区（1厅全居中，2~3厅自动把大床/书架/吊篮/加购爬架沙发均匀铺进侧厅与露台！）
+      const wallPrefWing = {
+        sofa: 0, lamp: 0, catTree: 0, airCon: 0,
+        cozyBed: wings >= 2 ? 1 : 0,
+        bookshelf: wings >= 2 ? 1 : 0,
+        hammockPod: wings >= 3 ? 2 : (wings >= 2 ? 1 : 0),
+      };
+      const wallOrder = ['airCon', 'sofa', 'cozyBed', 'catTree', 'bookshelf', 'hammockPod', 'lamp'];
+      const kindCount = {};
       for (const k of wallOrder) {
         const group = all.filter((f) => f.kind === k);
         for (const f of group) {
-          const idx = kindIdx[k] || 0;
-          kindIdx[k] = idx + 1;
-          const wb = wingBounds[idx % wings];
+          const idx = kindCount[k] || 0;
+          kindCount[k] = idx + 1;
+          const wIdx = idx === 0
+            ? pickLightestWing(wingWallLoad, wallPrefWing[k] ?? 0)
+            : pickLightestWing(wingWallLoad, (wallPrefWing[k] + idx) % wings);
+          wingWallLoad[wIdx] += 1;
+          const wb = wingBounds[wIdx];
           const d = defs[k];
-          let px = wb.x0 + 4, py = d.y;
+          let px = wb.x0 + 6, py = d.y;
           if (k === 'airCon') { px = wb.x1 - d.w - 4; py = 10; }
           else if (k === 'catTree') { px = wb.x1 - d.w - 4; py = 40; }
-          else if (k === 'bookshelf') { px = wb.x0 + 2; py = 42; }
-          else if (k === 'hammockPod') { px = wb.x0 + 24; py = 46; }
-          else if (k === 'lamp') { px = wb.x0 + 50; py = 63; }
-          else if (k === 'sofa') { px = wb.x0 + 4; py = 84; }
-          else if (k === 'cozyBed') { px = wb.x0 + 54; py = 86; }
+          else if (k === 'bookshelf') { px = wb.x0 + 4; py = 42; }
+          else if (k === 'hammockPod') { px = wb.x0 + 26; py = 46; }
+          else if (k === 'lamp') { px = Math.round((wb.x0 + wb.x1) * 0.5) - 6; py = 63; }
+          else if (k === 'sofa') { px = wb.x0 + 6; py = 84; }
+          else if (k === 'cozyBed') { px = Math.round((wb.x0 + wb.x1 - d.w) * 0.5); py = 86; }
           const pos = (k === 'airCon' || k === 'lamp')
             ? { x: clamp(px, wb.x0, wb.x1 - d.w), y: py }
-            : findFreeSpot(placedWall, px, py, d.w, d.h, 2, worldW - 2, Math.max(8, py - 4), Math.min(114, py + 4), 6, 4);
+            : findFreeSpot(placedWall, px, py, d.w, d.h, wb.x0, wb.x1, Math.max(8, py - 4), Math.min(114, py + 4), 5, 4);
           placedWall.push(applyPos(f, pos.x, pos.y));
         }
       }
 
-      // 2) 地毯优先铺在各厅中心地板（不阻挡其他地板家具落位！）
+      // 2) 地毯优先均匀铺在各厅中心地板！
       const rugs = all.filter((f) => f.kind === 'rug');
       rugs.forEach((f, idx) => {
         const wb = wingBounds[idx % wings];
         const d = defs.rug;
-        applyPos(f, Math.round((wb.x0 + wb.x1 - d.w) * 0.5) - 6, 136);
+        applyPos(f, Math.round((wb.x0 + wb.x1 - d.w) * 0.5), 138);
       });
 
-      // 3) 吃喝区（右侧整洁干饭饮水角）与 如厕区（右下角远离饭盆！）
-      const diningSlots = [
-        { x: 112, y: 120 }, { x: 92, y: 118 }, { x: 112, y: 146 }, { x: 92, y: 146 },
-        { x: 214, y: 122 }, { x: 194, y: 120 }, { x: 214, y: 148 }, { x: 194, y: 148 },
-        { x: 310, y: 122 }, { x: 290, y: 120 }, { x: 310, y: 148 }, { x: 290, y: 148 },
-      ].filter((s) => s.x <= worldW - 18);
-      const diningKinds = ['foodBowl', 'autoFeeder', 'waterBowl', 'waterFountain', 'catGrass'];
-      let dSlotIdx = 0;
-      for (const k of diningKinds) {
-        for (const f of all.filter((x) => x.kind === k)) {
-          const d = defs[k];
-          const pref = diningSlots[dSlotIdx % diningSlots.length] || { x: worldW - 26, y: 124 };
-          dSlotIdx++;
-          const pos = findFreeSpot(placedFloor, pref.x, pref.y, d.w, d.h, 6, worldW - 4, 114, 166, 8, 8);
+      // 3) 吃喝区与如厕区按厅均衡分布（普通碗盆在主厅、智能喂食器/饮水机/智能猫砂机与加购件自动匀进新厅！）
+      const diningGroups = [
+        { kind: 'foodBowl',      prefW: 0, ry: 122 },
+        { kind: 'waterBowl',     prefW: 0, ry: 148 },
+        { kind: 'autoFeeder',    prefW: wings >= 2 ? 1 : 0, ry: 120 },
+        { kind: 'waterFountain', prefW: wings >= 2 ? 1 : 0, ry: 148 },
+        { kind: 'catGrass',      prefW: wings >= 3 ? 2 : (wings >= 2 ? 1 : 0), ry: 158 },
+      ];
+      for (const dg of diningGroups) {
+        const items = all.filter((x) => x.kind === dg.kind);
+        items.forEach((f, idx) => {
+          const wIdx = idx === 0 ? dg.prefW : pickLightestWing(wingFloorLoad, (dg.prefW + idx) % wings);
+          wingFloorLoad[wIdx] += 1;
+          const wb = wingBounds[wIdx];
+          const d = defs[dg.kind];
+          const prefX = wb.x1 - d.w - 6;
+          const pos = findFreeSpot(placedFloor, prefX, dg.ry, d.w, d.h, wb.x0 + 4, wb.x1 - 2, 114, 166, 6, 8);
           placedFloor.push(applyPos(f, pos.x, pos.y));
-        }
+        });
       }
 
-      const litterKinds = ['litterBox', 'smartLitter'];
-      let lIdx = 0;
-      for (const k of litterKinds) {
-        for (const f of all.filter((x) => x.kind === k)) {
-          const d = defs[k];
-          const wb = wingBounds[lIdx % wings];
-          const prefX = lIdx % 2 === 0 ? (wb.x1 - d.w - 4) : (wb.x1 - d.w - 32);
-          lIdx++;
-          const pos = findFreeSpot(placedFloor, prefX, 174, d.w, d.h, 4, worldW - 4, 168, C.HEIGHT - 2, 6, 4);
+      const litterGroups = [
+        { kind: 'litterBox',   prefW: 0 },
+        { kind: 'smartLitter', prefW: wings >= 2 ? 1 : 0 },
+      ];
+      for (const lg of litterGroups) {
+        const items = all.filter((x) => x.kind === lg.kind);
+        items.forEach((f, idx) => {
+          const wIdx = idx === 0 ? lg.prefW : pickLightestWing(wingFloorLoad, (lg.prefW + idx) % wings);
+          wingFloorLoad[wIdx] += 1;
+          const wb = wingBounds[wIdx];
+          const d = defs[lg.kind];
+          const prefX = wb.x1 - d.w - 4;
+          const pos = findFreeSpot(placedFloor, prefX, 174, d.w, d.h, wb.x0 + 4, wb.x1 - 2, 168, C.HEIGHT - 2, 6, 4);
           placedFloor.push(applyPos(f, pos.x, pos.y));
-        }
+        });
       }
 
-      // 4) 休闲与娱乐家具（均匀错落分布到所有已解锁房间，绝不扎堆重叠！）
+      // 4) 休闲娱乐家具严格按「最空房间优先」均匀洒满全屋每个厅，彻底告别全挤在最左边！
       const playKinds = ['fishTank', 'table', 'catWheel', 'cactusScratcher', 'retroTv', 'miniPiano', 'cardboardBox', 'catTent', 'heater', 'plantStand'];
-      let pIdx = 0;
+      const wingRowCursor = new Array(wings).fill(0);
       for (const k of playKinds) {
         for (const f of all.filter((x) => x.kind === k)) {
+          const wIdx = pickLightestWing(wingFloorLoad);
+          wingFloorLoad[wIdx] += 1;
+          const wb = wingBounds[wIdx];
           const d = defs[k];
-          const wb = wingBounds[pIdx % wings];
-          const rowY = (pIdx % 3 === 0) ? 118 : (pIdx % 3 === 1 ? 146 : 170);
-          const colX = wb.x0 + 4 + ((Math.floor(pIdx / wings) % 3) * 28);
-          pIdx++;
-          const pos = findFreeSpot(placedFloor, colX, rowY, d.w, d.h, 4, worldW - 4, 112, C.HEIGHT - 2, 8, 8);
+          const slotIdx = wingRowCursor[wIdx]++;
+          const rows = [118, 146, 172];
+          const prefY = rows[slotIdx % rows.length];
+          const span = Math.max(20, (wb.x1 - wb.x0) - d.w - 10);
+          const prefX = wb.x0 + 6 + Math.round(((Math.floor(slotIdx / 3) * 0.5 + (slotIdx % 2) * 0.35) % 0.85) * span);
+          const pos = findFreeSpot(placedFloor, prefX, prefY, d.w, d.h, wb.x0 + 2, wb.x1 - 2, 114, C.HEIGHT - 2, 6, 8);
           placedFloor.push(applyPos(f, pos.x, pos.y));
         }
       }
@@ -1241,7 +1307,7 @@
       if (Audio.furnPlace) Audio.furnPlace();
       else Audio.click();
       this._spawnSparkles(this.cameraX + 72, 132, 14);
-      this.toast('✨ 已一键智能摆好全屋家具！满意点「✅ 完成」保存，不满意点「❌ 取消」撤回~');
+      this.toast(`✨ 已按当前 ${wings} 厅空间均匀智能摆好全屋家具！满意点「✅ 完成」保存，不满意点「❌ 取消」撤回~`);
       this._notifyUI();
     }
 
@@ -1315,12 +1381,13 @@
 
     unlockAllTestFurniture() {
       const keys = [
-        'fishTank', 'castleTree', 'waterFountain', 'petBrush', 'nailClipper', 'creamSofa',
+        'fishTank', 'castleTree', 'waterFountain', 'petBrush', 'nailClipper', 'wetDryVac', 'robotVac', 'creamSofa',
         'starLamp', 'cozyBed', 'heater', 'airCon', 'rcMouse', 'sphynxSweater',
         'table', 'bookshelf', 'cactusScratcher', 'catWheel', 'catGrass', 'hammockPod',
         'retroTv', 'miniPiano', 'plantStand', 'autoFeeder', 'smartLitter', 'catTent',
       ];
       for (const k of keys) this.furniture[k] = true;
+      this.robotVac.active = true;
       if (!this.outfitInventory) this.outfitInventory = {};
       for (const oid of Object.keys(C.CAT_OUTFITS || {})) {
         this.outfitInventory[oid] = Math.max(2, this.outfitInventory[oid] || 0);
@@ -1522,13 +1589,14 @@
             hairballGel: 0, catMeds: 0, freezeDried: 0, catSlotCards: 0,
             catCan: 0, catStrip: 0, shrimp: 0, beef: 0, goatMilk: 0,
             lemon: 0, chili: 0, petWipes: 0,
+            airFreshener: 0, bugSpray: 0, scratchShield: 0, peacePheromone: 0, luckyBell: 0,
           },
           save.inventory || {}
         );
         this.furniture = Object.assign(
           {
             fishTank: false, castleTree: false, waterFountain: false,
-            petBrush: false, nailClipper: false, creamSofa: false, starLamp: false,
+            petBrush: false, nailClipper: false, wetDryVac: false, robotVac: false, creamSofa: false, starLamp: false,
             cozyBed: false, heater: false, airCon: false, rcMouse: false, sphynxSweater: false,
             table: false, bookshelf: false, cactusScratcher: false, catWheel: false,
             catGrass: false, hammockPod: false, retroTv: false, miniPiano: false,
@@ -1536,6 +1604,8 @@
           },
           save.furniture || {}
         );
+        this.buffs = Object.assign({ airFresh: 0, bugShield: 0, furnShield: 0, pheromone: 0, coinBoost: 0 }, save.buffs || {});
+        this.robotVac.active = Boolean(this.furniture.robotVac && (save.robotVacActive !== undefined ? save.robotVacActive : true));
         this.ownedOutfits = Array.isArray(save.ownedOutfits) ? save.ownedOutfits.slice() : [];
         this.outfitInventory = (save.outfitInventory && typeof save.outfitInventory === 'object') ? Object.assign({}, save.outfitInventory) : {};
         this.heaterOn = Boolean(save.heaterOn && this.furniture.heater);
@@ -1567,6 +1637,7 @@
         this.syncLitterLevels();
         this.poops = Array.isArray(save.poops) ? save.poops : [];
         this.furballs = Array.isArray(save.furballs) ? save.furballs : [];
+        this.floorStains = Array.isArray(save.floorStains) ? save.floorStains : [];
         this.crownedAlphaId = save.crownedAlphaId || null;
         this.houseLevel = clamp(Number.isFinite(save.houseLevel) ? save.houseLevel : 0, 0, (C.HOUSE_LEVELS ? C.HOUSE_LEVELS.length - 1 : 2));
         this.catSlotExpands = Math.max(0, Number.isFinite(save.catSlotExpands) ? save.catSlotExpands : 0);
@@ -1676,6 +1747,15 @@
         litterLevels: this.litterLevels || { base: C.LITTER_MAX },
         poops: this.poops,
         furballs: this.furballs,
+        floorStains: this.floorStains || [],
+        buffs: {
+          airFresh: Math.round((this.buffs && this.buffs.airFresh) || 0),
+          bugShield: Math.round((this.buffs && this.buffs.bugShield) || 0),
+          furnShield: Math.round((this.buffs && this.buffs.furnShield) || 0),
+          pheromone: Math.round((this.buffs && this.buffs.pheromone) || 0),
+          coinBoost: Math.round((this.buffs && this.buffs.coinBoost) || 0),
+        },
+        robotVacActive: Boolean(this.robotVac && this.robotVac.active),
         crownedAlphaId: this.crownedAlphaId,
         houseLevel: this.houseLevel || 0,
         catSlotExpands: this.catSlotExpands || 0,
@@ -1759,15 +1839,21 @@
         hairballGel: 0, catMeds: 0, freezeDried: 0, catSlotCards: 0,
         catCan: 0, catStrip: 0, shrimp: 0, beef: 0, goatMilk: 0,
         lemon: 0, chili: 0, petWipes: 0,
+        airFreshener: 0, bugSpray: 0, scratchShield: 0, peacePheromone: 0, luckyBell: 0,
       };
       this.furniture = {
         fishTank: false, castleTree: false, waterFountain: false,
-        petBrush: false, nailClipper: false, creamSofa: false, starLamp: false,
+        petBrush: false, nailClipper: false, wetDryVac: false, robotVac: false, creamSofa: false, starLamp: false,
         cozyBed: false, heater: false, airCon: false, rcMouse: false, sphynxSweater: false,
         table: false, bookshelf: false, cactusScratcher: false, catWheel: false,
         catGrass: false, hammockPod: false, retroTv: false, miniPiano: false,
         plantStand: false, autoFeeder: false, smartLitter: false, catTent: false,
       };
+      this.buffs = { airFresh: 0, bugShield: 0, furnShield: 0, pheromone: 0, coinBoost: 0 };
+      this.floorStains = [];
+      this.mopMode = false;
+      this.robotVac.active = false;
+      this.robotVac.riderCatId = null;
       this.ownedOutfits = [];
       this.outfitInventory = {};
       this.heaterOn = false;
@@ -1824,10 +1910,16 @@
 
     // ============ 玩家主动交互 ============
 
+    getCoinMult() {
+      return (this.buffs && (this.buffs.coinBoost || 0) > 0) ? 2 : 1;
+    }
+
     addCoins(amount, fxX = 72, fxY = 95, label = null) {
-      this.coins += amount;
+      const mult = this.getCoinMult();
+      const finalAmt = Math.round(amount * mult);
+      this.coins += finalAmt;
       Audio.coin();
-      this.spawnFloatingText(fxX, fxY, label || `+${amount}`, '#ffd166');
+      this.spawnFloatingText(fxX, fxY, label || (mult > 1 ? `🔔 2× +${finalAmt}` : `+${finalAmt}`), '#ffd166');
       this.save();
       this._notifyUI();
     }
@@ -2198,7 +2290,7 @@
         };
       } else if (item.id === 'cat_slot_expand') {
         this.inventory.catSlotCards = (this.inventory.catSlotCards || 0) + 1;
-        this.toast(`🪪 已购入「猫窝扩容许可」×1 并放入 🎒 背包「🧴 日用」（当前持有 ${this.inventory.catSlotCards} 张）！`);
+        this.toast(`🪪 已购入「猫窝扩容许可」×1 并放入 🎒 背包「🎒 道具」（当前持有 ${this.inventory.catSlotCards} 张）！`);
       } else if (item.id === 'house_expand') {
         this.houseLevel = Math.min(C.HOUSE_LEVELS.length - 1, (this.houseLevel || 0) + 1);
         this.syncFurnitureLayout();
@@ -2277,7 +2369,38 @@
         this.toast('🧥 已购入「无毛猫暖绒毛衣」并存入 🎒 背包「🧴 日用」，天冷自动护暖无毛猫！');
       } else if (item.id === 'rename_card') {
         this.inventory.renameCards = (this.inventory.renameCards || 0) + 1;
-        this.toast(`🏷️ 已购入「猫咪改名卡」×1 并放入 🎒 背包「🧴 日用」（当前持有 ${this.inventory.renameCards} 张）！`);
+        this.toast(`🏷️ 已购入「猫咪改名卡」×1 并放入 🎒 背包「🎒 道具」（当前持有 ${this.inventory.renameCards} 张）！`);
+      } else if (item.id === 'air_freshener') {
+        this.inventory.airFreshener = (this.inventory.airFreshener || 0) + 1;
+        this.toast(`🌿 已购入「森林空气清新剂」×1 并放入 🎒 背包「🎒 道具」（当前 ${this.inventory.airFreshener} 瓶）！`);
+      } else if (item.id === 'bug_spray') {
+        this.inventory.bugSpray = (this.inventory.bugSpray || 0) + 1;
+        this.toast(`🛡️ 已购入「宠物安全驱虫喷雾」×1 并放入 🎒 背包「🎒 道具」（当前 ${this.inventory.bugSpray} 瓶）！`);
+      } else if (item.id === 'scratch_shield') {
+        this.inventory.scratchShield = (this.inventory.scratchShield || 0) + 1;
+        this.toast(`✨ 已购入「家具防抓保护喷雾」×1 并放入 🎒 背包「🎒 道具」（当前 ${this.inventory.scratchShield} 瓶）！`);
+      } else if (item.id === 'peace_pheromone') {
+        this.inventory.peacePheromone = (this.inventory.peacePheromone || 0) + 1;
+        this.toast(`💜 已购入「费洛蒙情绪安抚器」×1 并放入 🎒 背包「🎒 道具」（当前 ${this.inventory.peacePheromone} 个）！`);
+      } else if (item.id === 'lucky_bell') {
+        this.inventory.luckyBell = (this.inventory.luckyBell || 0) + 1;
+        this.toast(`🔔 已购入「招财幸运挂铃」×1 并放入 🎒 背包「🎒 道具」（当前 ${this.inventory.luckyBell} 个）！`);
+      } else if (item.id === 'wet_dry_vac') {
+        this.furniture.wetDryVac = true;
+        if (Audio.water) Audio.water();
+        this._spawnSparkles(this.cameraX + 72, 146, 10);
+        this.toast('🧼 已购入「无线洗脱一体机」！点底部「✨ 梳毛」即可手持拖拽拖地，还能探进沙发/床底深层除毛除污！');
+      } else if (item.id === 'robot_vac') {
+        this.furniture.robotVac = true;
+        this.robotVac.active = true;
+        this.robotVac.x = clamp(this.cameraX + 72, 18, this.getWorldWidth() - 18);
+        this.robotVac.y = 148;
+        this.robotVac.targetX = clamp(this.robotVac.x + 28, 18, this.getWorldWidth() - 18);
+        this.robotVac.targetY = 146;
+        this.robotVac.rideCheckCd = 1.5;
+        this._spawnSparkles(this.robotVac.x, this.robotVac.y, 12);
+        this.spawnFloatingText(this.robotVac.x, this.robotVac.y - 12, '🤖 扫地机器人开工巡逻!', '#72efdd');
+        this.toast('🤖 已购入「智能扫地机器人」并自动开工！它会全屋自动清毛洗污、钻家具底，好奇的猫猫还会跳上去兜风！');
       } else if (item.id === 'freeze_dried') {
         this.inventory.freezeDried = (this.inventory.freezeDried || 0) + 1;
         this.toast(`🍗 已购入「冻干双拼肉粒」×1 并放入背包（当前 ${this.inventory.freezeDried} 份），可在「🥣 喂食」或背包使用！`);
@@ -2488,6 +2611,82 @@
         this._spawnSparkles(this.cameraX + 72, 118, 10);
         this.spawnFloatingText(this.cameraX + 72, 108, `🪪 猫窝扩容! 上限 ${this.getMaxCats()} 只!`, '#72efdd');
         this.toast(`🪪 猫窝扩容许可生效！收容上限已提升至 ${this.getMaxCats()} 只猫猫！`);
+      } else if (invKey === 'airFreshener') {
+        this.inventory.airFreshener -= 1;
+        this.freshAir = 100;
+        if (!this.buffs) this.buffs = { airFresh: 0, bugShield: 0, furnShield: 0, pheromone: 0, coinBoost: 0 };
+        this.buffs.airFresh = Math.max(this.buffs.airFresh || 0, 300);
+        if (Audio.water) Audio.water();
+        else Audio.click();
+        this._spawnSparkles(this.cameraX + 72, 92, 12);
+        this.spawnFloatingText(this.cameraX + 72, 82, '🌿 全屋清新! 新风锁 100% (5分钟)', '#52b788');
+        this.toast('🌿 已喷洒「森林空气清新剂」！新风瞬间回满 100%，接下来 5 分钟关窗也不会掉新风！');
+      } else if (invKey === 'bugSpray') {
+        this.inventory.bugSpray -= 1;
+        if (!this.buffs) this.buffs = { airFresh: 0, bugShield: 0, furnShield: 0, pheromone: 0, coinBoost: 0 };
+        this.buffs.bugShield = Math.max(this.buffs.bugShield || 0, 480);
+        let clearedBugs = 0;
+        if (Array.isArray(this.indoorCritters)) {
+          const kept = [];
+          for (const cr of this.indoorCritters) {
+            if (cr.kind === 'bug' || cr.kind === 'crawler') {
+              clearedBugs += 1;
+              this._spawnSparkles(cr.x + 2, cr.y - (cr.z || 0), 5);
+            } else {
+              kept.push(cr);
+            }
+          }
+          this.indoorCritters = kept;
+          for (const c of this.cats) {
+            if (c.state === 'chase_critter' && !kept.some((k) => k.id === c.chaseCritterId)) {
+              c.chaseCritterId = null;
+              c.state = 'sit';
+              c.stateTimer = 3.5;
+            }
+          }
+        }
+        if (Audio.water) Audio.water();
+        else Audio.click();
+        this._spawnSparkles(this.cameraX + 72, 124, 12);
+        this.spawnFloatingText(this.cameraX + 72, 112, `🛡️ 全屋驱虫护盾 (8分钟)!`, '#72efdd');
+        this.toast(clearedBugs > 0
+          ? `🛡️ 已喷洒驱虫喷雾！瞬间清除 ${clearedBugs} 只害虫，且 8 分钟内绝不会进虫子或生虫！`
+          : '🛡️ 已开启 8 分钟「宠物安全驱虫护盾」，开窗或关窗都 100% 不会进虫/生虫！');
+      } else if (invKey === 'scratchShield') {
+        this.inventory.scratchShield -= 1;
+        if (!this.buffs) this.buffs = { airFresh: 0, bugShield: 0, furnShield: 0, pheromone: 0, coinBoost: 0 };
+        this.buffs.furnShield = Math.max(this.buffs.furnShield || 0, 480);
+        Audio.click();
+        this._spawnSparkles(this.cameraX + 72, 108, 12);
+        this.spawnFloatingText(this.cameraX + 72, 98, '✨ 全屋家具防抓护盾 (8分钟)!', '#ffe6a7');
+        this.toast('✨ 已喷涂「家具防抓保护喷雾」！8 分钟内沙发、猫爬架、窗帘和普通纱窗被磨爪零损耗！');
+      } else if (invKey === 'peacePheromone') {
+        this.inventory.peacePheromone -= 1;
+        if (!this.buffs) this.buffs = { airFresh: 0, bugShield: 0, furnShield: 0, pheromone: 0, coinBoost: 0 };
+        this.buffs.pheromone = Math.max(this.buffs.pheromone || 0, 360);
+        if (this.activeFight) this._breakUpFight();
+        Audio.purr();
+        for (const c of this.cats) {
+          if (c.state === 'at_vet' || c.state === 'escaped') continue;
+          c.mood = clamp(c.mood + 24, 0, 100);
+          if (c.state === 'stress') {
+            c.stressLevel = 0;
+            this._releaseSpot(c);
+            c.state = 'sit';
+            c.stateTimer = 5;
+          }
+          this._spawnHearts(c.x + 6, c.y - c.z - 5, 3);
+        }
+        this.spawnFloatingText(this.cameraX + 72, 104, '💜 费洛蒙安抚! 6分钟零打架!', '#c77dff');
+        this.toast('💜 已插上「费洛蒙情绪安抚器」！全屋猫心情大涨，6 分钟内绝不打架哈气、贴贴率翻倍！');
+      } else if (invKey === 'luckyBell') {
+        this.inventory.luckyBell -= 1;
+        if (!this.buffs) this.buffs = { airFresh: 0, bugShield: 0, furnShield: 0, pheromone: 0, coinBoost: 0 };
+        this.buffs.coinBoost = Math.max(this.buffs.coinBoost || 0, 300);
+        Audio.coin();
+        this._spawnSparkles(this.cameraX + 72, 100, 14);
+        this.spawnFloatingText(this.cameraX + 72, 90, '🔔 招财挂铃! 5分钟全额 2× 猫币!', '#ffd166');
+        this.toast('🔔 已挂上「招财幸运挂铃」！接下来 5 分钟打工、铲屎、梳毛、洗地与撸猫收益全部翻倍（2×）！');
       } else if (invKey === 'litterBags') {
         return this.pourLitter();
       } else {
@@ -3207,6 +3406,53 @@
       return true;
     }
 
+    /** 🔧 统计全屋全部破损的家具、窗帘与普通纱窗清单，供「一键全部修补」使用！ */
+    getRepairAllSummary() {
+      const defs = [
+        { key: 'sofa', name: '客厅大沙发', cost: 15, active: true },
+        { key: 'tree', name: '猫爬架', cost: 15, active: true },
+        { key: 'bed', name: '珊瑚绒大床', cost: 15, active: Boolean(this.furniture && this.furniture.cozyBed) },
+        { key: 'curtain', name: '客厅窗帘', cost: 15, active: true },
+        { key: 'screen', name: '普通防蚊纱窗', cost: 18, active: Boolean(this.isNylonScreen && this.isNylonScreen()) },
+      ];
+      const items = [];
+      let totalCost = 0;
+      for (const d of defs) {
+        if (!d.active) continue;
+        const val = (this.durability && typeof this.durability[d.key] === 'number' && Number.isFinite(this.durability[d.key])) ? this.durability[d.key] : 100;
+        if (val < 98) {
+          items.push({ ...d, dur: Math.round(val) });
+          totalCost += d.cost;
+        }
+      }
+      return { items, totalCost, count: items.length };
+    }
+
+    /** ⚡ 一键修补全屋所有受损家具、窗帘与普通纱窗至 100%！ */
+    repairAllFurniture() {
+      const s = this.getRepairAllSummary();
+      if (s.count === 0) {
+        this.toast('✨ 全屋家具、窗帘和纱窗都完好无损，不需要修补啦~');
+        return false;
+      }
+      if (this.coins < s.totalCost) {
+        this.toast(`猫币不足（一键修补 ${s.count} 处共需 💰${s.totalCost}）`);
+        return false;
+      }
+      this.coins -= s.totalCost;
+      for (const it of s.items) {
+        this.durability[it.key] = 100;
+      }
+      Audio.coin();
+      Platform.vibrateShort();
+      this._spawnSparkles(this.cameraX + 72, 92, 16);
+      this.spawnFloatingText(this.cameraX + 72, 82, `⚡ 一键翻新 ${s.count} 处 100%!`, '#72efdd');
+      this.toast(`⚡ 一键修补完成！已将 ${s.items.map((x) => x.name).join('、')} 全部翻新至 100%（共花费 💰${s.totalCost}）！`);
+      this.save();
+      this._notifyUI();
+      return true;
+    }
+
     /** 修补被猫抓坏的家具、窗帘与普通纱窗耐久度（💰15~18 修补回 100%） */
     repairFurniture(key) {
       const names = { sofa: '沙发', tree: '猫爬架', bed: '大床', curtain: '客厅窗帘', screen: '普通防蚊纱窗' };
@@ -3753,15 +3999,16 @@
       return true;
     }
 
-    /** 梳毛 + 清理地板浮毛团 */
+    /** ✨ 帮全屋猫猫梳毛（不再一键清扫地板脏污和毛团！地板浮毛和脏污请点单个毛团或用 🧼 洗脱一体机 / 🤖 扫地机器人清理！） */
     brushAndSweepFur(specificFurId = null) {
       const mult = this.furniture.petBrush ? 2 : 1;
+      const cMult = this.getCoinMult();
       if (specificFurId) {
         const idx = this.furballs.findIndex((f) => f.id === specificFurId);
         if (idx >= 0) {
           const f = this.furballs[idx];
           this.furballs.splice(idx, 1);
-          const reward = C.FUR_SWEEP_REWARD * mult;
+          const reward = C.FUR_SWEEP_REWARD * mult * cMult;
           this.coins += reward;
           Audio.brush();
           this._spawnSparkles(f.x + 2, f.y, 6);
@@ -3773,29 +4020,309 @@
         }
       }
 
-      const cleared = this.furballs.length;
-      for (const f of this.furballs) this._spawnSparkles(f.x + 2, f.y, 5);
-      this.furballs = [];
-
-      const reward = (cleared * C.FUR_SWEEP_REWARD + C.BRUSH_REWARD) * mult;
+      const reward = C.BRUSH_REWARD * mult * cMult;
       this.coins += reward;
+      // 勤梳毛能有效延缓下次掉毛！
+      this.shedTimer = Math.min(180, (Number.isFinite(this.shedTimer) ? this.shedTimer : 75) + 28);
       Audio.brush();
       Audio.purr();
       Platform.vibrateShort();
 
       for (const c of this.cats) {
-        if (c.state === 'stress') continue;
-        c.mood = clamp(c.mood + 10, 0, 100);
+        if (c.state === 'stress' || c.state === 'at_vet' || c.state === 'escaped') continue;
+        c.mood = clamp(c.mood + 12, 0, 100);
         c.affection = clamp(c.affection + 3 * mult, 0, 100);
         c.squash = 0.22;
         this._spawnHearts(c.x + 6, c.y - c.z - 5, 2);
       }
-      const msg = cleared > 0 ? `✨ 梳毛清 ${cleared} 团浮毛 +${reward}` : `✨ 舒服梳毛 +${reward}`;
-      this.spawnFloatingText(72, 124, msg, '#ffe6a7');
-      this.toast(cleared > 0 ? `已帮猫猫梳顺毛并清理 ${cleared} 团地板浮毛！` : '已帮全屋猫猫舒服地梳了一遍毛~');
+      const msg = cMult > 1 ? `✨ 舒服梳毛 2× +${reward}` : `✨ 舒服梳毛 +${reward}`;
+      this.spawnFloatingText(this.cameraX + 72, 124, msg, '#ffe6a7');
+      const floorDirtyCount = (this.furballs ? this.furballs.length : 0) + (this.floorStains ? this.floorStains.length : 0);
+      this.toast(floorDirtyCount > 0
+        ? `✨ 已帮全屋猫猫舒服梳毛（延缓掉毛）！地上还有 ${floorDirtyCount} 处浮毛/脏污，可用 🧼 洗脱一体机 或 🤖 扫地机器人清理~`
+        : '✨ 已帮全屋猫猫舒服地梳了一遍毛，毛发亮晶晶~');
       this.save();
       this._notifyUI();
       return true;
+    }
+
+    /** 🐾 生成地板脏污（小泥爪印 / 水渍 / 家具底积灰，可藏在沙发底、床底、桌底！） */
+    spawnFloorStain(forceUnder = false) {
+      if (!Array.isArray(this.floorStains)) this.floorStains = [];
+      if (this.floorStains.length >= (C.MAX_FLOOR_STAINS || 5)) return null;
+      const worldW = this.getWorldWidth();
+      const underFurns = this.getAllFurnitureItems().filter((f) => f.kind === 'sofa' || f.kind === 'cozyBed' || f.kind === 'table');
+      let x = rand(20, worldW - 22);
+      let y = rand(116, 180);
+      let underFurn = null;
+      if ((forceUnder || Math.random() < 0.48) && underFurns.length > 0) {
+        const host = pick(underFurns);
+        x = clamp(host.x + rand(6, Math.max(10, host.w - 8)), 14, worldW - 14);
+        y = host.kind === 'table' ? clamp(host.y + host.h - 2, 114, 178) : clamp(host.y + host.h - 3, 108, 116);
+        underFurn = host.kind;
+      }
+      const stain = {
+        id: `st_${Date.now()}_${Math.floor(Math.random() * 999)}`,
+        x: Math.round(x),
+        y: Math.round(y),
+        kind: underFurn ? 'dust' : pick(['paw', 'spill', 'dust']),
+        underFurn,
+      };
+      this.floorStains.push(stain);
+      this._notifyUI();
+      return stain;
+    }
+
+    /** 🧼 / 🤖 在指定坐标执行洗地清洁（可探入家具底部清理毛团 + 脏污！） */
+    cleanAtPoint(pxX, pxY, source = 'mop') {
+      const radius = source === 'mop' ? 16 : 14;
+      const cMult = this.getCoinMult();
+      const brushMult = this.furniture.petBrush ? 2 : 1;
+      let cleanedCount = 0;
+      let totalReward = 0;
+      let underHit = false;
+
+      if (Array.isArray(this.furballs)) {
+        for (let i = this.furballs.length - 1; i >= 0; i--) {
+          const f = this.furballs[i];
+          if (dist(pxX, pxY, f.x + 2, f.y + 1) <= radius) {
+            this.furballs.splice(i, 1);
+            const r = C.FUR_SWEEP_REWARD * brushMult * cMult;
+            totalReward += r;
+            cleanedCount += 1;
+            this._spawnSparkles(f.x + 2, f.y, 5);
+          }
+        }
+      }
+      if (Array.isArray(this.floorStains)) {
+        for (let i = this.floorStains.length - 1; i >= 0; i--) {
+          const s = this.floorStains[i];
+          if (dist(pxX, pxY, s.x + 2, s.y + 1) <= radius) {
+            if (s.underFurn) underHit = true;
+            this.floorStains.splice(i, 1);
+            const r = (C.STAIN_CLEAN_REWARD || 5) * cMult;
+            totalReward += r;
+            cleanedCount += 1;
+            this._spawnSparkles(s.x + 2, s.y, 6);
+          }
+        }
+      }
+
+      if (cleanedCount > 0) {
+        this.coins += totalReward;
+        if (source === 'mop') {
+          if (Audio.water) Audio.water();
+          else Audio.brush();
+          Platform.vibrateShort();
+        } else if (Audio.brush) {
+          Audio.brush();
+        }
+        const tag = source === 'robot'
+          ? (underHit ? `🤖 钻底吸净 +${totalReward}` : `🤖 自动清洁 +${totalReward}`)
+          : (underHit ? `🧼 探底洗净 +${totalReward}` : `🧼 洗脱干净 +${totalReward}`);
+        this.spawnFloatingText(pxX, Math.max(24, pxY - 10), tag, '#72efdd');
+        this.save();
+        this._notifyUI();
+        return cleanedCount;
+      }
+      return 0;
+    }
+
+    /** 🧼 切换无线洗脱一体机手持拖地模式（拖拽机身即可擦净全屋脏污与浮毛，还能探进沙发/大床/桌子底下！） */
+    toggleMopMode(forceVal = null) {
+      if (!this.furniture.wetDryVac && forceVal !== false) {
+        this.toast('还没有洗脱一体机哦，去商店「🧴 日用」买一台无线洗脱一体机吧！');
+        return false;
+      }
+      const next = forceVal !== null ? Boolean(forceVal) : !this.mopMode;
+      this.mopMode = next;
+      if (next) {
+        this.wandMode = false;
+        this.wandPos.active = false;
+        this.mopPos.x = clamp(this.cameraX + 72, 14, this.getWorldWidth() - 14);
+        this.mopPos.y = 148;
+        this.mopPos.active = false;
+        Audio.click();
+        this.toast('🧼 洗脱一体机已就绪！按住并在地板/沙发底/床底拖动洗拖刷，即可吸净浮毛和脏污~');
+      } else {
+        this.mopPos.active = false;
+        Audio.click();
+      }
+      this._notifyUI();
+      return this.mopMode;
+    }
+
+    updateMopPos(pxX, pxY, isActive) {
+      const worldW = this.getWorldWidth();
+      this.mopPos.x = clamp(pxX, 10, worldW - 10);
+      // 允许洗脱刷头一直探进 y = 104 的沙发底/床底深处清理！
+      this.mopPos.y = clamp(pxY, 104, C.HEIGHT - 6);
+      this.mopPos.active = Boolean(isActive);
+      if (isActive && this.mopMode) {
+        this.cleanAtPoint(this.mopPos.x, this.mopPos.y, 'mop');
+        if ((this.mopSparkleCd || 0) <= 0) {
+          this.mopSparkleCd = 0.14;
+          this.particles.push({
+            type: 'sparkle',
+            x: this.mopPos.x + rand(-5, 5),
+            y: this.mopPos.y + rand(-2, 2),
+            vx: rand(-8, 8),
+            vy: rand(-12, -4),
+            life: 0.35,
+            color: Math.random() < 0.5 ? '#90e0ef' : '#ffffff',
+          });
+        }
+      }
+    }
+
+    /** 🤖 开启 / 暂停智能扫地机器人（全屋自动巡航清洁 + 吸引猫猫站上去当车夫！） */
+    toggleRobotVac(forceVal = null) {
+      if (!this.furniture.robotVac && forceVal !== false) {
+        this.toast('还没有智能扫地机器人哦，去商店「🎒 道具」买一台吧（支持猫咪骑乘巡逻）！');
+        return false;
+      }
+      const next = forceVal !== null ? Boolean(forceVal) : !this.robotVac.active;
+      this.robotVac.active = next;
+      Audio.click();
+      if (next) {
+        this.robotVac.x = clamp(this.robotVac.x || (this.cameraX + 72), 18, this.getWorldWidth() - 18);
+        this.robotVac.y = clamp(this.robotVac.y || 148, 112, C.FLOOR_BOUNDS.maxY - 6);
+        this.robotVac.rideCheckCd = 1.5;
+        this._spawnSparkles(this.robotVac.x, this.robotVac.y, 8);
+        this.spawnFloatingText(this.robotVac.x, this.robotVac.y - 10, '🤖 扫地机启动巡航!', '#72efdd');
+        this.toast('🤖 智能扫地机器人已启动！将自动巡航全屋清毛洗污，并吸引好奇猫跳上去搭顺风车~');
+      } else {
+        this._dismountRobotVacRider(true);
+        this.spawnFloatingText(this.robotVac.x, this.robotVac.y - 10, '🤖 扫地机已休眠', '#adb5bd');
+        this.toast('🤖 智能扫地机器人已暂停休眠~');
+      }
+      this.save();
+      this._notifyUI();
+      return next;
+    }
+
+    _dismountRobotVacRider(silent = false) {
+      const v = this.robotVac;
+      if (!v || !v.riderCatId) return;
+      const rider = this.cats.find((c) => c.id === v.riderCatId);
+      v.riderCatId = null;
+      v.riderTimer = 0;
+      if (rider && rider.state === 'ride_vac') {
+        const land = this._pickClearFloorPoint(v.x + rand(-14, 14), Math.max(122, v.y + 8), 10, 8, rider.id);
+        rider.x = land.x;
+        rider.y = land.y;
+        rider.z = 0;
+        rider.state = 'sit';
+        rider.stateTimer = rand(4, 7);
+        rider.squash = 0.2;
+        if (!silent) {
+          this.spawnFloatingText(rider.x + 6, rider.y - 10, `🐾 ${rider.name} 满意下车啦~`, '#ffe6a7');
+        }
+      }
+    }
+
+    _updateRobotVac(dt) {
+      if (!this.furniture.robotVac || !this.robotVac || !this.robotVac.active) return;
+      const v = this.robotVac;
+      const worldW = this.getWorldWidth();
+      v.sweepPhase = (v.sweepPhase || 0) + dt * 10;
+
+      // 1) 寻找最近毛团或地板脏污（支持探入沙发底/床底/桌底清理！）
+      let bestMess = null;
+      let bestD = 9999;
+      for (const f of this.furballs || []) {
+        const d = dist(v.x, v.y, f.x + 2, f.y + 1);
+        if (d < bestD) { bestD = d; bestMess = { x: f.x + 2, y: clamp(f.y + 1, 108, C.FLOOR_BOUNDS.maxY - 4) }; }
+      }
+      for (const s of this.floorStains || []) {
+        const d = dist(v.x, v.y, s.x + 2, s.y + 1);
+        if (d < bestD) { bestD = d; bestMess = { x: s.x + 2, y: clamp(s.y + 1, 108, C.FLOOR_BOUNDS.maxY - 4) }; }
+      }
+
+      if (bestMess) {
+        v.targetX = clamp(bestMess.x, 14, worldW - 14);
+        v.targetY = clamp(bestMess.y, 108, C.FLOOR_BOUNDS.maxY - 4);
+      } else {
+        v.retargetCd = (Number.isFinite(v.retargetCd) ? v.retargetCd : 0) - dt;
+        const dCur = dist(v.x, v.y, v.targetX || 72, v.targetY || 148);
+        if (dCur < 6 || v.retargetCd <= 0) {
+          v.retargetCd = rand(4.5, 9.0);
+          v.targetX = rand(18, worldW - 18);
+          v.targetY = rand(112, C.FLOOR_BOUNDS.maxY - 6);
+        }
+      }
+
+      // 2) 平滑移动（有猫搭顺风车时略放慢巡航速度，稳稳当当不颠簸！）
+      const dx = (v.targetX || 72) - v.x;
+      const dy = (v.targetY || 148) - v.y;
+      const d = Math.sqrt(dx * dx + dy * dy);
+      if (d > 2) {
+        const spd = v.riderCatId ? 20 : 28;
+        v.x = clamp(v.x + (dx / d) * spd * dt, 14, worldW - 14);
+        v.y = clamp(v.y + (dy / d) * spd * dt, 108, C.FLOOR_BOUNDS.maxY - 4);
+        if (Math.abs(dx) > 1.5) v.dir = dx >= 0 ? 1 : -1;
+      }
+
+      // 3) 自动吸尘洗净沿途浮毛和脏污（连沙发底/床底也能钻进去打扫！）
+      this.cleanAtPoint(v.x, v.y, 'robot');
+
+      // 4) 🐱 猫咪骑乘扫地机器人互动！
+      if (v.riderCatId) {
+        const rider = this.cats.find((c) => c.id === v.riderCatId && c.state === 'ride_vac');
+        if (!rider) {
+          v.riderCatId = null;
+          v.riderTimer = 0;
+        } else {
+          // 钻进太靠墙的沙发/床底时轻轻请猫先下车，避免撞头穿模
+          if (v.y < 114 || rider.hunger < 26 || (rider.thirst || 80) < 26 || rider.bladder > 86) {
+            this._dismountRobotVacRider(false);
+            v.rideCheckCd = rand(8, 14);
+          } else {
+            rider.x = v.x - 6;
+            rider.y = v.y;
+            rider.z = 5;
+            rider.dir = v.dir || 1;
+            rider.mood = clamp(rider.mood + 1.8 * dt, 0, 100);
+            v.riderTimer = (Number.isFinite(v.riderTimer) ? v.riderTimer : 12) - dt;
+            if (Math.random() < 0.04) this._spawnHearts(rider.x + 6, rider.y - 10, 1);
+            if (v.riderTimer <= 0) {
+              this._dismountRobotVacRider(false);
+              v.rideCheckCd = rand(10, 18);
+            }
+          }
+        }
+      } else {
+        v.rideCheckCd = (Number.isFinite(v.rideCheckCd) ? v.rideCheckCd : 3) - dt;
+        if (v.rideCheckCd <= 0 && v.y >= 118) {
+          v.rideCheckCd = rand(2.2, 4.0);
+          const candidate = this.cats.find((c) =>
+            c.z < 1 &&
+            !c.sick &&
+            (c.state === 'sit' || c.state === 'wander' || c.state === 'loaf') &&
+            dist(c.x + 6, c.y + 4, v.x, v.y) < 30
+          );
+          if (candidate && Math.random() < 0.62) {
+            this._releaseSpot(candidate);
+            candidate.pendingJump = null;
+            candidate.pendingFloorGoal = null;
+            candidate.pendingWalkGoal = null;
+            candidate.jump = null;
+            candidate.state = 'ride_vac';
+            candidate.x = v.x - 6;
+            candidate.y = v.y;
+            candidate.z = 5;
+            candidate.dir = v.dir || 1;
+            candidate.squash = 0.25;
+            candidate.mood = clamp(candidate.mood + 12, 0, 100);
+            v.riderCatId = candidate.id;
+            v.riderTimer = rand(11, 19);
+            Audio.jump();
+            this._spawnHearts(candidate.x + 6, candidate.y - 10, 3);
+            this.spawnFloatingText(candidate.x + 6, candidate.y - 14, `🤖 ${candidate.name} 骑上扫地机兜风啦!`, '#72efdd');
+            this._notifyUI();
+          }
+        }
+      }
     }
 
     spawnFurball(cat = null) {
@@ -4022,7 +4549,7 @@
       if (removed > 0) {
         const hasTidyJ = this.cats.some((c) => c.mbtiMod && c.mbtiMod.isJ);
         const jBonus = hasTidyJ ? 3 : 0;
-        const reward = removed * C.SCOOP_REWARD + jBonus;
+        const reward = (removed * C.SCOOP_REWARD + jBonus) * this.getCoinMult();
         this.coins += reward;
         this.stats.totalScoops += removed;
         // 铲屎带走对应猫砂盆内的结团猫砂：每铲 1 坨消耗约 8% 猫砂（不影响其他满砂盆！）
@@ -4469,12 +4996,32 @@
         }
       }
 
-      // 3. 检查是否点到地板浮毛团（单点清浮毛）
+      // 3. 检查是否点到地板浮毛团或地板脏污（单点可清理；或推荐用洗脱一体机畅快拖拽洗地！）
       for (const fur of this.furballs) {
         if (dist(pxX, pxY, fur.x + 2, fur.y + 1) <= 10) {
           this.brushAndSweepFur(fur.id);
           return;
         }
+      }
+      for (const st of this.floorStains || []) {
+        if (dist(pxX, pxY, st.x + 2, st.y + 1) <= 11) {
+          if (st.underFurn && !this.furniture.wetDryVac) {
+            this.toast('🧼 这块脏污藏在家具底下，手够不到啦！去商店「🧴 日用」买无线洗脱一体机即可探底洗净~');
+            return;
+          }
+          this.cleanAtPoint(st.x + 2, st.y + 1, 'mop');
+          return;
+        }
+      }
+      // 3.1 检查是否点到智能扫地机器人本体（显示状态或切换启停！）
+      if (this.furniture.robotVac && this.robotVac && dist(pxX, pxY, this.robotVac.x, this.robotVac.y) <= 11) {
+        const rider = this.robotVac.riderCatId ? this.cats.find((c) => c.id === this.robotVac.riderCatId) : null;
+        if (rider) {
+          this._petCat(rider);
+        } else {
+          this.toggleRobotVac();
+        }
+        return;
       }
 
       // 3.2 检查是否点到被打翻在地上的水杯（捡回 +4💰）
@@ -6576,6 +7123,15 @@
 
       // 打架各阶段（对峙老吴 / 锁喉抱摔蹬腿 / 烟雾团 / 嚼口香糖）由 activeFight 统一驱动
       if (cat.state === 'fight' || cat.state === 'standoff' || cat.state === 'grapple' || cat.state === 'chew_pause') return;
+      // 🤖 骑在扫地机器人上兜风由 _updateRobotVac 统一同步位置与心情！
+      if (cat.state === 'ride_vac') {
+        if (!this.furniture.robotVac || !this.robotVac.active || this.robotVac.riderCatId !== cat.id) {
+          cat.z = 0;
+          cat.state = 'sit';
+          cat.stateTimer = 4;
+        }
+        return;
+      }
 
       // 逗猫棒激活时，全屋任意高度都能吸引猫猫过来追，高处自动通过沙发/大床/猫爬架中层「阶梯接力」爬上去！
       if (
@@ -7471,8 +8027,9 @@
             life: 0.75,
           });
         }
-        // 普通防蚊纱窗（A/C款）：调皮猫在窗台吹风时偶尔会手痒抓几下纱窗，消耗耐久！（剪过指甲保护期内损耗降 75%！）
-        if (this.isNylonScreen() && !(cat.breedMeta && cat.breedMeta.specialDora) && Math.random() < (this.clawTrimTimer > 0 ? 0.002 : 0.008)) {
+        // 普通防蚊纱窗（A/C款）：调皮猫在窗台吹风时偶尔会手痒抓几下纱窗，消耗耐久！（防抓保护喷雾期内 0 损耗，剪过指甲保护期内损耗降 75%！）
+        const hasFurnShield = Boolean(this.buffs && (this.buffs.furnShield || 0) > 0);
+        if (!hasFurnShield && this.isNylonScreen() && !(cat.breedMeta && cat.breedMeta.specialDora) && Math.random() < (this.clawTrimTimer > 0 ? 0.002 : 0.008)) {
           const cur = (this.durability && typeof this.durability.screen === 'number') ? this.durability.screen : 100;
           const clawMult = this.clawTrimTimer > 0 ? 0.25 : 1.0;
           const nextDur = Math.max(0, Math.round(cur - rand(14, 24) * clawMult));
@@ -8101,7 +8658,8 @@
           ? this.durability[target]
           : 100;
         const prev = target === 'cactus' ? 100 : curDurVal;
-        if (target !== 'cactus') {
+        const hasFurnShield = Boolean(this.buffs && (this.buffs.furnShield || 0) > 0);
+        if (target !== 'cactus' && !hasFurnShield) {
           const clawMult = this.clawTrimTimer > 0 ? 0.25 : 1.0;
           const baseRate = target === 'screen'
             ? 3.2
@@ -8417,13 +8975,21 @@
 
     update(dt) {
       if (this.wandRewardCd > 0) this.wandRewardCd -= dt;
-      if (this.cuddleCooldown > 0) this.cuddleCooldown -= dt;
+      if (this.mopSparkleCd > 0) this.mopSparkleCd = Math.max(0, this.mopSparkleCd - dt);
+      const pheroMult = (this.buffs && (this.buffs.pheromone || 0) > 0) ? 2.0 : 1.0;
+      if (this.cuddleCooldown > 0) this.cuddleCooldown = Math.max(0, this.cuddleCooldown - dt * pheroMult);
       if (this.boxMagicTimer > 0) this.boxMagicTimer = Math.max(0, this.boxMagicTimer - dt);
       if (this.cupKnockCooldown > 0) this.cupKnockCooldown = Math.max(0, this.cupKnockCooldown - dt);
       if (this.inspectTimer > 0) {
         this.inspectTimer = Math.max(0, this.inspectTimer - dt);
       }
       if (this.shakeTime > 0) this.shakeTime = Math.max(0, this.shakeTime - dt);
+      // 🎒 道具持续增益倒计时（清新剂 / 驱虫盾 / 防抓盾 / 费洛蒙 / 招财挂铃）
+      if (this.buffs) {
+        for (const bk of ['airFresh', 'bugShield', 'furnShield', 'pheromone', 'coinBoost']) {
+          if (this.buffs[bk] > 0) this.buffs[bk] = Math.max(0, this.buffs[bk] - dt);
+        }
+      }
 
       // 🐭 极速灵巧电动小老鼠：全屋扩建区高速乱窜 + 躲猫急转 + 超高凌空跳跃 + 频繁钻洞穿梭，极难捉住！
       if (this.rcMouse.active) {
@@ -8865,6 +9431,18 @@
         }
       }
 
+      // 🐾 定时出现轻微地板脏污 / 家具底积灰（可用 🧼 洗脱一体机 或 🤖 扫地机器人清理！）
+      this.stainTimer = (Number.isFinite(this.stainTimer) ? this.stainTimer : 70) - dt;
+      if (this.stainTimer <= 0) {
+        this.stainTimer = rand(65, 110);
+        if (this.cats.length > 0 && (this.floorStains ? this.floorStains.length : 0) < (C.MAX_FLOOR_STAINS || 5)) {
+          this.spawnFloorStain();
+        }
+      }
+
+      // 🤖 智能扫地机器人自主巡航清污 + 猫咪骑乘互动！
+      this._updateRobotVac(dt);
+
       // 更新每只猫
       for (const cat of this.cats) {
         this._updateCat(cat, dt);
@@ -8883,7 +9461,7 @@
 
       // 1) 兜底防穿模（平时靠 _steerOrVaultFurniture 主动绕开或跨跳，仅当新买家具正好刷在猫脚下时温和滑出最近边缘）
       for (const c of this.cats) {
-        if (c.z >= 1 || c.state === 'jump' || c.state === 'jump_slip' || c.state === 'jump_fall' || c.state === 'at_vet' || c.state === 'hide_box' || c.state === 'hide_under' || c.state === 'peek_behind' || c.state === 'stress') continue;
+        if (c.z >= 1 || c.state === 'ride_vac' || c.state === 'jump' || c.state === 'jump_slip' || c.state === 'jump_fall' || c.state === 'at_vet' || c.state === 'hide_box' || c.state === 'hide_under' || c.state === 'peek_behind' || c.state === 'stress') continue;
         const obsList = this._getFloorObstacles(c);
         for (const o of obsList) {
           if (c.x >= o.minX && c.x <= o.maxX && c.y >= o.minY && c.y <= o.maxY) {
@@ -8904,7 +9482,7 @@
       // 2) 智能碰撞：吃饭/喝水/上厕所免触发碰撞（除非对方是有意敌对争老大的猫！）；追逐战双猫彼此可贴身抓，但与路人猫严格保持错开绕行！
       const noCollideStates = new Set([
         'cuddle', 'mutual_groom', 'sniff_greet', 'fight', 'standoff', 'grapple', 'chew_pause',
-        'at_vet', 'hide_box', 'hide_under', 'peek_behind', 'stress', 'jump', 'jump_slip', 'jump_fall',
+        'at_vet', 'hide_box', 'hide_under', 'peek_behind', 'stress', 'jump', 'jump_slip', 'jump_fall', 'ride_vac',
       ]);
       const protectedRoutine = new Set(['eat', 'drink', 'poop', 'bury']);
       for (let i = 0; i < this.cats.length; i++) {
@@ -9051,7 +9629,7 @@
             this._notifyUI();
           }
         }
-      } else {
+      } else if (!(this.buffs && (this.buffs.pheromone || 0) > 0)) {
         this.fightCooldown -= dt;
         if (this.fightCooldown <= 0 && this.cats.length >= 2) {
           const floorCats = this.cats.filter(
@@ -9130,7 +9708,9 @@
     _updateFreshAirAndCritters(dt) {
       const worldW = this.getWorldWidth();
       const prevAirInt = Math.round(this.freshAir || 0);
-      if (this.windowOpen) {
+      if (this.buffs && (this.buffs.airFresh || 0) > 0) {
+        this.freshAir = 100;
+      } else if (this.windowOpen) {
         const sMeta = this.getScreenMeta();
         const slideOpenBonus = sMeta.slidable ? (1 - clamp(this.screenSlideRatio || 1.0, 0.2, 1.0)) * 0.45 : 0;
         const airMult = 1 + (sMeta.airBonus || 0) + slideOpenBonus;
@@ -9146,6 +9726,7 @@
         this._notifyUI();
       }
 
+      const bugShieldActive = Boolean(this.buffs && (this.buffs.bugShield || 0) > 0);
       this.critterSpawnTimer = (Number.isFinite(this.critterSpawnTimer) ? this.critterSpawnTimer : 28) - dt;
       if (this.critterSpawnTimer <= 0) {
         if (this.windowOpen) {
@@ -9155,17 +9736,19 @@
             // 🛡️ 已安装完好纱窗：100% 挡住飞鸟；普通纱窗拦截 75% 飞虫（25% 漏网），高清隐形金刚网拦截 90% 飞虫（10% 漏网）！
             const baseTry = this.curtainClosed ? 0.35 : 0.62;
             const slipChance = baseTry * (1 - bugBlock);
-            if ((this.indoorCritters ? this.indoorCritters.length : 0) < 2 && Math.random() < slipChance) {
+            if (!bugShieldActive && (this.indoorCritters ? this.indoorCritters.length : 0) < 2 && Math.random() < slipChance) {
               this.spawnIndoorCritter('bug', 'window');
             }
           } else {
             if ((this.indoorCritters ? this.indoorCritters.length : 0) < 3 && Math.random() < (this.curtainClosed ? 0.35 : 0.62)) {
               const isDay = this.timeOfDay === 'day' || this.timeOfDay === 'sunset';
               const kind = (isDay && !this.curtainClosed && Math.random() < 0.44) ? 'bird' : 'bug';
-              this.spawnIndoorCritter(kind, 'window');
+              if (kind === 'bird' || !bugShieldActive) {
+                this.spawnIndoorCritter(kind, 'window');
+              }
             }
           }
-        } else if (this.freshAir <= 20) {
+        } else if (!bugShieldActive && this.freshAir <= 20) {
           // 新风 20 以下才开始滋生虫子，且新风越低生虫概率逐步加大！
           const severity = clamp((20 - this.freshAir) / 20, 0.05, 1);
           this.critterSpawnTimer = rand(24, 48) * (1.25 - severity * 0.52);

@@ -43,6 +43,9 @@
     const btnSmartArrange = document.getElementById('btnSmartArrange');
     const btnCancelEdit = document.getElementById('btnCancelEdit');
     const btnDoneEdit = document.getElementById('btnDoneEdit');
+    const mopToolbar = document.getElementById('mopToolbar');
+    const mopToolbarHint = document.getElementById('mopToolbarHint');
+    const btnDoneMop = document.getElementById('btnDoneMop');
     const btnWeatherQuick = document.getElementById('btnWeatherQuick');
     const btnSeasonWeather = document.getElementById('btnSeasonWeather');
     const normalBottomBar = document.getElementById('normalBottomBar');
@@ -115,11 +118,23 @@
         badgeScoop.style.display = 'none';
       }
 
-      if (game.furballs && game.furballs.length > 0) {
+      const dirtyFloorCnt = (game.furballs ? game.furballs.length : 0) + (game.floorStains ? game.floorStains.length : 0);
+      if (dirtyFloorCnt > 0) {
         furCountBadge.style.display = 'flex';
-        furCountBadge.textContent = game.furballs.length;
+        furCountBadge.textContent = dirtyFloorCnt;
       } else {
         furCountBadge.style.display = 'none';
+      }
+      if (btnBrushQuick) {
+        btnBrushQuick.classList.toggle('active', Boolean(game.mopMode));
+      }
+      if (mopToolbar) {
+        mopToolbar.classList.toggle('show', Boolean(game.mopMode && !game.editMode));
+        if (mopToolbarHint && game.mopMode) {
+          mopToolbarHint.textContent = dirtyFloorCnt > 0
+            ? `🧼 按住拖地清洁（剩 ${dirtyFloorCnt} 处浮毛/脏污 · 可探沙发/床底）`
+            : '🧼 地板已洗得闪闪发亮啦！点右侧收起机器~';
+        }
       }
 
       btnWand.classList.toggle('active', game.wandMode || (game.rcMouse && game.rcMouse.active));
@@ -190,11 +205,13 @@
       if (btnWindowAirQuick) {
         const air = Math.round(Number.isFinite(game.freshAir) ? game.freshAir : 92);
         const badAir = air <= 20;
+        const freshLockSec = Math.ceil((game.buffs && game.buffs.airFresh) || 0);
         btnWindowAirQuick.innerHTML = `<span class="li-ico">🍃</span><span class="li-txt">新风${air}</span>`;
         btnWindowAirQuick.classList.remove('active');
         btnWindowAirQuick.classList.toggle('sick-alert', badAir);
         btnWindowAirQuick.classList.toggle('alert-blink', badAir);
-        btnWindowAirQuick.title = `屋内新风 ${air}%（${game.windowOpen ? '已开窗通风' : '已关窗'} · ${game.curtainClosed ? '窗帘已拉合' : '窗帘已拉开'}）点击开关窗户`;
+        const lockNote = freshLockSec > 0 ? ` · 🌿清新剂锁定中(${Math.ceil(freshLockSec / 60)}分)` : '';
+        btnWindowAirQuick.title = `屋内新风 ${air}%（${game.windowOpen ? '已开窗通风' : '已关窗'} · ${game.curtainClosed ? '窗帘已拉合' : '窗帘已拉开'}${lockNote}）点击开关窗户`;
       }
       if (btnHeaterQuick) {
         btnHeaterQuick.style.display = (game.getFurnitureCount && game.getFurnitureCount('heater') > 0) ? 'flex' : 'none';
@@ -378,6 +395,11 @@
         return;
       }
 
+      if (game.mopMode) {
+        game.updateMopPos(wx, wy, true);
+        return;
+      }
+
       // 🪟 C 款推拉纱窗长按开大/开小（支持长按不动循环切档，也支持长按后左右拖动无级推拉！）
       didLongPressScreen = false;
       didDragScreenSlide = false;
@@ -426,6 +448,11 @@
 
       if (game.wandMode) {
         game.updateWandPos(pt.x + (game.cameraX || 0), pt.y, true);
+        return;
+      }
+
+      if (game.mopMode) {
+        game.updateMopPos(pt.x + (game.cameraX || 0), pt.y, pointerDown);
         return;
       }
 
@@ -482,6 +509,13 @@
         return;
       }
 
+      if (game.mopMode) {
+        if (game.mopPos) game.updateMopPos(game.mopPos.x, game.mopPos.y, false);
+        downPt = null;
+        didPan = false;
+        return;
+      }
+
       if (!game.wandMode && !didPan && pt) {
         game.handleCanvasTap(pt.x + (game.cameraX || 0), pt.y);
       }
@@ -493,6 +527,7 @@
     canvas.addEventListener('pointercancel', finishPointer);
     canvas.addEventListener('pointerleave', () => {
       if (game.wandMode) game.updateWandPos((game.cameraX || 0) + 72, 144, false);
+      if (game.mopMode && game.mopPos) game.updateMopPos(game.mopPos.x, game.mopPos.y, false);
     });
 
     // 快捷滑屏箭头 & 装修按钮（仅点「✅ 完成」才保存，点「❌ 取消」撤回本次全部装修修改！）
@@ -505,6 +540,7 @@
     if (btnDoneEdit) btnDoneEdit.onclick = () => { game.confirmEditMode(); };
     if (btnCancelEdit) btnCancelEdit.onclick = () => { game.cancelEditMode(); };
     if (btnSmartArrange) btnSmartArrange.onclick = () => { game.smartAutoArrangeFurniture(); };
+    if (btnDoneMop) btnDoneMop.onclick = () => { game.toggleMopMode(false); };
     if (btnPanLeft) {
       btnPanLeft.onclick = () => {
         Audio.click();
@@ -556,7 +592,7 @@
     if (btnBag) btnBag.onclick = () => openBagModal('furniture');
     if (btnWardrobe) btnWardrobe.onclick = () => openWardrobeModal();
     btnCats.onclick = () => openCatsModal();
-    btnBrushQuick.onclick = () => game.brushAndSweepFur();
+    btnBrushQuick.onclick = () => openCleanModal();
     if (btnWeatherQuick) btnWeatherQuick.onclick = () => game.cycleWeatherMode();
     if (btnSeasonWeather) btnSeasonWeather.onclick = () => game.cycleWeatherMode();
     if (btnHeaterQuick) btnHeaterQuick.onclick = () => game.toggleHeater();
@@ -1132,12 +1168,20 @@
         const wipesCnt = game.inventory.petWipes || 0;
         const fdCnt = game.inventory.freezeDried || 0;
         const bags = game.inventory.litterBags || 0;
-        const cards = game.inventory.renameCards || 0;
-        const slotCards = game.inventory.catSlotCards || 0;
         const litPct = Math.round(Number.isFinite(game.litter) ? game.litter : 100);
         const trimLeftMin = Math.ceil((game.clawTrimTimer || 0) / 60);
+        const mopOn = Boolean(game.mopMode);
         content = `
           <div class="card-list">
+            ${game.furniture.wetDryVac ? `
+              <div class="card-item">
+                <div class="card-left">
+                  <div class="card-title">🧼 无线洗脱一体机 ${mopOn ? '<span class="owned-tag">使用中</span>' : ''}</div>
+                  <div class="card-sub">手持拖拽拖洗全屋浮毛与脏污，可伸进沙发底、床底与桌底清理！</div>
+                </div>
+                <button id="btnBagToggleMop" class="mini-btn ${mopOn ? 'danger' : 'primary'}">${mopOn ? '收起机器' : '拿起拖地'}</button>
+              </div>
+            ` : ''}
             <div class="card-item">
               <div class="card-left">
                 <div class="card-title">🍡 木天蓼磨牙棒 <span class="owned-tag">× ${ballCnt} 根</span></div>
@@ -1175,20 +1219,6 @@
               </div>
               <button class="mini-btn ${fdCnt > 0 ? 'primary' : ''}" data-bag-use="freezeDried" ${fdCnt <= 0 ? 'disabled' : ''}>倒满猫碗</button>
             </div>
-            <div class="card-item">
-              <div class="card-left">
-                <div class="card-title">🏷️ 猫咪改名卡 <span class="owned-tag">× ${cards} 张</span></div>
-                <div class="card-sub">任选家中一只猫咪重新修改大名与小名</div>
-              </div>
-              <button id="btnBagRenameCard" class="mini-btn ${cards > 0 ? 'gold-btn' : ''}" ${cards <= 0 ? 'disabled' : ''}>使用改名</button>
-            </div>
-            <div class="card-item">
-              <div class="card-left">
-                <div class="card-title">🪪 猫窝扩容许可 <span class="owned-tag">× ${slotCards} 张</span></div>
-                <div class="card-sub">当前上限 ${game.getMaxCats()} 只 · 使用 1 张永久 +2 猫位</div>
-              </div>
-              <button class="mini-btn ${slotCards > 0 ? 'primary' : ''}" data-bag-use="catSlotCards" ${slotCards <= 0 ? 'disabled' : ''}>使用扩容</button>
-            </div>
             ${game.furniture.petBrush ? `
               <div class="card-item">
                 <div class="card-left">
@@ -1210,6 +1240,91 @@
           </div>
           <div style="margin-top:8px;display:flex;justify-content:flex-end">
             <button id="btnBagGoShopDaily" class="mini-btn">🛍️ 去商店买日用</button>
+          </div>
+        `;
+      } else if (tab === 'prop') {
+        const fmtCd = (sec) => {
+          const s = Math.ceil(sec || 0);
+          if (s <= 0) return '';
+          const m = Math.floor(s / 60);
+          const r = String(s % 60).padStart(2, '0');
+          return `<span class="owned-tag" style="background:rgba(82,183,136,0.28);color:#72efdd">生效中 ${m}:${r}</span>`;
+        };
+        const buffs = game.buffs || {};
+        const cards = game.inventory.renameCards || 0;
+        const slotCards = game.inventory.catSlotCards || 0;
+        const afCnt = game.inventory.airFreshener || 0;
+        const bugCnt = game.inventory.bugSpray || 0;
+        const scrCnt = game.inventory.scratchShield || 0;
+        const pheroCnt = game.inventory.peacePheromone || 0;
+        const bellCnt = game.inventory.luckyBell || 0;
+        const vacOn = Boolean(game.robotVac && game.robotVac.active);
+        const vacRider = (game.robotVac && game.robotVac.riderCatId)
+          ? game.cats.find((c) => c.id === game.robotVac.riderCatId)
+          : null;
+        content = `
+          <div class="card-list">
+            ${game.furniture.robotVac ? `
+              <div class="card-item" style="border:1px solid rgba(114,239,221,0.45)">
+                <div class="card-left">
+                  <div class="card-title">🤖 智能扫地机器人 ${vacOn ? '<span class="owned-tag">巡航中</span>' : '<span class="owned-tag">休眠</span>'}</div>
+                  <div class="card-sub">${vacRider ? `🐱 ${vacRider.name} 正稳稳骑在扫地机上巡逻兜风！` : '自动巡航全屋吸毛洗污、钻家具底，并吸引好奇猫骑乘兜风！'}</div>
+                </div>
+                <button id="btnBagToggleRobotVac" class="mini-btn ${vacOn ? 'danger' : 'primary'}">${vacOn ? '暂停休眠' : '启动巡航'}</button>
+              </div>
+            ` : ''}
+            <div class="card-item">
+              <div class="card-left">
+                <div class="card-title">🌿 森林空气清新剂 <span class="owned-tag">× ${afCnt} 瓶</span> ${fmtCd(buffs.airFresh)}</div>
+                <div class="card-sub">瞬间恢复新风 100%，且 5 分钟内关窗绝不掉新风！</div>
+              </div>
+              <button class="mini-btn ${afCnt > 0 ? 'primary' : ''}" data-bag-use="airFreshener" ${afCnt <= 0 ? 'disabled' : ''}>使用 1 瓶</button>
+            </div>
+            <div class="card-item">
+              <div class="card-left">
+                <div class="card-title">🛡️ 宠物安全驱虫喷雾 <span class="owned-tag">× ${bugCnt} 瓶</span> ${fmtCd(buffs.bugShield)}</div>
+                <div class="card-sub">立刻清光屋内所有飞虫爬虫，8 分钟内 100% 绝不进虫/生虫！</div>
+              </div>
+              <button class="mini-btn ${bugCnt > 0 ? 'primary' : ''}" data-bag-use="bugSpray" ${bugCnt <= 0 ? 'disabled' : ''}>使用 1 瓶</button>
+            </div>
+            <div class="card-item">
+              <div class="card-left">
+                <div class="card-title">✨ 家具防抓保护喷雾 <span class="owned-tag">× ${scrCnt} 瓶</span> ${fmtCd(buffs.furnShield)}</div>
+                <div class="card-sub">8 分钟内沙发、猫爬架、窗帘与普通纱窗被磨爪零损耗！</div>
+              </div>
+              <button class="mini-btn ${scrCnt > 0 ? 'primary' : ''}" data-bag-use="scratchShield" ${scrCnt <= 0 ? 'disabled' : ''}>使用 1 瓶</button>
+            </div>
+            <div class="card-item">
+              <div class="card-left">
+                <div class="card-title">💜 费洛蒙情绪安抚器 <span class="owned-tag">× ${pheroCnt} 个</span> ${fmtCd(buffs.pheromone)}</div>
+                <div class="card-sub">瞬间劝和打架并缓解应激，6 分钟内零打架、贴贴率翻倍！</div>
+              </div>
+              <button class="mini-btn ${pheroCnt > 0 ? 'primary' : ''}" data-bag-use="peacePheromone" ${pheroCnt <= 0 ? 'disabled' : ''}>使用 1 个</button>
+            </div>
+            <div class="card-item">
+              <div class="card-left">
+                <div class="card-title">🔔 招财幸运挂铃 <span class="owned-tag">× ${bellCnt} 个</span> ${fmtCd(buffs.coinBoost)}</div>
+                <div class="card-sub">5 分钟内打工、铲屎、梳毛、洗地与撸猫猫币收益全部 2× 翻倍！</div>
+              </div>
+              <button class="mini-btn ${bellCnt > 0 ? 'gold-btn' : ''}" data-bag-use="luckyBell" ${bellCnt <= 0 ? 'disabled' : ''}>使用 1 个</button>
+            </div>
+            <div class="card-item">
+              <div class="card-left">
+                <div class="card-title">🪪 猫窝扩容许可 <span class="owned-tag">× ${slotCards} 张</span></div>
+                <div class="card-sub">当前上限 ${game.getMaxCats()} 只 · 使用 1 张永久 +2 猫位</div>
+              </div>
+              <button class="mini-btn ${slotCards > 0 ? 'primary' : ''}" data-bag-use="catSlotCards" ${slotCards <= 0 ? 'disabled' : ''}>使用扩容</button>
+            </div>
+            <div class="card-item">
+              <div class="card-left">
+                <div class="card-title">🏷️ 猫咪改名卡 <span class="owned-tag">× ${cards} 张</span></div>
+                <div class="card-sub">任选家中一只猫咪重新修改大名与小名</div>
+              </div>
+              <button id="btnBagRenameCard" class="mini-btn ${cards > 0 ? 'gold-btn' : ''}" ${cards <= 0 ? 'disabled' : ''}>使用改名</button>
+            </div>
+          </div>
+          <div style="margin-top:8px;display:flex;justify-content:flex-end">
+            <button id="btnBagGoShopProp" class="mini-btn">🛍️ 去商店买道具</button>
           </div>
         `;
       } else if (tab === 'outfit') {
@@ -1256,6 +1371,7 @@
           <button class="tab-btn ${tab === 'toy' ? 'active' : ''}" data-bag-tab="toy">🧸 玩具</button>
           <button class="tab-btn ${tab === 'medicine' ? 'active' : ''}" data-bag-tab="medicine">💊 药品</button>
           <button class="tab-btn ${tab === 'daily' ? 'active' : ''}" data-bag-tab="daily">🧴 日用</button>
+          <button class="tab-btn ${tab === 'prop' ? 'active' : ''}" data-bag-tab="prop">🎒 道具</button>
           <button class="tab-btn ${tab === 'outfit' ? 'active' : ''}" data-bag-tab="outfit">🧣 套装</button>
         </div>
       `;
@@ -1314,6 +1430,10 @@
       if (bPour) bPour.onclick = () => { if (game.pourLitter()) openBagModal('daily'); };
       const bTrim = document.getElementById('btnBagTrimClaws');
       if (bTrim) bTrim.onclick = () => { if (game.trimAllCatClaws()) openBagModal('daily'); };
+      const bMop = document.getElementById('btnBagToggleMop');
+      if (bMop) bMop.onclick = () => { game.toggleMopMode(); closeModal(); };
+      const bRob = document.getElementById('btnBagToggleRobotVac');
+      if (bRob) bRob.onclick = () => { game.toggleRobotVac(); openBagModal('prop'); };
       modalBody.querySelectorAll('[data-bag-gofeed]').forEach((b) => {
         b.onclick = () => openFeedModal('all');
       });
@@ -1327,8 +1447,68 @@
       if (bShopMed) bShopMed.onclick = () => openShopModal('medicine');
       const bShopDaily = document.getElementById('btnBagGoShopDaily');
       if (bShopDaily) bShopDaily.onclick = () => openShopModal('daily');
+      const bShopProp = document.getElementById('btnBagGoShopProp');
+      if (bShopProp) bShopProp.onclick = () => openShopModal('prop');
       const bShopOut = document.getElementById('btnBagGoShopOutfit');
       if (bShopOut) bShopOut.onclick = () => openShopModal('outfit');
+    }
+
+    // ============ ✨ 梳毛与全屋清洁中心（梳毛不直接扫地 + 无线洗脱一体机手拖探底 + 扫地机器人自动清洁与骑乘！） ============
+    function openCleanModal() {
+      const furCnt = (game.furballs && game.furballs.length) || 0;
+      const stainCnt = (game.floorStains && game.floorStains.length) || 0;
+      const totalDirty = furCnt + stainCnt;
+      const hasMop = Boolean(game.furniture && game.furniture.wetDryVac);
+      const mopOn = Boolean(game.mopMode);
+      const hasRobot = Boolean(game.furniture && game.furniture.robotVac);
+      const robotOn = Boolean(game.robotVac && game.robotVac.active);
+      const rider = (hasRobot && game.robotVac && game.robotVac.riderCatId)
+        ? game.cats.find((c) => c.id === game.robotVac.riderCatId)
+        : null;
+
+      openModal('✨ 梳毛与全屋清洁', `
+        <p class="modal-tip">当前地板：<strong>${furCnt}</strong> 团浮毛 · <strong>${stainCnt}</strong> 处脏污/积灰（梳毛专心撸顺猫毛，地板请用洗脱一体机或扫地机器人清理~）</p>
+        <div class="card-list">
+          <div class="card-item">
+            <div class="card-left">
+              <div class="card-title">✨ 帮全屋猫猫梳毛</div>
+              <div class="card-sub">全屋猫心情 +12、好感提升并延缓掉毛，不会直接一键清扫地板</div>
+            </div>
+            <button id="btnCleanBrushNow" class="mini-btn primary">立即梳毛</button>
+          </div>
+          <div class="card-item">
+            <div class="card-left">
+              <div class="card-title">🧼 无线洗脱一体机 ${mopOn ? '<span class="owned-tag">使用中</span>' : (totalDirty > 0 ? `<span class="owned-tag">待清 ${totalDirty}</span>` : '')}</div>
+              <div class="card-sub">玩家手动拖拽洗地清洁毛团与脏污，滚刷还能探进沙发底、床底与桌底！</div>
+            </div>
+            ${hasMop
+              ? `<button id="btnCleanToggleMop" class="mini-btn ${mopOn ? 'danger' : 'primary'}">${mopOn ? '收起机器' : '拿起拖地'}</button>`
+              : `<button id="btnCleanBuyMop" class="mini-btn gold-btn">去商店买 (💰68)</button>`}
+          </div>
+          <div class="card-item" style="border:1px solid rgba(114,239,221,0.35)">
+            <div class="card-left">
+              <div class="card-title">🤖 智能扫地机器人 ${hasRobot ? (robotOn ? '<span class="owned-tag">巡航中</span>' : '<span class="owned-tag">已暂停</span>') : '<span class="owned-tag">🐟 氪金神器</span>'}</div>
+              <div class="card-sub">${rider ? `🐱 ${rider.name} 正坐在机器人上满屋兜风巡逻中！` : '全自动巡航全屋清毛洗污、钻家具底，还会触发好奇猫猫站上去兜风！'}</div>
+            </div>
+            ${hasRobot
+              ? `<button id="btnCleanToggleRobot" class="mini-btn ${robotOn ? 'danger' : 'primary'}">${robotOn ? '暂停休眠' : '启动巡航'}</button>`
+              : `<button id="btnCleanBuyRobot" class="mini-btn gold-btn">去商店买 (🐟12)</button>`}
+          </div>
+        </div>
+      `);
+
+      document.getElementById('btnCleanBrushNow').onclick = () => {
+        game.brushAndSweepFur();
+        closeModal();
+      };
+      const bMop = document.getElementById('btnCleanToggleMop');
+      if (bMop) bMop.onclick = () => { game.toggleMopMode(!mopOn); closeModal(); };
+      const bBuyMop = document.getElementById('btnCleanBuyMop');
+      if (bBuyMop) bBuyMop.onclick = () => openShopModal('daily');
+      const bRob = document.getElementById('btnCleanToggleRobot');
+      if (bRob) bRob.onclick = () => { game.toggleRobotVac(!robotOn); openCleanModal(); };
+      const bBuyRob = document.getElementById('btnCleanBuyRobot');
+      if (bBuyRob) bBuyRob.onclick = () => openShopModal('prop');
     }
 
     // ============ 逗猫玩具箱弹窗（选择羽毛逗猫棒 / 电动小老鼠，含电量与掏出按钮） ============
@@ -1596,9 +1776,17 @@
             cost: 18,
           });
         }
+        const repAll = game.getRepairAllSummary ? game.getRepairAllSummary() : { count: 0, totalCost: 0, items: [] };
         return `
-          <p class="modal-tip">🔧 <strong>修补与翻新专线</strong>：猫猫磨爪会磨损沙发、大床、猫爬架、窗帘与普通纱窗！升级「🛡️ 高清隐形金刚网」可永久免修纱窗~</p>
+          <p class="modal-tip">🔧 <strong>修补与翻新专线</strong>：猫猫磨爪会磨损沙发、大床、猫爬架、窗帘与普通纱窗！也可去「🎒 道具」买防抓喷雾保护家具~</p>
           <div class="card-list">
+            <div class="card-item" style="border:1px solid rgba(255,209,102,0.55);background:rgba(255,209,102,0.08)">
+              <div class="card-left">
+                <div class="card-title">⚡ 一键全部修补</div>
+                <div class="card-sub">${repAll.count > 0 ? `待翻新 ${repAll.count} 处：${repAll.items.map((x) => `${x.name}(${x.dur}%)`).join('、')}` : '全屋家具、窗帘与纱窗都完好如初，无需修补~'}</div>
+              </div>
+              <button id="btnRepairAllFurn" class="mini-btn ${repAll.count > 0 ? 'gold-btn' : ''}" ${repAll.count > 0 ? '' : 'disabled'}>${repAll.count > 0 ? `一键修补 💰${repAll.totalCost}` : '全部完好'}</button>
+            </div>
             ${rows.map((r) => `
               <div class="card-item" style="flex-direction:column;align-items:stretch;gap:6px">
                 <div style="display:flex;justify-content:space-between;align-items:center">
@@ -1639,6 +1827,7 @@
           <button class="tab-btn ${tab === 'toy' ? 'active' : ''}" data-stab="toy">🧸 玩具</button>
           <button class="tab-btn ${tab === 'medicine' ? 'active' : ''}" data-stab="medicine">💊 药品</button>
           <button class="tab-btn ${tab === 'daily' ? 'active' : ''}" data-stab="daily">🧴 日用</button>
+          <button class="tab-btn ${tab === 'prop' ? 'active' : ''}" data-stab="prop">🎒 道具</button>
           <button class="tab-btn ${tab === 'outfit' ? 'active' : ''}" data-stab="outfit">🧣 套装</button>
           <button class="tab-btn ${tab === 'repair' ? 'active' : ''}" data-stab="repair">🔧 修补</button>
           <button class="tab-btn ${tab === 'special' ? 'active' : ''}" data-stab="special">🌟 隐藏猫</button>
@@ -1675,6 +1864,12 @@
           }
         };
       });
+      const btnRepairAll = document.getElementById('btnRepairAllFurn');
+      if (btnRepairAll) {
+        btnRepairAll.onclick = () => {
+          if (game.repairAllFurniture()) openShopModal('repair');
+        };
+      }
       modalBody.querySelectorAll('[data-repair]').forEach((b) => {
         b.onclick = () => {
           if (game.repairFurniture(b.dataset.repair)) openShopModal('repair');
@@ -1763,7 +1958,7 @@
         showToast(res.msg);
         if (res.ok) openCatsModal('owned');
       };
-      document.getElementById('btnBackShop').onclick = () => openBagModal('daily');
+      document.getElementById('btnBackShop').onclick = () => openBagModal('prop');
     }
 
     // ============ 惊喜盲盒揭晓 & 领养当场唯一命名弹窗 ============
