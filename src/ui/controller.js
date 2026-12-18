@@ -16,6 +16,15 @@
     const catCountVal = document.getElementById('catCountVal');
     const foodPctVal = document.getElementById('foodPctVal');
     const btnSettings = document.getElementById('btnSettings');
+    const btnCamera = document.getElementById('btnCamera');
+    const cameraViewfinder = document.getElementById('cameraViewfinder');
+    const vfMomentPill = document.getElementById('vfMomentPill');
+    const cameraToolbar = document.getElementById('cameraToolbar');
+    const btnOpenAlbum = document.getElementById('btnOpenAlbum');
+    const btnSnapPhoto = document.getElementById('btnSnapPhoto');
+    const btnExitCamera = document.getElementById('btnExitCamera');
+    let cameraMode = false;
+    let savedPhotos = Platform.loadPhotos ? Platform.loadPhotos() : [];
     const btnDrawerToggle = document.getElementById('btnDrawerToggle');
     const leftDrawer = document.getElementById('leftDrawer');
     const btnHospital = document.getElementById('btnHospital');
@@ -129,12 +138,23 @@
         btnBrushQuick.classList.toggle('active', Boolean(game.mopMode));
       }
       if (mopToolbar) {
-        mopToolbar.classList.toggle('show', Boolean(game.mopMode && !game.editMode));
+        mopToolbar.classList.toggle('show', Boolean(game.mopMode && !game.editMode && !cameraMode));
         if (mopToolbarHint && game.mopMode) {
           mopToolbarHint.textContent = dirtyFloorCnt > 0
             ? `🧼 按住拖地清洁（剩 ${dirtyFloorCnt} 处浮毛/脏污 · 可探沙发/床底）`
             : '🧼 地板已洗得闪闪发亮啦！点右侧收起机器~';
         }
+      }
+      if (btnCamera) btnCamera.classList.toggle('active', cameraMode);
+      if (cameraViewfinder) {
+        cameraViewfinder.classList.toggle('show', cameraMode);
+        if (cameraMode && vfMomentPill && game.describeCurrentPhotoMoment) {
+          vfMomentPill.textContent = game.describeCurrentPhotoMoment().title;
+        }
+      }
+      if (cameraToolbar) {
+        cameraToolbar.classList.toggle('show', cameraMode);
+        if (btnOpenAlbum) btnOpenAlbum.textContent = `🖼️ 相册(${savedPhotos.length})`;
       }
 
       btnWand.classList.toggle('active', game.wandMode || (game.rcMouse && game.rcMouse.active));
@@ -570,6 +590,170 @@
       };
     }
     if (btnSettings) btnSettings.onclick = () => openSettingsModal();
+    if (btnCamera) btnCamera.onclick = () => {
+      if (cameraMode) {
+        setCameraMode(false);
+      } else {
+        if (game.editMode) game.toggleEditMode(false);
+        if (game.mopMode) game.toggleMopMode(false);
+        game.toggleWandMode(false);
+        setCameraMode(true);
+      }
+    };
+    if (btnExitCamera) btnExitCamera.onclick = () => setCameraMode(false);
+    if (btnSnapPhoto) btnSnapPhoto.onclick = () => capturePolaroidPhoto(false);
+    if (btnOpenAlbum) btnOpenAlbum.onclick = () => openAlbumModal(null);
+
+    function setCameraMode(on) {
+      cameraMode = Boolean(on);
+      Audio.click();
+      if (cameraMode) showToast('📸 已进入萌猫取景框！捕捉到可爱瞬间点「📸 咔嚓抓拍」即可保存~');
+      syncHUD();
+    }
+
+    /** 📸 将当前像素画布无损 4× 放大并合成为带复古拍立得相框与配文的高清 PNG！ */
+    function buildPolaroidDataUrl(caption, timeText) {
+      const scale = 3; // 144x204 -> 432x612 像素无损锐利，兼顾清晰度与 localStorage 容量！
+      const pad = 18;
+      const footerH = 72;
+      const pw = canvas.width * scale + pad * 2;
+      const ph = canvas.height * scale + pad + footerH;
+      const off = document.createElement('canvas');
+      off.width = pw;
+      off.height = ph;
+      const g = off.getContext('2d');
+      // 奶油拍立得纸基
+      g.fillStyle = '#fdf8ee';
+      g.fillRect(0, 0, pw, ph);
+      g.strokeStyle = '#d9c5ae';
+      g.lineWidth = 4;
+      g.strokeRect(2, 2, pw - 4, ph - 4);
+      // 4× 无损最近邻像素绘制当前游戏画布
+      g.imageSmoothingEnabled = false;
+      g.drawImage(canvas, pad, pad, canvas.width * scale, canvas.height * scale);
+      g.strokeStyle = '#5a3d31';
+      g.lineWidth = 2;
+      g.strokeRect(pad, pad, canvas.width * scale, canvas.height * scale);
+      // 底部温馨手写风配文 + 时间 + 品牌水印
+      g.fillStyle = '#3b2820';
+      g.font = 'bold 20px "PingFang SC", "Microsoft YaHei", sans-serif';
+      g.textBaseline = 'middle';
+      const safeTitle = String(caption || '📸 萌猫治愈瞬间').slice(0, 20);
+      g.fillText(safeTitle, pad + 2, pad + canvas.height * scale + 28);
+      g.fillStyle = '#8b6f5c';
+      g.font = '14px "PingFang SC", "Microsoft YaHei", sans-serif';
+      g.fillText(`${timeText || ''}  ·  像素猫窝 PixelCatHome`, pad + 2, pad + canvas.height * scale + 54);
+      return off.toDataURL('image/jpeg', 0.90);
+    }
+
+    /** 📸 咔嚓抓拍并持久化存入本地「🖼️ 萌猫相册」 */
+    function capturePolaroidPhoto(silent = false) {
+      const meta = game.describeCurrentPhotoMoment ? game.describeCurrentPhotoMoment() : { title: '📸 萌猫瞬间', catNames: [], timeText: '' };
+      // 立刻渲染一帧干净像素画面，避免快门白屏还没消退就被拍进照片！
+      const savedFlash = game.photoFlashTimer || 0;
+      game.photoFlashTimer = 0;
+      renderer.render(game, performance.now() / 1000);
+      const dataUrl = buildPolaroidDataUrl(meta.title, meta.timeText);
+      game.photoFlashTimer = Math.max(savedFlash, 0.45);
+      if (!silent) {
+        if (Audio.cameraShutter) Audio.cameraShutter();
+        else Audio.coin();
+        Platform.vibrateShort();
+      }
+      const photo = {
+        id: 'ph_' + Date.now() + '_' + Math.floor(Math.random() * 999),
+        title: meta.title,
+        timeText: meta.timeText,
+        catNames: meta.catNames || [],
+        dataUrl,
+      };
+      savedPhotos.unshift(photo);
+      if (savedPhotos.length > 24) savedPhotos = savedPhotos.slice(0, 24);
+      if (Platform.savePhotos) Platform.savePhotos(savedPhotos);
+      if (!silent) {
+        showToast(`📸 咔嚓！「${photo.title}」已存入萌猫相册（共 ${savedPhotos.length} 张）！`);
+      }
+      syncHUD();
+      return photo;
+    }
+    game.onAutoSnapPhoto = () => capturePolaroidPhoto(true);
+
+    /** 🖼️ 萌猫相册弹窗（浏览拍立得 / 修改配文 / 一键下载保存 PNG 到本地设备 / 删除） */
+    function openAlbumModal(selectedPhotoId = null) {
+      const detail = selectedPhotoId ? savedPhotos.find((p) => p.id === selectedPhotoId) : null;
+      if (detail) {
+        openModal('🖼️ 拍立得照片详情', `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+            <button id="btnAlbumBack" class="mini-btn">← 返回相册</button>
+            <button id="btnAlbumDelete" class="mini-btn danger">🗑️ 删除</button>
+          </div>
+          <img src="${detail.dataUrl}" alt="${detail.title}" class="polaroid-full-img" />
+          <div class="form-field">
+            <label class="form-label">✏️ 照片配文（修改后同步更新）：</label>
+            <div style="display:flex;gap:6px">
+              <input id="inpPhotoCaption" class="name-input" maxlength="20" value="${detail.title.replace(/"/g, '&quot;')}" />
+              <button id="btnSaveCaption" class="mini-btn primary">保存</button>
+            </div>
+          </div>
+          <div class="card-sub">拍摄时间：${detail.timeText || '刚刚'}${detail.catNames && detail.catNames.length ? ` · 出镜猫猫：${detail.catNames.join('、')}` : ''}</div>
+          <div class="reward-actions">
+            <button id="btnDownloadPhoto" class="mini-btn ad-btn" style="flex:1">⬇️ 保存到本地相册 (JPG/PNG)</button>
+          </div>
+        `);
+        document.getElementById('btnAlbumBack').onclick = () => openAlbumModal(null);
+        document.getElementById('btnAlbumDelete').onclick = () => {
+          savedPhotos = savedPhotos.filter((p) => p.id !== detail.id);
+          if (Platform.savePhotos) Platform.savePhotos(savedPhotos);
+          showToast('🗑️ 已删除该照片');
+          syncHUD();
+          openAlbumModal(null);
+        };
+        document.getElementById('btnSaveCaption').onclick = () => {
+          const inp = document.getElementById('inpPhotoCaption');
+          const nextTitle = (inp ? inp.value : '').trim().slice(0, 20);
+          if (nextTitle) {
+            detail.title = nextTitle;
+            if (Platform.savePhotos) Platform.savePhotos(savedPhotos);
+            showToast('✅ 已更新照片配文！');
+            openAlbumModal(detail.id);
+          }
+        };
+        document.getElementById('btnDownloadPhoto').onclick = () => {
+          const a = document.createElement('a');
+          a.href = detail.dataUrl;
+          const safeFile = (detail.title || 'pixelcat').replace(/[^\u4e00-\u9fa5a-zA-Z0-9_-]/g, '').slice(0, 16) || 'pixelcat';
+          a.download = `像素猫窝_${safeFile}.jpg`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          showToast('⬇️ 照片已开始下载到本地设备！');
+        };
+        return;
+      }
+
+      const gridHtml = savedPhotos.length > 0
+        ? `<div class="photo-grid">${savedPhotos.map((p) => `
+            <div class="polaroid-card" data-open-photo="${p.id}">
+              <img src="${p.dataUrl}" alt="${p.title}" class="polaroid-thumb" />
+              <div class="polaroid-caption">${p.title}</div>
+              <div class="polaroid-time">${p.timeText || ''}</div>
+            </div>
+          `).join('')}</div>`
+        : `<div class="card-item"><div class="card-title">📷 相册还是空的~ 点击下方「📸 拍一张」捕捉猫猫可爱瞬间吧！</div></div>`;
+
+      openModal(`🖼️ 萌猫相册 (${savedPhotos.length}/24)`, `
+        <p class="modal-tip">已抓拍珍藏 <strong>${savedPhotos.length}</strong> 张可爱瞬间（本地永久保存，点开任意照片即可<strong>一键下载保存到手机/电脑</strong>！）。</p>
+        <div class="reward-actions" style="margin-bottom:4px">
+          <button id="btnAlbumSnapNow" class="mini-btn primary" style="flex:1">📸 回到取景框拍新照</button>
+        </div>
+        ${gridHtml}
+      `);
+      const bSnap = document.getElementById('btnAlbumSnapNow');
+      if (bSnap) bSnap.onclick = () => { closeModal(); setCameraMode(true); };
+      modalBody.querySelectorAll('[data-open-photo]').forEach((card) => {
+        card.onclick = () => openAlbumModal(card.dataset.openPhoto);
+      });
+    }
     if (btnHospital) btnHospital.onclick = () => openHospitalModal();
     if (vetStatusChip) vetStatusChip.onclick = () => openHospitalModal();
 
@@ -1401,7 +1585,10 @@
         const cubeCnt = game.inventory.tasteReset || 0;
         const bellCnt = game.inventory.luckyBell || 0;
         const rollerLeft = (game.furRoller && game.furRoller.active) ? (game.furRoller.timer || 0) : 0;
-        const vacOn = Boolean(game.robotVac && game.robotVac.active);
+        const vacMode = (game.robotVac && game.robotVac.mode) || 'docked';
+        const vacBat = Math.round((game.robotVac && Number.isFinite(game.robotVac.battery)) ? game.robotVac.battery : 100);
+        const vacOn = vacMode === 'cleaning';
+        const vacTag = vacMode === 'cleaning' ? `清扫中 ${vacBat}%` : (vacMode === 'returning' ? `回充中 ${vacBat}%` : (vacMode === 'charging' ? `🔌 充电 ${vacBat}%` : `🔋 待机 ${vacBat}%`));
         const vacRider = (game.robotVac && game.robotVac.riderCatId)
           ? game.cats.find((c) => c.id === game.robotVac.riderCatId)
           : null;
@@ -1410,10 +1597,10 @@
             ${game.furniture.robotVac ? `
               <div class="card-item" style="border:1px solid rgba(114,239,221,0.45)">
                 <div class="card-left">
-                  <div class="card-title">🤖 智能扫地机器人 ${vacOn ? '<span class="owned-tag">巡航中</span>' : '<span class="owned-tag">休眠</span>'}</div>
-                  <div class="card-sub">${vacRider ? `🐱 ${vacRider.name} 正稳稳骑在扫地机上巡逻兜风！` : '自动巡航全屋吸毛洗污、钻家具底，并吸引好奇猫骑乘兜风！'}</div>
+                  <div class="card-title">🤖 智能扫地机器人 <span class="owned-tag">${vacTag}</span></div>
+                  <div class="card-sub">${vacRider ? `🐱 ${vacRider.name} 正稳稳骑在扫地机上巡逻兜风！` : '满电按需出动清毛洗污，低电(≤15%)或扫净后自动返回底座充电休眠~'}</div>
                 </div>
-                <button id="btnBagToggleRobotVac" class="mini-btn ${vacOn ? 'danger' : 'primary'}">${vacOn ? '暂停休眠' : '启动巡航'}</button>
+                <button id="btnBagToggleRobotVac" class="mini-btn ${vacOn ? 'danger' : 'primary'}">${vacOn ? '召回充电' : '派出清扫'}</button>
               </div>
             ` : ''}
             <div class="card-item">
@@ -1648,7 +1835,10 @@
       const hasMop = Boolean(game.furniture && game.furniture.wetDryVac);
       const mopOn = Boolean(game.mopMode);
       const hasRobot = Boolean(game.furniture && game.furniture.robotVac);
-      const robotOn = Boolean(game.robotVac && game.robotVac.active);
+      const robotMode = (game.robotVac && game.robotVac.mode) || 'docked';
+      const robotBat = Math.round((game.robotVac && Number.isFinite(game.robotVac.battery)) ? game.robotVac.battery : 100);
+      const robotOn = robotMode === 'cleaning';
+      const robotTag = robotMode === 'cleaning' ? `清扫中 ${robotBat}%` : (robotMode === 'returning' ? `回充中 ${robotBat}%` : (robotMode === 'charging' ? `🔌 充电 ${robotBat}%` : `🔋 待机 ${robotBat}%`));
       const rider = (hasRobot && game.robotVac && game.robotVac.riderCatId)
         ? game.cats.find((c) => c.id === game.robotVac.riderCatId)
         : null;
@@ -1674,11 +1864,11 @@
           </div>
           <div class="card-item" style="border:1px solid rgba(114,239,221,0.35)">
             <div class="card-left">
-              <div class="card-title">🤖 智能扫地机器人 ${hasRobot ? (robotOn ? '<span class="owned-tag">巡航中</span>' : '<span class="owned-tag">已暂停</span>') : '<span class="owned-tag">🐟 氪金神器</span>'}</div>
-              <div class="card-sub">${rider ? `🐱 ${rider.name} 正坐在机器人上满屋兜风巡逻中！` : '全自动巡航全屋清毛洗污、钻家具底，还会触发好奇猫猫站上去兜风！'}</div>
+              <div class="card-title">🤖 智能扫地机器人 ${hasRobot ? `<span class="owned-tag">${robotTag}</span>` : '<span class="owned-tag">🐟 氪金神器</span>'}</div>
+              <div class="card-sub">${rider ? `🐱 ${rider.name} 正坐在机器人上满屋兜风巡逻中！` : '带真实电量与充电底座：有脏污才自动出动，低电(≤15%)或扫净后自动回座充电！'}</div>
             </div>
             ${hasRobot
-              ? `<button id="btnCleanToggleRobot" class="mini-btn ${robotOn ? 'danger' : 'primary'}">${robotOn ? '暂停休眠' : '启动巡航'}</button>`
+              ? `<button id="btnCleanToggleRobot" class="mini-btn ${robotOn ? 'danger' : 'primary'}">${robotOn ? '召回充电' : '派出清扫'}</button>`
               : `<button id="btnCleanBuyRobot" class="mini-btn gold-btn">去商店买 (🐟12)</button>`}
           </div>
         </div>

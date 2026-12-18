@@ -5179,17 +5179,46 @@
       }
     }
 
-    /** 🤖 智能扫地机器人（全屋自动吸毛洗污 + 猫咪可跳上去兜风！） */
+    /** 🔌 智能扫地机器人贴墙充电底座（带充电触点 + 实时 5 格电量条！） */
+    drawRobotDock(game, t) {
+      const v = game.robotVac;
+      if (!v) return;
+      const dx = Math.round(v.dockX || 16);
+      const dy = Math.round(v.dockY || 112);
+      const bat = Math.max(0, Math.min(100, Number.isFinite(v.battery) ? v.battery : 100));
+      const charging = v.mode === 'charging';
+      // 底座底盘与立式贴墙背板
+      this.px(dx - 8, dy - 1, 16, 4, '#2b2d42');
+      this.px(dx - 6, dy - 8, 12, 8, '#343a40');
+      this.px(dx - 5, dy - 7, 10, 6, '#495057');
+      // 银色金属充电触片
+      this.px(dx - 3, dy - 1, 2, 1, '#ffd166');
+      this.px(dx + 1, dy - 1, 2, 1, '#ffd166');
+      // 顶部状态呼吸灯（充电中绿闪 / 满电青绿 / 工作中橙蓝）
+      const led = charging
+        ? (Math.floor(t * 4) % 2 === 0 ? '#52b788' : '#b7e4c7')
+        : (v.mode === 'docked' ? '#72efdd' : '#48cae4');
+      this.px(dx - 1, dy - 6, 2, 1, led);
+      // 迷你电量槽（8px 宽，按真实电量实时亮起！）
+      this.px(dx - 4, dy - 4, 8, 2, '#1b1d24');
+      const fillW = Math.max(1, Math.round((bat / 100) * 8));
+      const barCol = bat <= 20 ? '#ff5e7e' : (bat <= 50 ? '#ffd166' : '#52b788');
+      this.px(dx - 4, dy - 4, fillW, 2, barCol);
+    }
+
+    /** 🤖 智能扫地机器人（带电量指示灯、自动回充底座、全屋吸毛洗污 + 猫咪骑乘兜风！） */
     drawRobotVac(game, t) {
       const v = game.robotVac;
       if (!v) return;
       const vx = Math.round(v.x);
       const vy = Math.round(v.y);
-      const active = Boolean(v.active);
+      const mode = v.mode || (v.active ? 'cleaning' : 'docked');
+      const isMoving = mode === 'cleaning' || mode === 'returning';
+      const bat = Math.max(0, Math.min(100, Number.isFinite(v.battery) ? v.battery : 100));
       // 柔和贴地投影
       this.px(vx - 7, vy + 3, 14, 2, 'rgba(30, 18, 12, 0.28)');
-      // 旋转小边刷（开机时高速扫尘！）
-      if (active) {
+      // 旋转小边刷（仅清扫巡航时高速扫尘！）
+      if (mode === 'cleaning') {
         const sw = Math.floor(t * 14) % 2;
         this.px(vx - 9, vy + 1 + sw, 2, 1, '#72efdd');
         this.px(vx + 7, vy + 2 - sw, 2, 1, '#72efdd');
@@ -5200,15 +5229,26 @@
       // 顶部银白圆盘机身
       this.px(vx - 7, vy - 1, 14, 3, '#dee2e6');
       this.px(vx - 5, vy - 2, 10, 4, '#f8f9fa');
-      // 激光导航雷达小圆顶 + 状态 LED 灯环
+      // 激光导航雷达小圆顶 + 模式电量 LED 灯环
       this.px(vx - 2, vy - 2, 4, 2, '#adb5bd');
-      const ledColor = active
-        ? (Math.floor(t * 4) % 2 === 0 ? '#00f5d4' : '#72efdd')
-        : '#ffb703';
+      const ledColor = mode === 'charging'
+        ? (Math.floor(t * 3.5) % 2 === 0 ? '#52b788' : '#b7e4c7')
+        : mode === 'returning'
+          ? (Math.floor(t * 6) % 2 === 0 ? '#ffd166' : '#ff5e7e')
+          : mode === 'cleaning'
+            ? (bat <= 25 ? '#ff5e7e' : (Math.floor(t * 4) % 2 === 0 ? '#00f5d4' : '#72efdd'))
+            : '#48cae4';
       this.px(vx - 1, vy - 2, 2, 1, ledColor);
       // 方向前进小指示灯
       const fOff = (v.dir || 1) >= 0 ? 4 : -5;
-      this.px(vx + fOff, vy, 1, 1, active ? '#48cae4' : '#6c757d');
+      this.px(vx + fOff, vy, 1, 1, isMoving ? '#48cae4' : '#6c757d');
+      // 工作中/低电时在机身顶部浮现超迷你 8px 电量条（不挡视野、一眼看清剩余电量！）
+      if (isMoving && !v.riderCatId) {
+        this.px(vx - 4, vy - 5, 8, 2, 'rgba(25, 20, 18, 0.72)');
+        const bw = Math.max(1, Math.round((bat / 100) * 6));
+        const bc = bat <= 20 ? '#ff5e7e' : (bat <= 50 ? '#ffd166' : '#72efdd');
+        this.px(vx - 3, vy - 5, bw, 1, bc);
+      }
     }
 
     /** 🧲 限时自动滚毛吸尘球（60 秒全屋自动翻滚吸粘毛团与脏污！） */
@@ -5407,6 +5447,8 @@
         queue.push({ sortY: mSortY, z: game.rcMouse.z || 0, draw: () => this.drawRcMouse(game, t) });
       }
       if (game.furniture && game.furniture.robotVac && game.robotVac) {
+        const dockY = (game.robotVac.dockY || 112);
+        queue.push({ sortY: dockY + 1, z: 0, draw: () => this.drawRobotDock(game, t) });
         queue.push({ sortY: game.robotVac.y + 4, z: 0, draw: () => this.drawRobotVac(game, t) });
       }
       if (game.furRoller && game.furRoller.active) {

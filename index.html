@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>像素猫窝 PixelCatHome · V0.8.0</title>
+  <title>像素猫窝 PixelCatHome · V0.8.1</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     body {
@@ -1121,6 +1121,90 @@
       color: #e6d5c3;
       line-height: 1.45;
     }
+    /* 📸 V0.8.1 萌猫取景框与拍立得相册样式 */
+    .camera-viewfinder {
+      position: absolute;
+      inset: 12px;
+      pointer-events: none;
+      z-index: 16;
+      display: none;
+    }
+    .camera-viewfinder.show { display: block; }
+    .vf-corner {
+      position: absolute;
+      width: 18px;
+      height: 18px;
+      border: 2.5px solid #fff3d6;
+      box-shadow: 0 0 6px rgba(0, 0, 0, 0.5);
+    }
+    .vf-tl { top: 0; left: 0; border-right: none; border-bottom: none; border-radius: 4px 0 0 0; }
+    .vf-tr { top: 0; right: 0; border-left: none; border-bottom: none; border-radius: 0 4px 0 0; }
+    .vf-bl { bottom: 44px; left: 0; border-right: none; border-top: none; border-radius: 0 0 0 4px; }
+    .vf-br { bottom: 44px; right: 0; border-left: none; border-top: none; border-radius: 0 0 4px 0; }
+    .vf-moment-pill {
+      position: absolute;
+      top: 4px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(31, 20, 16, 0.86);
+      border: 1px solid #ffd166;
+      color: #ffe6a7;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 99px;
+      white-space: nowrap;
+      max-width: 90%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .photo-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+    .polaroid-card {
+      background: #fdf8ee;
+      border: 1.5px solid #d4bfa6;
+      border-radius: 8px;
+      padding: 6px 6px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      cursor: pointer;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.35);
+      transition: transform 0.1s;
+    }
+    .polaroid-card:active { transform: scale(0.97); }
+    .polaroid-thumb {
+      width: 100%;
+      aspect-ratio: 144 / 204;
+      object-fit: cover;
+      border-radius: 4px;
+      background: #2b211e;
+      image-rendering: pixelated;
+    }
+    .polaroid-caption {
+      font-size: 10.5px;
+      font-weight: 800;
+      color: #3b2820;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .polaroid-time {
+      font-size: 9.5px;
+      color: #7f6556;
+    }
+    .polaroid-full-img {
+      width: 100%;
+      max-height: 360px;
+      object-fit: contain;
+      border-radius: 8px;
+      background: #241915;
+      border: 2px solid #8d6e63;
+      image-rendering: pixelated;
+    }
     .save-textarea {
       width: 100%;
       min-height: 54px;
@@ -1220,6 +1304,7 @@
         <div class="pill" title="家中猫咪数量">🐱<span id="catCountVal">2</span></div>
       </div>
       <div class="hud-group">
+        <button id="btnCamera" class="icon-btn" title="📸 萌猫拍照与相册（抓拍可爱瞬间并保存到本地）">📸</button>
         <button id="btnSettings" class="icon-btn" title="设置（时间 / 音效 / 高度线 / 存档与测试）">⚙️</button>
       </div>
     </header>
@@ -1293,6 +1378,18 @@
         <div style="display:flex;gap:4px;flex-shrink:0">
           <button id="btnDoneMop" class="mini-btn primary" style="padding:4px 9px;font-size:11px">✅ 收起机器</button>
         </div>
+      </div>
+      <div id="cameraViewfinder" class="camera-viewfinder">
+        <div class="vf-corner vf-tl"></div>
+        <div class="vf-corner vf-tr"></div>
+        <div class="vf-corner vf-bl"></div>
+        <div class="vf-corner vf-br"></div>
+        <div id="vfMomentPill" class="vf-moment-pill">📸 取景中...</div>
+      </div>
+      <div id="cameraToolbar" class="edit-toolbar" style="border-color:#ffd166">
+        <button id="btnOpenAlbum" class="mini-btn" style="padding:5px 8px;font-size:11px">🖼️ 相册(0)</button>
+        <button id="btnSnapPhoto" class="mini-btn primary" style="padding:5px 12px;font-size:12px">📸 咔嚓抓拍</button>
+        <button id="btnExitCamera" class="mini-btn" style="padding:5px 8px;font-size:11px">✕ 退出</button>
       </div>
       <div id="catMiniCard" class="cat-mini-card"></div>
       <div id="toast" class="toast"></div>

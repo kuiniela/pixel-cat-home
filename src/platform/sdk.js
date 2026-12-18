@@ -2,6 +2,7 @@
   const PixelCat = (global.PixelCat = global.PixelCat || {});
 
   const SAVE_KEY = 'pixel_cat_home_save_v1';
+  const PHOTO_KEY = 'pixel_cat_home_photos_v1';
 
   /**
    * 平台适配层：
@@ -52,6 +53,48 @@
         else global.localStorage.removeItem(SAVE_KEY);
       } catch (e) {
         console.warn('[Platform] clearSave failed:', e);
+      }
+    },
+
+    /** 📸 读取萌猫相册本地保存的照片列表（独立存储键，不撑爆主存档码！） */
+    loadPhotos() {
+      try {
+        const env = this.getEnv();
+        let raw = null;
+        if (env === 'wechat') raw = wx.getStorageSync(PHOTO_KEY);
+        else if (env === 'douyin') raw = tt.getStorageSync(PHOTO_KEY);
+        else raw = global.localStorage.getItem(PHOTO_KEY);
+        if (!raw) return [];
+        const list = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        return Array.isArray(list) ? list : [];
+      } catch (e) {
+        console.warn('[Platform] loadPhotos failed:', e);
+        return [];
+      }
+    },
+
+    /** 📸 持久化保存萌猫相册（自动裁剪超额旧照防止 localStorage 溢出） */
+    savePhotos(list) {
+      const safe = Array.isArray(list) ? list.slice(0, 24) : [];
+      const tryWrite = (arr) => {
+        const raw = JSON.stringify(arr);
+        const env = this.getEnv();
+        if (env === 'wechat') wx.setStorageSync(PHOTO_KEY, raw);
+        else if (env === 'douyin') tt.setStorageSync(PHOTO_KEY, raw);
+        else global.localStorage.setItem(PHOTO_KEY, raw);
+      };
+      try {
+        tryWrite(safe);
+        return true;
+      } catch (e) {
+        // 存储空间紧张时逐步裁剪最旧照片重试，确保最新美照一定能保存成功！
+        let trimmed = safe.slice();
+        while (trimmed.length > 1) {
+          trimmed.pop();
+          try { tryWrite(trimmed); return true; } catch (_) {}
+        }
+        console.warn('[Platform] savePhotos failed:', e);
+        return false;
       }
     },
 
