@@ -30,9 +30,9 @@
       this.inventory = {
         renameCards: 0, litterBags: 0, catnip: 0, catnipBall: 0,
         hairballGel: 0, catMeds: 0, freezeDried: 0, catSlotCards: 0,
-        catCan: 0, catStrip: 0, birthdayCake: 0, shrimp: 0, beef: 0, goatMilk: 0,
+        catCan: 0, catStrip: 0, birthdayCake: 0, xmasGingerbread: 0, moonCake: 0, shrimp: 0, beef: 0, goatMilk: 0,
         lemon: 0, chili: 0, petWipes: 0,
-        airFreshener: 0, bugSpray: 0, scratchShield: 0, peacePheromone: 0, luckyBell: 0,
+        airFreshener: 0, bugSpray: 0, scratchShield: 0, peacePheromone: 0, luckyBell: 0, cnyRedPacket: 0,
         odorCapsule: 0, warmPatch: 0, coolMist: 0, furRoller: 0, photoFilm: 0, tasteReset: 0,
       };
       this.furniture = {
@@ -119,6 +119,9 @@
       this.rainPuddles = [];
       this.rainPuddleCd = 2.0;
       this.selectedEditFurnId = null;
+      // 🎉 V0.8.8 节日前后一月限时商店预览覆盖（null='按现实日期自动'）+ 🎹 钢琴实时弹奏与猫咪同步状态
+      this.previewHolidayId = null;
+      this.pianoState = { activePianoId: null, noteCount: 0, lastKey: -1, lastKeyAt: 0, lastCatKey: -1, lastCatKeyAt: 0, lastCatName: '' };
       this.pandaGiftTimer = 36;
       this.kittyGiftTimer = 42;
       this.xiaoheiCleanTimer = 30;
@@ -346,6 +349,7 @@
         heater: '🔥', airCon: '❄️', table: '🪑', bookshelf: '📚', cactusScratcher: '🌵',
         catWheel: '🎡', catGrass: '🌱', hammockPod: '🛸', retroTv: '📺', miniPiano: '🎹',
         plantStand: '🪴', autoFeeder: '🤖', smartLitter: '🛸', catTent: '⛺', robotDock: '🔌',
+        xmasTree: '🎄', cnyLantern: '🏮', pumpkinLamp: '🎃',
       };
       const out = [];
       for (const kind of Object.keys(defs)) {
@@ -1038,7 +1042,7 @@
         }
       };
 
-      const v07Kinds = ['table', 'bookshelf', 'cactusScratcher', 'catWheel', 'catGrass', 'hammockPod', 'retroTv', 'miniPiano', 'plantStand', 'autoFeeder', 'smartLitter', 'catTent'];
+      const v07Kinds = ['table', 'bookshelf', 'cactusScratcher', 'catWheel', 'catGrass', 'hammockPod', 'retroTv', 'miniPiano', 'plantStand', 'autoFeeder', 'smartLitter', 'catTent', 'xmasTree', 'cnyLantern', 'pumpkinLamp'];
       for (const k of v07Kinds) {
         const p = getPos(k);
         if (this.isFurniturePlaced(k)) regNewKindSpots(k, p.x, p.y, `base_${k}`);
@@ -1422,7 +1426,7 @@
       }
 
       // 4) 休闲娱乐家具严格按「最空房间优先」均匀洒满全屋每个厅，彻底告别全挤在最左边！
-      const playKinds = ['fishTank', 'table', 'catWheel', 'cactusScratcher', 'retroTv', 'miniPiano', 'cardboardBox', 'catTent', 'heater', 'plantStand'];
+      const playKinds = ['fishTank', 'table', 'catWheel', 'cactusScratcher', 'retroTv', 'miniPiano', 'cardboardBox', 'catTent', 'heater', 'plantStand', 'xmasTree', 'pumpkinLamp'];
       const wingRowCursor = new Array(wings).fill(0);
       for (const k of playKinds) {
         for (const f of all.filter((x) => x.kind === k)) {
@@ -1456,7 +1460,7 @@
 
     getHitFurniture(wx, wy) {
       const priority = [
-        'robotDock', 'catGrass', 'miniPiano', 'cactusScratcher', 'autoFeeder', 'smartLitter', 'catTent',
+        'robotDock', 'catGrass', 'miniPiano', 'cactusScratcher', 'autoFeeder', 'smartLitter', 'catTent', 'xmasTree', 'cnyLantern', 'pumpkinLamp',
         'retroTv', 'catWheel', 'plantStand', 'table', 'heater', 'litterBox', 'waterFountain', 'waterBowl',
         'foodBowl', 'cardboardBox', 'fishTank', 'hammockPod', 'bookshelf', 'airCon', 'lamp',
         'catTree', 'cozyBed', 'sofa', 'rug',
@@ -1888,9 +1892,9 @@
           {
             renameCards: 0, litterBags: 0, catnip: 0, catnipBall: 0,
             hairballGel: 0, catMeds: 0, freezeDried: 0, catSlotCards: 0,
-            catCan: 0, catStrip: 0, birthdayCake: 0, shrimp: 0, beef: 0, goatMilk: 0,
+            catCan: 0, catStrip: 0, birthdayCake: 0, xmasGingerbread: 0, moonCake: 0, shrimp: 0, beef: 0, goatMilk: 0,
             lemon: 0, chili: 0, petWipes: 0,
-            airFreshener: 0, bugSpray: 0, scratchShield: 0, peacePheromone: 0, luckyBell: 0,
+            airFreshener: 0, bugSpray: 0, scratchShield: 0, peacePheromone: 0, luckyBell: 0, cnyRedPacket: 0,
             odorCapsule: 0, warmPatch: 0, coolMist: 0, furRoller: 0, photoFilm: 0, tasteReset: 0,
           },
           save.inventory || {}
@@ -1903,6 +1907,7 @@
             table: false, bookshelf: false, cactusScratcher: false, catWheel: false,
             catGrass: false, hammockPod: false, retroTv: false, miniPiano: false,
             plantStand: false, autoFeeder: false, smartLitter: false, catTent: false,
+        xmasTree: false, cnyLantern: false, pumpkinLamp: false,
           },
           save.furniture || {}
         );
@@ -2229,9 +2234,9 @@
       this.inventory = {
         renameCards: 0, litterBags: 0, catnip: 0, catnipBall: 0,
         hairballGel: 0, catMeds: 0, freezeDried: 0, catSlotCards: 0,
-        catCan: 0, catStrip: 0, birthdayCake: 0, shrimp: 0, beef: 0, goatMilk: 0,
+        catCan: 0, catStrip: 0, birthdayCake: 0, xmasGingerbread: 0, moonCake: 0, shrimp: 0, beef: 0, goatMilk: 0,
         lemon: 0, chili: 0, petWipes: 0,
-        airFreshener: 0, bugSpray: 0, scratchShield: 0, peacePheromone: 0, luckyBell: 0,
+        airFreshener: 0, bugSpray: 0, scratchShield: 0, peacePheromone: 0, luckyBell: 0, cnyRedPacket: 0,
         odorCapsule: 0, warmPatch: 0, coolMist: 0, furRoller: 0, photoFilm: 0, tasteReset: 0,
       };
       this.furniture = {
@@ -2241,6 +2246,7 @@
         table: false, bookshelf: false, cactusScratcher: false, catWheel: false,
         catGrass: false, hammockPod: false, retroTv: false, miniPiano: false,
         plantStand: false, autoFeeder: false, smartLitter: false, catTent: false,
+        xmasTree: false, cnyLantern: false, pumpkinLamp: false,
       };
       this.buffs = { airFresh: 0, bugShield: 0, furnShield: 0, pheromone: 0, coinBoost: 0, odorShield: 0, warmShield: 0, coolShield: 0 };
       this.furRoller = { active: false, x: 72, y: 152, vx: 38, vy: 22, timer: 0, spinPhase: 0 };
@@ -2804,6 +2810,15 @@
       } else if (item.id === 'birthday_cake') {
         this.inventory.birthdayCake = (this.inventory.birthdayCake || 0) + 1;
         this.toast(`🎂 已购入「宠物肉泥生日蛋糕」×1 并放入背包（当前 ${this.inventory.birthdayCake} 个），点底部「🥣 喂食」给爱猫庆生吧！`);
+      } else if (item.id === 'xmas_gingerbread') {
+        this.inventory.xmasGingerbread = (this.inventory.xmasGingerbread || 0) + 1;
+        this.toast(`🍪 已购入圣诞限时「圣诞姜饼猫饼干」×1 并放入背包（当前 ${this.inventory.xmasGingerbread} 个），去「🥣 喂食」投喂吧！`);
+      } else if (item.id === 'moon_cake') {
+        this.inventory.moonCake = (this.inventory.moonCake || 0) + 1;
+        this.toast(`🥮 已购入中秋限时「宠物肉松月饼」×1 并放入背包（当前 ${this.inventory.moonCake} 个），去「🥣 喂食」赏月投喂吧！`);
+      } else if (item.id === 'cny_redpacket') {
+        this.inventory.cnyRedPacket = (this.inventory.cnyRedPacket || 0) + 1;
+        this.toast(`🧧 已购入春节限时「压岁金鱼红包」×1 并放入 🎒 背包「🎒 道具」（当前 ${this.inventory.cnyRedPacket} 个）！`);
       } else if (item.id === 'cat_strip') {
         this.inventory.catStrip = (this.inventory.catStrip || 0) + 1;
         this.toast(`🍡 已购入「美味营养猫条」×1 并放入背包（当前 ${this.inventory.catStrip} 条），点底部「🥣 喂食」投喂吧！`);
@@ -3253,6 +3268,22 @@
         this._spawnSparkles(this.cameraX + 72, 100, 14);
         this.spawnFloatingText(this.cameraX + 72, 90, '🔔 招财挂铃! 5分钟全额 2× 猫币!', '#ffd166');
         this.toast('🔔 已挂上「招财幸运挂铃」！接下来 5 分钟打工、铲屎、梳毛、洗地与撸猫收益全部翻倍（2×）！');
+      } else if (invKey === 'cnyRedPacket') {
+        this.inventory.cnyRedPacket -= 1;
+        const bonus = Math.floor(rand(38, 69));
+        this.coins += bonus;
+        for (const c of this.cats) {
+          if (c.state !== 'at_vet' && c.state !== 'escaped') {
+            c.mood = clamp(c.mood + 24, 0, 100);
+            c.affection = clamp(c.affection + 5, 0, 100);
+            this._spawnHearts(c.x + 6, c.y - (c.z || 0) - 6, 3);
+          }
+        }
+        if (Audio.birthChime) Audio.birthChime();
+        else Audio.coin();
+        this._spawnSparkles(this.cameraX + 72, 96, 18);
+        this.spawnFloatingText(this.cameraX + 72, 86, `🧧 压岁红包大吉! +${bonus}💰`, '#ff5e7e');
+        this.toast(`🧧 给全屋猫猫发了「压岁金鱼红包」！全员心情大涨 + 招财回礼 💰+${bonus} 猫币！`);
       } else if (invKey === 'odorCapsule') {
         this.inventory.odorCapsule -= 1;
         if (!this.buffs) this.buffs = { airFresh: 0, bugShield: 0, furnShield: 0, pheromone: 0, coinBoost: 0, odorShield: 0, warmShield: 0, coolShield: 0 };
@@ -4352,6 +4383,162 @@
       this.save();
       this._notifyUI();
       return true;
+    }
+
+    /** 🎉 V0.8.8 计算指定节日当年的现实公历日期（含 2025~2030 春节与中秋精准日期表） */
+    _getHolidayAnchorDate(holidayId, year) {
+      const cnyTable = {
+        2025: [1, 29], 2026: [2, 17], 2027: [2, 6], 2028: [1, 26], 2029: [2, 13], 2030: [2, 3],
+      };
+      const midTable = {
+        2025: [10, 6], 2026: [9, 25], 2027: [9, 15], 2028: [10, 3], 2029: [9, 22], 2030: [9, 12],
+      };
+      if (holidayId === 'christmas') return new Date(year, 11, 25);
+      if (holidayId === 'valentine') return new Date(year, 1, 14);
+      if (holidayId === 'halloween') return new Date(year, 9, 31);
+      if (holidayId === 'cny') {
+        const pair = cnyTable[year] || [2, 1];
+        return new Date(year, pair[0] - 1, pair[1]);
+      }
+      if (holidayId === 'midautumn') {
+        const pair = midTable[year] || [9, 25];
+        return new Date(year, pair[0] - 1, pair[1]);
+      }
+      return null;
+    }
+
+    /** 🎉 V0.8.8 返回当前正在进行的全部现实节日列表（每个节日前后各 30 天自动限时开启；支持测试模式手动切换预览！） */
+    getActiveHolidays(nowDate = null) {
+      const list = C.HOLIDAYS || [];
+      if (this.previewHolidayId && this.previewHolidayId !== 'auto') {
+        const h = list.find((x) => x.id === this.previewHolidayId);
+        return h ? [{ ...h, daysRemaining: 30, daysOffset: 0, isPreview: true }] : [];
+      }
+      const now = nowDate instanceof Date ? nowDate : new Date();
+      const todayMs = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+      const dayMs = 86400 * 1000;
+      const active = [];
+      for (const h of list) {
+        const win = h.windowDays || 30;
+        let bestDiff = 9999;
+        // 跨年窗口校验（例如圣诞节 12/25 在次年 1 月中旬仍在 +30 天窗口内！）
+        for (const yr of [now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1]) {
+          const anchor = this._getHolidayAnchorDate(h.id, yr);
+          if (!anchor) continue;
+          const diffDays = Math.round((todayMs - anchor.getTime()) / dayMs);
+          if (Math.abs(diffDays) < Math.abs(bestDiff)) bestDiff = diffDays;
+        }
+        if (Math.abs(bestDiff) <= win) {
+          active.push({ ...h, daysOffset: bestDiff, daysRemaining: Math.max(1, win - bestDiff) });
+        }
+      }
+      return active;
+    }
+
+    isHolidayActive(holidayId, nowDate = null) {
+      if (!holidayId) return true;
+      return this.getActiveHolidays(nowDate).some((h) => h.id === holidayId);
+    }
+
+    /** 🎹 V0.8.8 玩家弹奏钢琴键：发出精准八度乐音 + 飘出音符 + 吸引猫咪凑来听琴甚至跳上钢琴一起弹！ */
+    playPianoKey(pianoId = 'miniPiano', semitoneIdx = 0, noteLabel = 'Do') {
+      const idx = clamp(Math.round(semitoneIdx), 0, 12);
+      if (Audio.pianoKey) Audio.pianoKey(idx);
+      else if (Audio.pianoNote) Audio.pianoNote(idx);
+
+      const all = this.getAllFurnitureItems();
+      const piano = all.find((f) => f.kind === 'miniPiano' && (f.id === pianoId || pianoId === 'miniPiano')) || all.find((f) => f.kind === 'miniPiano');
+      const px = piano ? (piano.x + 11) : 78;
+      const py = piano ? (piano.y + 4) : 168;
+      const uidPrefix = piano ? (piano.isExtra ? piano.id : 'base_miniPiano') : 'base_miniPiano';
+
+      if (!this.pianoState) this.pianoState = { activePianoId: pianoId, noteCount: 0, lastKey: -1, lastKeyAt: 0, lastCatKey: -1, lastCatKeyAt: 0, lastCatName: '' };
+      this.pianoState.activePianoId = piano ? piano.id : 'miniPiano';
+      this.pianoState.noteCount = (this.pianoState.noteCount || 0) + 1;
+      this.pianoState.lastKey = idx;
+      this.pianoState.lastKeyAt = Date.now();
+
+      // 屋内飘起彩色音符粒子
+      const noteColors = ['#ffd166', '#ff8fab', '#72efdd', '#c77dff', '#90e0ef'];
+      this.particles.push({
+        type: 'sparkle',
+        x: px + rand(-8, 8),
+        y: py - 2,
+        vx: rand(-5, 5),
+        vy: rand(-18, -10),
+        life: 0.72,
+        color: noteColors[idx % noteColors.length],
+      });
+      if (this.pianoState.noteCount % 3 === 1) {
+        this.spawnFloatingText(px + rand(-6, 6), py - 8, pick(['♪', '♫', '🎵', `♪${noteLabel}`]), noteColors[idx % noteColors.length]);
+      }
+
+      // 🎵 优美琴声吸引屋里的猫咪过来围观、陶醉听音乐或直接跳上钢琴盖/琴键！
+      const topSpotId = `${uidPrefix}_pianoTop`;
+      const playSpotId = `${uidPrefix}_piano`;
+      const attracted = [];
+      for (const c of this.cats) {
+        if (c.state === 'at_vet' || c.state === 'escaped' || c.sick || c.state === 'fight' || c.state === 'carried_by_mom') continue;
+        // 已经在钢琴上/旁边的猫立刻提升心情与好感！
+        if (c.spotId === topSpotId || c.spotId === playSpotId || dist(c.x + 6, c.y, px, py + 6) <= 28) {
+          c.mood = clamp(c.mood + 1.4, 0, 100);
+          c.affection = clamp(c.affection + 0.35, 0, 100);
+          if (Math.random() < 0.24) this._spawnHearts(c.x + 6, c.y - (c.z || 0) - 6, 1);
+          continue;
+        }
+        attracted.push(c);
+      }
+      // 每弹 2 个音符就有一只好奇猫被琴声吸引（优先选空闲且精力够的猫跳上钢琴顶或琴前！）
+      if (attracted.length > 0 && this.pianoState.noteCount % 2 === 0) {
+        attracted.sort((a, b) => dist(a.x, a.y, px, py) - dist(b.x, b.y, px, py));
+        const chosen = attracted[0];
+        const topSpot = C.SPOTS[topSpotId];
+        const playSpot = C.SPOTS[playSpotId];
+        if (topSpot && !this._isSpotOccupied(topSpotId, chosen.id)) {
+          this._goToSpot(chosen, topSpot, 'play_piano', 14);
+          this.spawnFloatingText(chosen.x + 6, chosen.y - (chosen.z || 0) - 12, `🎵 ${chosen.name}被琴声吸引跳上钢琴!`, '#ffd166');
+        } else if (playSpot && !this._isSpotOccupied(playSpotId, chosen.id)) {
+          this._goToSpot(chosen, playSpot, 'play_piano', 10);
+          this.spawnFloatingText(chosen.x + 6, chosen.y - (chosen.z || 0) - 12, `🎹 ${chosen.name}跑来一起弹琴啦!`, '#72efdd');
+        } else {
+          const listenPt = this._pickClearFloorPoint(px + rand(-18, 18), clamp(py + 12, 118, 184), 10, 6, chosen.id);
+          this._goToSpot(chosen, { id: null, x: listenPt.x, y: listenPt.y, z: 0 }, 'sit', 10);
+          this.spawnFloatingText(chosen.x + 6, chosen.y - (chosen.z || 0) - 12, `🎶 ${chosen.name}凑过来听琴~`, '#ff8fab');
+        }
+      }
+      return true;
+    }
+
+    /** 🎹 获取当前正在指定钢琴上（琴盖/琴键）或正被琴声吸引赶来的猫咪实时状态列表，供钢琴窗口同步渲染！ */
+    getPianoStageCats(pianoId = 'miniPiano') {
+      const all = this.getAllFurnitureItems();
+      const piano = all.find((f) => f.kind === 'miniPiano' && (f.id === pianoId || pianoId === 'miniPiano')) || all.find((f) => f.kind === 'miniPiano');
+      if (!piano) return [];
+      const uidPrefix = piano.isExtra ? piano.id : 'base_miniPiano';
+      const topSpotId = `${uidPrefix}_pianoTop`;
+      const playSpotId = `${uidPrefix}_piano`;
+      const res = [];
+      for (const c of this.cats) {
+        if (c.state === 'at_vet' || c.state === 'escaped') continue;
+        const onTop = c.spotId === topSpotId && c.state !== 'wander';
+        const atKeys = (c.spotId === playSpotId && c.state !== 'wander') || (c.state === 'play_piano' && !onTop);
+        const headingTo = Boolean(
+          (c.pendingJump && (c.pendingJump.spotId === topSpotId || c.pendingJump.spotId === playSpotId)) ||
+          (c.pendingFloorGoal && (c.pendingFloorGoal.spotId === topSpotId || c.pendingFloorGoal.spotId === playSpotId)) ||
+          (c.jump && (c.spotId === topSpotId || c.spotId === playSpotId))
+        );
+        const nearby = dist(c.x + 6, c.y, piano.x + 11, piano.y + 8) <= 32;
+        if (onTop || atKeys || headingTo || nearby) {
+          res.push({
+            cat: c,
+            role: onTop ? 'on_top' : (atKeys ? 'playing' : (headingTo ? 'coming' : 'listening')),
+            label: onTop
+              ? (c.state === 'play_piano' ? '跳上琴盖跟着节奏踩拍子 ♪' : '跳上钢琴顶陶醉听曲 ♥')
+              : (atKeys ? '在琴键上亲自踩键伴奏 🎹' : (headingTo ? '被琴声吸引正奔向钢琴...' : '蹲在琴旁歪头听音乐 🎶')),
+          });
+        }
+      }
+      return res;
     }
 
     /** 📅 现实时间日期偏移工具（返回 { year, month, day }） */
@@ -7264,6 +7451,24 @@
       if (this.shelfCup.fallen && dist(pxX, pxY, this.shelfCup.x, this.shelfCup.y) <= 11) {
         this.pickUpShelfCup();
         return;
+      }
+
+      // 3.2b 🎹 V0.8.8 检查是否点到「迷你像素钢琴」→ 弹出可交互弹奏的像素钢琴窗口！
+      if (this.furniture.miniPiano) {
+        const hitPiano = this.getAllFurnitureItems().find((f) =>
+          f.kind === 'miniPiano' &&
+          pxX >= f.x - 3 && pxX <= f.x + f.w + 3 &&
+          pxY >= f.y - 5 && pxY <= f.y + f.h + 4
+        );
+        if (hitPiano) {
+          if (Audio.click) Audio.click();
+          if (typeof this.onOpenPianoModal === 'function') {
+            this.onOpenPianoModal(hitPiano.id);
+          } else {
+            this.playPianoKey(hitPiano.id, Math.floor(Math.random() * 13));
+          }
+          return;
+        }
       }
 
       // 3.3 检查是否点到任意窗户或窗帘（点击破洞纱窗进修补；点击窗帘拉开/关闭；点击玻璃推开/关闭窗户！）
@@ -10971,18 +11176,26 @@
         return;
       }
 
-      // 🎹 踩迷你像素钢琴随机弹奏治愈 8-bit 音符！
+      // 🎹 踩迷你像素钢琴随机弹奏治愈 8-bit 音符（同步点亮钢琴演奏窗口的琴键！）
       if (cat.state === 'play_piano') {
         cat.stateTimer -= dt;
         cat.mood = clamp(cat.mood + 2.5 * dt, 0, 100);
         cat.pianoCd = (cat.pianoCd || 0.4) - dt;
         if (cat.pianoCd <= 0) {
           cat.pianoCd = rand(0.45, 0.85);
-          if (Audio.pianoNote) Audio.pianoNote();
+          const whiteSemis = [0, 2, 4, 5, 7, 9, 11, 12];
+          const kIdx = pick(whiteSemis);
+          if (Audio.pianoKey) Audio.pianoKey(kIdx);
+          else if (Audio.pianoNote) Audio.pianoNote();
+          if (this.pianoState) {
+            this.pianoState.lastCatKey = kIdx;
+            this.pianoState.lastCatKeyAt = Date.now();
+            this.pianoState.lastCatName = cat.name;
+          }
           this.particles.push({
             type: 'sparkle',
             x: cat.x + rand(2, 12),
-            y: cat.y - 4,
+            y: cat.y - (cat.z || 0) - 4,
             vx: rand(-6, 6),
             vy: rand(-16, -10),
             life: 0.65,

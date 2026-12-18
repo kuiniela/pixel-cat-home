@@ -209,6 +209,16 @@
       this._tone(f * 2, f * 2, 0.09, 'sine', 0.025, 0);
     },
 
+    /** 🎹 V0.8.8 交互式完整八度像素钢琴键（0..12 对应 C4~C5 全部 13 个黑白键，温暖电钢泛音！） */
+    pianoKey(semitone = 0) {
+      // C4(261.63) -> C5(523.25) 标准十二平均律
+      const idx = Math.max(0, Math.min(12, Math.round(semitone)));
+      const freq = 261.6256 * Math.pow(2, idx / 12);
+      this._tone(freq, freq * 1.001, 0.42, 'triangle', 0.09, 0);
+      this._tone(freq * 2, freq * 2, 0.22, 'sine', 0.032, 0);
+      this._tone(freq * 3, freq * 3, 0.08, 'sine', 0.012, 0);
+    },
+
     /** 😉 凯蒂猫抛 Wink 媚眼星光叮铃声 */
     wink() {
       this._tone(1046.5, 1318.5, 0.07, 'sine', 0.055, 0);

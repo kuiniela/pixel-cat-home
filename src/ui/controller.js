@@ -859,6 +859,7 @@
     game.onOpenLitterModal = openLitterModal;
     game.onOpenShopTab = (tab) => openShopModal(tab);
     game.onKittensBorn = (mom, babies) => openNewbornNamingModal(mom, babies);
+    game.onOpenPianoModal = (pianoId) => openPianoModal(pianoId);
     if (btnWindowAirQuick) btnWindowAirQuick.onclick = () => game.toggleWindow();
     btnWand.onclick = () => openPlayModal();
     btnWork.onclick = () => openWorkModal();
@@ -1234,8 +1235,242 @@
       Audio.click();
     }
 
+    let activePianoCleanup = null;
     function closeModal() {
+      if (typeof activePianoCleanup === 'function') {
+        try { activePianoCleanup(); } catch (_) {}
+        activePianoCleanup = null;
+      }
       modalOverlay.classList.remove('open');
+    }
+
+    // ============ 🎹 V0.8.8 可交互弹奏「迷你像素钢琴」演奏台（真实 C4~C5 八度音符 + 吸引猫咪 + 实时同步跳上钢琴的猫咪！） ============
+    function openPianoModal(pianoId = 'miniPiano') {
+      const WHITE_KEYS = [
+        { semi: 0, note: 'Do',  key: 'A' },
+        { semi: 2, note: 'Re',  key: 'S' },
+        { semi: 4, note: 'Mi',  key: 'D' },
+        { semi: 5, note: 'Fa',  key: 'F' },
+        { semi: 7, note: 'Sol', key: 'G' },
+        { semi: 9, note: 'La',  key: 'H' },
+        { semi: 11, note: 'Si', key: 'J' },
+        { semi: 12, note: 'Do+', key: 'K' },
+      ];
+      const BLACK_KEYS = [
+        { semi: 1,  note: 'Do#', key: 'W', leftPct: 12.5 },
+        { semi: 3,  note: 'Re#', key: 'E', leftPct: 25.0 },
+        { semi: 6,  note: 'Fa#', key: 'T', leftPct: 50.0 },
+        { semi: 8,  note: 'Sol#',key: 'Y', leftPct: 62.5 },
+        { semi: 10, note: 'La#', key: 'U', leftPct: 75.0 },
+      ];
+
+      const whiteHtml = WHITE_KEYS.map((k) =>
+        `<button class="pkey-white" data-psemi="${k.semi}" data-pnote="${k.note}" type="button">
+          <span>${k.note}</span>
+          <span style="font-size:8px;opacity:0.55">${k.key}</span>
+        </button>`
+      ).join('');
+      const blackHtml = BLACK_KEYS.map((k) =>
+        `<button class="pkey-black" data-psemi="${k.semi}" data-pnote="${k.note}" style="left:${k.leftPct}%" type="button">${k.key}</button>`
+      ).join('');
+
+      openModal('🎹 迷你像素钢琴演奏台', `
+        <div class="piano-stage-box">
+          <canvas id="pianoLiveCanvas" class="piano-stage-cv" width="288" height="108"></canvas>
+          <div id="pianoCatStatus" style="font-size:11px;color:#ffd166;text-align:center;min-height:16px">🎵 点击下方琴键（或按键盘 A~K）弹奏乐曲，优美琴声会吸引猫咪跳上钢琴哦~</div>
+        </div>
+        <div class="piano-kb-wrap" id="pianoKbWrap">
+          <div class="piano-white-row">${whiteHtml}</div>
+          ${blackHtml}
+        </div>
+        <div class="reward-actions" style="margin-top:8px">
+          <button id="btnPianoTwinkle" class="mini-btn gold-btn">🎵 弹《小星星》招猫上琴</button>
+          <button id="btnPianoClose" class="mini-btn">收起琴盖</button>
+        </div>
+      `);
+
+      const stageCv = document.getElementById('pianoLiveCanvas');
+      const sctx = stageCv ? stageCv.getContext('2d') : null;
+      const statusEl = document.getElementById('pianoCatStatus');
+      const kbWrap = document.getElementById('pianoKbWrap');
+      const liveNotes = [];
+      let twinkleTimers = [];
+      let rafId = null;
+
+      const triggerKey = (semi, noteLabel) => {
+        if (game.playPianoKey) game.playPianoKey(pianoId, semi, noteLabel);
+        const btn = kbWrap && kbWrap.querySelector(`[data-psemi="${semi}"]`);
+        if (btn) {
+          btn.classList.add('pressed');
+          setTimeout(() => btn.classList.remove('pressed'), 180);
+        }
+        const cols = ['#ffd166', '#ff8fab', '#72efdd', '#c77dff', '#90e0ef'];
+        liveNotes.push({
+          x: 12 + (semi / 12) * 48,
+          y: 16,
+          vy: -12,
+          life: 1.1,
+          sym: noteLabel,
+          col: cols[semi % cols.length],
+        });
+      };
+
+      if (kbWrap) {
+        kbWrap.querySelectorAll('[data-psemi]').forEach((btn) => {
+          btn.onpointerdown = (e) => {
+            e.preventDefault();
+            triggerKey(Number(btn.dataset.psemi), btn.dataset.pnote || 'Do');
+          };
+        });
+      }
+
+      const keyMap = {};
+      [...WHITE_KEYS, ...BLACK_KEYS].forEach((k) => { keyMap[k.key.toLowerCase()] = k; });
+      const onKeyDown = (e) => {
+        if (e.repeat) return;
+        const hit = keyMap[String(e.key || '').toLowerCase()];
+        if (hit) {
+          e.preventDefault();
+          triggerKey(hit.semi, hit.note);
+        }
+      };
+      window.addEventListener('keydown', onKeyDown);
+
+      const btnTwinkle = document.getElementById('btnPianoTwinkle');
+      if (btnTwinkle) {
+        btnTwinkle.onclick = () => {
+          twinkleTimers.forEach((id) => clearTimeout(id));
+          twinkleTimers = [];
+          // 《小星星》主旋律（吸引猫猫围观并跳上钢琴！）
+          const melody = [
+            [0, 'Do', 0], [0, 'Do', 280], [7, 'Sol', 560], [7, 'Sol', 840],
+            [9, 'La', 1120], [9, 'La', 1400], [7, 'Sol', 1680],
+            [5, 'Fa', 2160], [5, 'Fa', 2440], [4, 'Mi', 2720], [4, 'Mi', 3000],
+            [2, 'Re', 3280], [2, 'Re', 3560], [0, 'Do', 3840],
+          ];
+          melody.forEach(([semi, note, delay]) => {
+            twinkleTimers.push(setTimeout(() => triggerKey(semi, note), delay));
+          });
+        };
+      }
+      const btnCloseP = document.getElementById('btnPianoClose');
+      if (btnCloseP) btnCloseP.onclick = closeModal;
+
+      // 实时渲染弹窗内 4× 像素钢琴舞台 + 同步每一只跳上钢琴/踩键/围观的猫咪！
+      const S = 4;
+      const ppx = (x, y, w, h, col) => {
+        if (!sctx) return;
+        sctx.fillStyle = col;
+        sctx.fillRect(Math.round(x) * S, Math.round(y) * S, Math.round(w) * S, Math.round(h) * S);
+      };
+      let lastTs = performance.now();
+      const renderPianoStage = (now) => {
+        if (!stageCv || !document.body.contains(stageCv)) return;
+        const dt = Math.min(0.05, (now - lastTs) / 1000);
+        lastTs = now;
+        const t = now / 1000;
+
+        // 温馨室内背景墙与地板
+        ppx(0, 0, 72, 20, '#3f2a22');
+        for (let x = 0; x < 72; x += 6) ppx(x, 0, 2, 20, '#37231c');
+        ppx(0, 20, 72, 7, '#6f4c38');
+
+        // 居中特写像素立式钢琴（x: 16..56, y: 11..25）
+        ppx(15, 24, 42, 2, 'rgba(18,10,8,0.4)');
+        ppx(16, 11, 40, 14, '#2b211e');
+        ppx(17, 12, 38, 6, '#3d2f2b');
+        ppx(16, 11, 40, 2, '#5a3d31'); // 琴盖木纹高光
+        // 乐谱架
+        ppx(29, 7, 14, 4, '#fff8eb');
+        ppx(31, 8, 4, 1, '#5a3d31'); ppx(37, 8, 4, 1, '#5a3d31'); ppx(31, 10, 10, 1, '#adb5bd');
+        // 特写黑白琴键条
+        ppx(18, 18, 36, 4, '#fffdf7');
+        for (let k = 0; k < 8; k++) {
+          const kx = 19 + k * 4.4;
+          ppx(kx, 18, 1, 4, '#d6ccc2');
+          if (k !== 2 && k !== 6 && k !== 7) ppx(kx + 2, 18, 2, 2, '#1b1d24');
+        }
+        // 若猫咪刚才踩了键，同步把下方对应琴键高亮成金色！
+        const ps = game.pianoState || {};
+        const catKeyFresh = ps.lastCatKey >= 0 && (Date.now() - (ps.lastCatKeyAt || 0)) < 380;
+        if (kbWrap) {
+          kbWrap.querySelectorAll('[data-psemi]').forEach((b) => {
+            b.classList.toggle('cat-pressed', catKeyFresh && Number(b.dataset.psemi) === ps.lastCatKey);
+          });
+        }
+
+        // 同步渲染当前在钢琴上或围观的猫咪！
+        const stageCats = game.getPianoStageCats ? game.getPianoStageCats(pianoId) : [];
+        const onTopList = stageCats.filter((s) => s.role === 'on_top');
+        const playList = stageCats.filter((s) => s.role === 'playing');
+        const sideList = stageCats.filter((s) => s.role === 'listening' || s.role === 'coming');
+
+        const drawMiniCatAt = (cat, cx, cy, bouncing) => {
+          const pal = cat.palette || { body: '#f4a261', stripe: '#c86d2d', belly: '#fff3d6', ear: '#ff9ebb', eye: '#2b211e' };
+          const hop = bouncing ? (Math.floor(t * 9) % 2 ? -1 : 0) : 0;
+          const tailWag = Math.floor(t * 5) % 2;
+          // 1px 黑底轮廓感
+          ppx(cx - 1, cy + 1 + hop, 10, 6, '#1b1411');
+          ppx(cx, cy - 3 + hop, 8, 5, '#1b1411');
+          // 身子与肚皮
+          ppx(cx, cy + 2 + hop, 8, 4, pal.body);
+          ppx(cx + 2, cy + 4 + hop, 4, 2, pal.belly);
+          ppx(cx + 3, cy + 2 + hop, 2, 1, pal.stripe);
+          // 摇晃尾巴
+          ppx(cx + 8, cy + 2 + hop - tailWag, 2, 2, pal.stripe);
+          // 猫头与耳朵与眼睛
+          ppx(cx + 1, cy - 2 + hop, 6, 4, pal.body);
+          ppx(cx + 1, cy - 3 + hop, 2, 1, pal.body);
+          ppx(cx + 5, cy - 3 + hop, 2, 1, pal.body);
+          ppx(cx + 2, cy - 2 + hop, 1, 1, pal.ear);
+          ppx(cx + 5, cy - 2 + hop, 1, 1, pal.ear);
+          ppx(cx + 2, cy + hop, 1, 1, cat.oddEyes ? '#4cc9f0' : pal.eye);
+          ppx(cx + 5, cy + hop, 1, 1, cat.oddEyes ? '#ffb703' : pal.eye);
+          // 踩键小爪爪动画
+          const pawStep = bouncing ? (Math.floor(t * 10) % 2) : 0;
+          ppx(cx + 1, cy + 6 + (pawStep ? -1 : 0), 2, 1, pal.belly);
+          ppx(cx + 5, cy + 6 + (pawStep ? 0 : -1), 2, 1, pal.belly);
+        };
+
+        // 跳上钢琴盖的猫（直接画在钢琴顶上！）
+        onTopList.slice(0, 2).forEach((entry, idx) => {
+          drawMiniCatAt(entry.cat, idx === 0 ? 20 : 44, 5, entry.cat.state === 'play_piano');
+        });
+        // 在琴键前伴奏的猫
+        playList.slice(0, 1).forEach((entry) => {
+          drawMiniCatAt(entry.cat, 32, 17, true);
+        });
+        // 旁边蹲着听音乐的猫
+        sideList.slice(0, 2).forEach((entry, idx) => {
+          drawMiniCatAt(entry.cat, idx === 0 ? 4 : 58, 19, entry.role === 'coming');
+        });
+
+        // 飘升的彩色音符粒子
+        for (let i = liveNotes.length - 1; i >= 0; i--) {
+          const n = liveNotes[i];
+          n.life -= dt;
+          n.y += n.vy * dt;
+          if (n.life <= 0) { liveNotes.splice(i, 1); continue; }
+          ppx(n.x, n.y, 2, 2, n.col);
+          ppx(n.x + 1, n.y - 2, 1, 2, n.col);
+        }
+
+        if (statusEl) {
+          if (stageCats.length > 0) {
+            statusEl.textContent = stageCats.slice(0, 2).map((s) => `🐱 ${s.cat.name}：${s.label}`).join(' ｜ ');
+          } else {
+            statusEl.textContent = '🎵 连续弹奏几个音符，屋里的猫咪会被琴声吸引跳上钢琴哦~';
+          }
+        }
+        rafId = requestAnimationFrame(renderPianoStage);
+      };
+      rafId = requestAnimationFrame(renderPianoStage);
+
+      activePianoCleanup = () => {
+        if (rafId) cancelAnimationFrame(rafId);
+        twinkleTimers.forEach((id) => clearTimeout(id));
+        window.removeEventListener('keydown', onKeyDown);
+      };
     }
     modalClose.onclick = closeModal;
     modalOverlay.addEventListener('click', (e) => {
@@ -1882,6 +2117,15 @@
               </div>
               <button id="btnBagMagicCube" class="mini-btn ${cubeCnt > 0 ? 'gold-btn' : ''}" ${cubeCnt <= 0 ? 'disabled' : ''}>选猫施法</button>
             </div>
+            ${(game.inventory && game.inventory.cnyRedPacket > 0) ? `
+              <div class="card-item" style="border-color:#ff5e7e">
+                <div class="card-left">
+                  <div class="card-title">🧧 压岁金鱼红包 <span class="owned-tag">× ${game.inventory.cnyRedPacket} 个</span></div>
+                  <div class="card-sub">春节限时！给全屋猫猫发压岁惊喜，提升全员心情并随机回礼 💰38~68 猫币！</div>
+                </div>
+                <button class="mini-btn gold-btn" data-bag-use="cnyRedPacket">发红包</button>
+              </div>
+            ` : ''}
             <div class="card-item">
               <div class="card-left">
                 <div class="card-title">🔔 招财幸运挂铃 <span class="owned-tag">× ${bellCnt} 个</span> ${fmtCd(buffs.coinBoost)}</div>
@@ -2247,8 +2491,10 @@
     }
 
     // ============ V0.7.0 清晰分栏双货币商店（药品与日用独立分栏，购买存入背包不直接消耗，套装页纯选购！） ============
-    function openShopModal(tab = 'furniture', subCat = 'all') {
+    function openShopModal(tab = 'furniture', subCat = 'all', holidayOnly = false) {
       if (tab === 'item' || tab === 'med_daily') tab = 'daily';
+      const activeHolidays = game.getActiveHolidays ? game.getActiveHolidays() : [];
+      const activeHolMap = new Map(activeHolidays.map((h) => [h.id, h]));
 
       const buildItemMeta = (item) => {
         const isHouseMax = item.id === 'house_expand' && game.houseLevel >= (C.HOUSE_LEVELS.length - 1);
@@ -2296,16 +2542,23 @@
       };
 
       const renderCatalog = (cat) => {
-        let items = C.SHOP_ITEMS.filter((i) => i.category === cat || (Array.isArray(i.extraCategories) && i.extraCategories.includes(cat)));
-        if (cat === 'furniture' && subCat !== 'all') {
+        let items = C.SHOP_ITEMS.filter((i) => {
+          // 🎉 V0.8.8 节日限时道具/家具/服装仅在对应节日前后 30 天内限时上架！
+          if (i.holidayId && !(game.isHolidayActive && game.isHolidayActive(i.holidayId))) return false;
+          if (holidayOnly) return Boolean(i.holidayId);
+          return i.category === cat || (Array.isArray(i.extraCategories) && i.extraCategories.includes(cat));
+        });
+        if (!holidayOnly && cat === 'furniture' && subCat !== 'all') {
           items = items.filter((i) => i.subCat === subCat);
         }
-        // 🏆 导演敲定方案：「顶部 1 张金色镇店精选 + 下方先猫币(免费)后金鱼干(付费)」！
-        const featured = items.find((i) => i.featured && i.category === cat) || null;
+        // 🏆 导演敲定方案：「顶部 1 张金色镇店精选 + 节日限时优先前置 + 先猫币后金鱼干」！
+        const featured = !holidayOnly ? (items.find((i) => i.featured && i.category === cat) || null) : null;
         const rest = items.filter((i) => i !== featured);
-        const coinsFirst = rest.filter((i) => i.currency !== 'goldfish');
-        const goldAfter = rest.filter((i) => i.currency === 'goldfish');
-        const ordered = [...coinsFirst, ...goldAfter];
+        const holidayFirst = rest.filter((i) => Boolean(i.holidayId));
+        const normalRest = rest.filter((i) => !i.holidayId);
+        const coinsFirst = normalRest.filter((i) => i.currency !== 'goldfish');
+        const goldAfter = normalRest.filter((i) => i.currency === 'goldfish');
+        const ordered = [...holidayFirst, ...coinsFirst, ...goldAfter];
 
         let featuredHtml = '';
         if (featured) {
@@ -2329,10 +2582,12 @@
 
         const gridHtml = `<div class="shop-grid">` + ordered.map((item) => {
           const m = buildItemMeta(item);
+          const hol = item.holidayId ? activeHolMap.get(item.holidayId) : null;
+          const holTag = hol ? `<span class="holiday-pill-tag">${hol.icon}限时·剩${hol.daysRemaining}天</span>` : '';
           return `
-            <div class="shop-card">
+            <div class="shop-card" ${hol ? 'style="border-color:#ffd166"' : ''}>
               <canvas class="shop-thumb" width="32" height="32" data-icon="${item.iconKey}"></canvas>
-              <div class="shop-name">${item.name}${m.badge}</div>
+              <div class="shop-name">${item.name}${m.badge}${holTag}</div>
               <div class="shop-desc">${m.descText}</div>
               ${
                 m.owned
@@ -2438,14 +2693,29 @@
         </div>
       `;
 
+      const holidayBannerHtml = activeHolidays.length > 0 ? `
+        <div class="holiday-banner">
+          <div style="min-width:0">
+            <div style="font-size:12px;font-weight:800;color:#ffe6a7">${activeHolidays.map((h) => `${h.icon} ${h.name}限时开启`).join(' · ')}</div>
+            <div style="font-size:10.5px;color:#ffd8be;margin-top:2px">节日前后 1 个月限定家具/服装/道具已上架（剩 ${activeHolidays[0].daysRemaining} 天）</div>
+          </div>
+          <button id="btnShopHolidayOnly" class="mini-btn ${holidayOnly ? 'gold-btn' : 'primary'}" style="flex-shrink:0">${holidayOnly ? '返回常规分类' : '🎁 看节日限定'}</button>
+        </div>
+      ` : '';
+
       const bodyHtml =
-        tab === 'goldfish'
-          ? goldfishTabHtml
-          : tab === 'repair'
-            ? repairTabHtml
-            : `<p class="modal-tip">余额：💰 ${Math.floor(game.coins)} 猫币 · 🐟 ${Math.floor(game.goldFish)} 金鱼干 · 购买后均存入 🎒 背包使用</p>${furnSubcatBar}${renderCatalog(tab)}`;
+        holidayOnly
+          ? `${holidayBannerHtml}${renderCatalog(tab)}`
+          : tab === 'goldfish'
+            ? goldfishTabHtml
+            : tab === 'repair'
+              ? repairTabHtml
+              : `${holidayBannerHtml}<p class="modal-tip">余额：💰 ${Math.floor(game.coins)} 猫币 · 🐟 ${Math.floor(game.goldFish)} 金鱼干 · 购买后均存入 🎒 背包使用</p>${furnSubcatBar}${renderCatalog(tab)}`;
 
       openModal('🛍️ 像素猫窝商店', tabs + bodyHtml, { fixedHeight: true });
+
+      const btnHolOnly = document.getElementById('btnShopHolidayOnly');
+      if (btnHolOnly) btnHolOnly.onclick = () => openShopModal(tab, subCat, !holidayOnly);
 
       modalBody.querySelectorAll('canvas[data-icon]').forEach((cv) => {
         PixelCat.PixelRenderer.drawShopIcon(cv, cv.dataset.icon);

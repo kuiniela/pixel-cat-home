@@ -3444,6 +3444,31 @@
           else drawFrontShadesAt(cx, a.eyeY, Math.min(8, a.headW - 2));
         } else if (oid === 'wizard_hat') {
           drawWizardHatAt(cx, a.headY - 1, a.headW + 2);
+        } else if (oid === 'santa_hat') {
+          // 🎅 圣诞红绒帽（白绒边 + 红尖顶 + 右侧垂落小白球！）
+          const bw = Math.min(9, a.headW + 2);
+          const bx = Math.round(cx - bw * 0.5);
+          this.px(bx, a.headY - 1, bw, 1, '#ffffff');
+          this.px(bx + 1, a.headY - 3, Math.max(4, bw - 2), 2, '#e63946');
+          this.px(bx + 2, a.headY - 4, Math.max(2, bw - 4), 1, '#d62828');
+          this.px(bx + bw - 2, a.headY - 3, 2, 2, '#ffffff');
+        } else if (oid === 'cny_tangzhuang') {
+          // 🧧 喜庆唐装小袄（大红底 + 金色盘扣 + 金边立领！）
+          this.px(a.bodyX, a.bodyY, a.bodyW, Math.max(3, a.bodyH), '#d62828');
+          this.px(a.bodyX + 1, a.bodyY, Math.max(2, a.bodyW - 2), 1, '#ffd166');
+          this.px(Math.round(a.bodyX + a.bodyW * 0.5) - 1, a.bodyY + 1, 2, 1, '#ffd166');
+          if (a.bodyH >= 4) this.px(Math.round(a.bodyX + a.bodyW * 0.5) - 1, a.bodyY + 3, 2, 1, '#ffd166');
+        } else if (oid === 'pumpkin_cape') {
+          // 🦇 万圣蝙蝠斗篷（暗黑披风 + 亮橙领口！）
+          this.px(a.bodyX, a.bodyY, a.bodyW, 1, '#f77f00');
+          this.px(a.bodyX, a.bodyY + 1, a.bodyW, Math.max(3, a.bodyH - 1), '#2b2d42');
+          this.px(a.bodyX + 1, a.bodyY + 2, 1, 1, '#f77f00');
+          this.px(a.bodyX + a.bodyW - 2, a.bodyY + 2, 1, 1, '#f77f00');
+        } else if (oid === 'rose_collar') {
+          // 🌹 玫瑰花环项圈（绿叶环 + 粉红玫瑰花苞！）
+          this.px(a.neckX, a.neckY, a.neckW || 4, 2, '#52b788');
+          this.px(a.neckX + 1, a.neckY, 2, 2, '#ff4d6d');
+          if ((a.neckW || 4) >= 5) this.px(a.neckX + a.neckW - 3, a.neckY, 2, 2, '#ff8fab');
         }
       };
 
@@ -4738,6 +4763,59 @@
       this.px(x + 17, y + 18, 2, 3, '#5c3a21');
     }
 
+    /** 🎄 V0.8.8 圣诞限时家具：闪烁圣诞树（三层松绿树冠 + 交替闪烁彩灯 + 顶部金色五角星！） */
+    drawXmasTree(pos, t) {
+      const x = pos.x, y = pos.y;
+      const blink = Math.floor(t * 3.2) % 2;
+      this.px(x + 3, y + 26, 14, 2, 'rgba(35,18,10,0.22)');
+      this.px(x + 8, y + 22, 4, 5, '#7f5539');
+      // 三层圣诞松树
+      this.px(x + 2, y + 17, 16, 6, '#2d6a4f');
+      this.px(x + 4, y + 11, 12, 7, '#40916c');
+      this.px(x + 6, y + 5, 8, 7, '#52b788');
+      this.px(x + 8, y + 3, 4, 3, '#52b788');
+      // 树顶金色大星星
+      this.px(x + 9, y, 2, 3, '#ffd166');
+      this.px(x + 8, y + 1, 4, 1, '#fff3b0');
+      // 闪烁彩灯与小礼物盒
+      this.px(x + 6, y + 19, 2, 2, blink ? '#ff5e7e' : '#ffd166');
+      this.px(x + 12, y + 18, 2, 2, blink ? '#72efdd' : '#ff5e7e');
+      this.px(x + 8, y + 13, 2, 2, blink ? '#ffd166' : '#4cc9f0');
+      this.px(x + 11, y + 9, 2, 2, blink ? '#ff8fab' : '#ffd166');
+      this.px(x + 3, y + 23, 4, 4, '#e63946'); this.px(x + 4, y + 23, 2, 4, '#ffd166');
+      this.px(x + 13, y + 24, 4, 3, '#48cae4'); this.px(x + 14, y + 24, 2, 3, '#ffffff');
+    }
+
+    /** 🏮 V0.8.8 春节限时墙饰：喜庆红灯笼（大红灯身 + 金框 + 随风轻摆金色流苏！） */
+    drawCnyLantern(pos, t) {
+      const x = pos.x, y = pos.y;
+      const sw = Math.round(Math.sin(t * 2.4) * 0.6);
+      this.px(x + 6, y, 2, 4, '#ffd166');
+      this.px(x + 4 + sw, y + 4, 6, 2, '#ffd166');
+      this.px(x + 2 + sw, y + 6, 10, 8, '#d62828');
+      this.px(x + 3 + sw, y + 5, 8, 10, '#e63946');
+      this.px(x + 5 + sw, y + 6, 4, 8, '#ff4d6d');
+      this.px(x + 6 + sw, y + 8, 2, 4, '#ffd166'); // 福字金芯
+      this.px(x + 4 + sw, y + 15, 6, 1, '#ffd166');
+      this.px(x + 6 + sw * 2, y + 16, 2, 4, '#f4a261');
+    }
+
+    /** 🎃 V0.8.8 万圣限时家具：暖橙闪烁发光南瓜灯 */
+    drawPumpkinLamp(pos, t) {
+      const x = pos.x, y = pos.y;
+      const glow = Math.floor(t * 5) % 2;
+      this.px(x + 2, y + 12, 10, 2, 'rgba(35,18,10,0.22)');
+      this.px(x + 6, y + 1, 2, 3, '#40916c');
+      this.px(x + 2, y + 4, 10, 8, '#f77f00');
+      this.px(x + 3, y + 3, 8, 10, '#fc9d26');
+      const eyeC = glow ? '#fff3b0' : '#ffd166';
+      this.px(x + 4, y + 6, 2, 2, eyeC);
+      this.px(x + 8, y + 6, 2, 2, eyeC);
+      this.px(x + 4, y + 10, 6, 1, eyeC);
+      this.px(x + 5, y + 9, 1, 1, eyeC);
+      this.px(x + 8, y + 9, 1, 1, eyeC);
+    }
+
     drawMiniPiano(pos, t) {
       const x = pos.x, y = pos.y;
       this.px(x, y, 22, 12, '#2b211e');
@@ -5707,6 +5785,12 @@
           queue.push({ sortY: f.y + 20, z: 0, draw: () => this.drawRetroTv(pos, game, t) });
         } else if (f.kind === 'miniPiano') {
           queue.push({ sortY: f.y + 12, z: 0, draw: () => this.drawMiniPiano(pos, t) });
+        } else if (f.kind === 'xmasTree') {
+          queue.push({ sortY: f.y + 26, z: 0, draw: () => this.drawXmasTree(pos, t) });
+        } else if (f.kind === 'cnyLantern') {
+          queue.push({ sortY: 96, z: 0, draw: () => this.drawCnyLantern(pos, t) });
+        } else if (f.kind === 'pumpkinLamp') {
+          queue.push({ sortY: f.y + 13, z: 0, draw: () => this.drawPumpkinLamp(pos, t) });
         } else if (f.kind === 'plantStand') {
           queue.push({ sortY: f.y + 21, z: 0, draw: () => this.drawPlantStand(pos) });
         } else if (f.kind === 'autoFeeder') {
@@ -6290,6 +6374,33 @@
       p(7, 13, 18, 3, '#fff8f0'); p(9, 16, 3, 2, '#fff8f0'); p(16, 16, 4, 2, '#fff8f0'); p(22, 16, 2, 2, '#fff8f0');
       p(15, 7, 2, 6, '#72efdd'); p(15, 4, 2, 3, '#ffd166'); p(15, 3, 2, 1, '#ff5e7e');
       p(10, 10, 3, 2, '#f4a261'); p(19, 10, 3, 2, '#f4a261');
+    } else if (iconKey === 'xmas_tree') {
+      p(14, 23, 4, 5, '#7f5539');
+      p(6, 18, 20, 6, '#2d6a4f'); p(9, 12, 14, 7, '#40916c'); p(12, 7, 8, 6, '#52b788');
+      p(14, 3, 4, 4, '#ffd166'); p(10, 20, 2, 2, '#ff5e7e'); p(20, 19, 2, 2, '#ffd166'); p(15, 14, 2, 2, '#72efdd');
+    } else if (iconKey === 'outfit_santa_hat') {
+      p(6, 20, 20, 5, '#ffffff'); p(8, 12, 14, 8, '#e63946'); p(12, 7, 10, 6, '#d62828'); p(21, 9, 5, 5, '#ffffff');
+    } else if (iconKey === 'xmas_gingerbread') {
+      p(11, 6, 10, 9, '#c87d4b'); p(9, 15, 14, 10, '#c87d4b'); p(5, 16, 5, 3, '#c87d4b'); p(22, 16, 5, 3, '#c87d4b');
+      p(13, 9, 2, 2, '#ffffff'); p(17, 9, 2, 2, '#ffffff'); p(15, 17, 2, 2, '#e63946'); p(15, 21, 2, 2, '#52b788');
+    } else if (iconKey === 'cny_lantern') {
+      p(15, 3, 2, 4, '#ffd166'); p(11, 7, 10, 3, '#ffd166');
+      p(7, 10, 18, 12, '#e63946'); p(10, 10, 12, 12, '#ff4d6d'); p(14, 13, 4, 6, '#ffd166');
+      p(11, 22, 10, 2, '#ffd166'); p(14, 24, 4, 5, '#f4a261');
+    } else if (iconKey === 'outfit_cny_tangzhuang') {
+      p(7, 9, 18, 16, '#d62828'); p(10, 8, 12, 3, '#ffd166'); p(15, 11, 2, 12, '#ffd166');
+      p(13, 13, 6, 2, '#ffd166'); p(13, 18, 6, 2, '#ffd166');
+    } else if (iconKey === 'cny_redpacket') {
+      p(7, 5, 18, 22, '#d62828'); p(7, 5, 18, 8, '#e63946'); p(13, 10, 6, 6, '#ffd166'); p(15, 12, 2, 2, '#d62828');
+    } else if (iconKey === 'outfit_rose_collar') {
+      p(6, 13, 20, 6, '#52b788'); p(8, 11, 5, 5, '#ff4d6d'); p(14, 12, 5, 5, '#ff8fab'); p(20, 11, 5, 5, '#ff4d6d');
+    } else if (iconKey === 'moon_cake') {
+      p(7, 9, 18, 15, '#e9a752'); p(9, 7, 14, 19, '#f4b860'); p(11, 11, 10, 11, '#c87d32'); p(13, 13, 6, 7, '#ffd166');
+    } else if (iconKey === 'pumpkin_lamp') {
+      p(14, 4, 4, 4, '#40916c'); p(6, 9, 20, 17, '#f77f00'); p(9, 8, 14, 19, '#fc9d26');
+      p(10, 13, 4, 4, '#fff3b0'); p(18, 13, 4, 4, '#fff3b0'); p(11, 20, 10, 3, '#fff3b0');
+    } else if (iconKey === 'outfit_pumpkin_cape') {
+      p(6, 9, 20, 4, '#f77f00'); p(5, 13, 22, 13, '#2b2d42'); p(9, 17, 3, 3, '#f77f00'); p(20, 17, 3, 3, '#f77f00');
     }
   };
 

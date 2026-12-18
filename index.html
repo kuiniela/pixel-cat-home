@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>像素猫窝 PixelCatHome · V0.8.7</title>
+  <title>像素猫窝 PixelCatHome · V0.8.8</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     body {
@@ -1117,6 +1117,114 @@
       color: #ffffff;
     }
     .furn-act-btn.sell:hover { background: #d62828; }
+
+    /* 🎉 V0.8.8 节日前后一月限时特惠横幅 + 🎹 交互式可弹奏迷你钢琴键盘样式 */
+    .holiday-banner {
+      background: linear-gradient(135deg, rgba(214,40,40,0.28), rgba(244,162,97,0.22));
+      border: 1.5px solid #ffd166;
+      border-radius: 11px;
+      padding: 8px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .holiday-pill-tag {
+      display: inline-block;
+      font-size: 9.5px;
+      font-weight: 800;
+      padding: 1px 5px;
+      border-radius: 99px;
+      background: #e63946;
+      color: #fff3b0;
+      margin-left: 3px;
+    }
+    .piano-stage-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      background: #2b1d17;
+      border: 1.5px solid #8d6e63;
+      border-radius: 12px;
+      padding: 8px;
+    }
+    .piano-stage-cv {
+      width: 100%;
+      max-width: 288px;
+      height: auto;
+      image-rendering: pixelated;
+      border-radius: 8px;
+      border: 1px solid #5e4135;
+    }
+    .piano-kb-wrap {
+      position: relative;
+      width: 100%;
+      max-width: 296px;
+      height: 92px;
+      margin: 2px auto 0;
+      user-select: none;
+      touch-action: manipulation;
+    }
+    .piano-white-row {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      gap: 2px;
+      height: 100%;
+    }
+    .pkey-white {
+      position: relative;
+      border: 1px solid #5a3d31;
+      border-radius: 0 0 7px 7px;
+      background: linear-gradient(180deg, #fffdf7 0%, #f1e6d2 100%);
+      color: #5a3d31;
+      font-size: 10px;
+      font-weight: 800;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      align-items: center;
+      padding-bottom: 5px;
+      cursor: pointer;
+      transition: transform 0.06s, background 0.08s;
+    }
+    .pkey-white.pressed, .pkey-white:active {
+      background: linear-gradient(180deg, #72efdd 0%, #48cae4 100%);
+      color: #1b1d24;
+      transform: translateY(2px);
+    }
+    .pkey-white.cat-pressed {
+      background: linear-gradient(180deg, #ffd166 0%, #f4a261 100%);
+      color: #261813;
+    }
+    .pkey-black {
+      position: absolute;
+      top: 0;
+      width: 8.6%;
+      height: 58%;
+      border: 1px solid #1b1d24;
+      border-radius: 0 0 5px 5px;
+      background: linear-gradient(180deg, #343a40 0%, #1b1d24 100%);
+      color: #cbd5e1;
+      font-size: 8.5px;
+      font-weight: 700;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding-bottom: 4px;
+      cursor: pointer;
+      z-index: 3;
+      transform: translateX(-50%);
+    }
+    .pkey-black.pressed, .pkey-black:active {
+      background: #00b4d8;
+      color: #ffffff;
+    }
+    .pkey-black.cat-pressed {
+      background: #f77f00;
+      color: #ffffff;
+    }
     .sick-tag {
       font-size: 10px;
       font-weight: 800;
