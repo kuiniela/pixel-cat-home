@@ -5181,14 +5181,30 @@
       }
     }
 
-    /** 🔌 智能扫地机器人贴墙充电底座（带充电触点 + 实时 5 格电量条！） */
-    drawRobotDock(game, t) {
-      const v = game.robotVac;
-      if (!v) return;
-      const dx = Math.round(v.dockX || 16);
-      const dy = Math.round(v.dockY || 112);
+    /** 🔌 智能扫地机器人专属一对一充电底座家具（带充电触点 + 实时电量条 + 装修净空区虚线！） */
+    drawRobotDock(game, t, pos = null, dockId = 'robotDock') {
+      const vacList = (game.robotVacs && game.robotVacs.length > 0) ? game.robotVacs : (game.robotVac ? [game.robotVac] : []);
+      const v = vacList.find((r) => r && r.dockUid === dockId) || vacList[0] || {};
+      const dx = Math.round(pos ? (pos.x + 8) : (v.dockX || 18));
+      const dy = Math.round(pos ? (pos.y + 8) : (v.dockY || 120));
       const bat = Math.max(0, Math.min(100, Number.isFinite(v.battery) ? v.battery : 100));
       const charging = v.mode === 'charging';
+      // 🛠️ 装修模式下画出四周回充净空区虚线框，提醒玩家周围别摆其他家具挡住机器人！
+      if (game.editMode && pos) {
+        const cx = Math.round(pos.x) - 10;
+        const cy = Math.round(pos.y) - 6;
+        const cw = 36, ch = 30;
+        const ok = game.isRobotDockClear ? game.isRobotDockClear(pos.x, pos.y, dockId) : true;
+        const col = ok ? 'rgba(0, 245, 212, 0.72)' : 'rgba(255, 94, 126, 0.9)';
+        for (let i = 0; i < cw; i += 4) {
+          this.px(cx + i, cy, 2, 1, col);
+          this.px(cx + i, cy + ch, 2, 1, col);
+        }
+        for (let j = 0; j < ch; j += 4) {
+          this.px(cx, cy + j, 1, 2, col);
+          this.px(cx + cw, cy + j, 1, 2, col);
+        }
+      }
       // 底座底盘与立式贴墙背板
       this.px(dx - 8, dy - 1, 16, 4, '#2b2d42');
       this.px(dx - 6, dy - 8, 12, 8, '#343a40');
@@ -5196,10 +5212,12 @@
       // 银色金属充电触片
       this.px(dx - 3, dy - 1, 2, 1, '#ffd166');
       this.px(dx + 1, dy - 1, 2, 1, '#ffd166');
-      // 顶部状态呼吸灯（充电中绿闪 / 满电青绿 / 工作中橙蓝）
-      const led = charging
-        ? (Math.floor(t * 4) % 2 === 0 ? '#52b788' : '#b7e4c7')
-        : (v.mode === 'docked' ? '#72efdd' : '#48cae4');
+      // 顶部状态呼吸灯（充电中绿闪 / 满电青绿 / 卡住红闪 / 工作中蓝）
+      const led = v.mode === 'stuck'
+        ? (Math.floor(t * 7) % 2 === 0 ? '#ff5e7e' : '#ffd166')
+        : charging
+          ? (Math.floor(t * 4) % 2 === 0 ? '#52b788' : '#b7e4c7')
+          : (v.mode === 'docked' ? '#72efdd' : '#48cae4');
       this.px(dx - 1, dy - 6, 2, 1, led);
       // 迷你电量槽（8px 宽，按真实电量实时亮起！）
       this.px(dx - 4, dy - 4, 8, 2, '#1b1d24');
@@ -5208,9 +5226,9 @@
       this.px(dx - 4, dy - 4, fillW, 2, barCol);
     }
 
-    /** 🤖 智能扫地机器人（带电量指示灯、自动回充底座、全屋吸毛洗污 + 猫咪骑乘兜风！） */
-    drawRobotVac(game, t) {
-      const v = game.robotVac;
+    /** 🤖 智能扫地机器人（带电量指示灯、专属回充底座、卡住红灯求助、猫咪稳坐圆盘顶面！） */
+    drawRobotVac(game, t, vacObj = null) {
+      const v = vacObj || game.robotVac;
       if (!v) return;
       const vx = Math.round(v.x);
       const vy = Math.round(v.y);
@@ -5233,19 +5251,26 @@
       this.px(vx - 5, vy - 2, 10, 4, '#f8f9fa');
       // 激光导航雷达小圆顶 + 模式电量 LED 灯环
       this.px(vx - 2, vy - 2, 4, 2, '#adb5bd');
-      const ledColor = mode === 'charging'
-        ? (Math.floor(t * 3.5) % 2 === 0 ? '#52b788' : '#b7e4c7')
-        : mode === 'returning'
-          ? (Math.floor(t * 6) % 2 === 0 ? '#ffd166' : '#ff5e7e')
-          : mode === 'cleaning'
-            ? (bat <= 25 ? '#ff5e7e' : (Math.floor(t * 4) % 2 === 0 ? '#00f5d4' : '#72efdd'))
-            : '#48cae4';
+      const ledColor = mode === 'stuck'
+        ? (Math.floor(t * 8) % 2 === 0 ? '#e63946' : '#ffd166')
+        : mode === 'charging'
+          ? (Math.floor(t * 3.5) % 2 === 0 ? '#52b788' : '#b7e4c7')
+          : mode === 'returning'
+            ? (Math.floor(t * 6) % 2 === 0 ? '#ffd166' : '#ff5e7e')
+            : mode === 'cleaning'
+              ? (bat <= 25 ? '#ff5e7e' : (Math.floor(t * 4) % 2 === 0 ? '#00f5d4' : '#72efdd'))
+              : '#48cae4';
       this.px(vx - 1, vy - 2, 2, 1, ledColor);
       // 方向前进小指示灯
       const fOff = (v.dir || 1) >= 0 ? 4 : -5;
       this.px(vx + fOff, vy, 1, 1, isMoving ? '#48cae4' : '#6c757d');
-      // 工作中/低电时在机身顶部浮现超迷你 8px 电量条（不挡视野、一眼看清剩余电量！）
-      if (isMoving && !v.riderCatId) {
+      // 🆘 回充被家具挡住卡住求助感叹号（闪烁提醒玩家点我抱回充电座！）
+      if (mode === 'stuck' && Math.floor(t * 5) % 2 === 0) {
+        this.px(vx - 1, vy - 11, 3, 5, '#e63946');
+        this.px(vx, vy - 10, 1, 3, '#fff3b0');
+        this.px(vx - 1, vy - 5, 3, 2, '#e63946');
+      } else if (isMoving && !v.riderCatId) {
+        // 工作中/低电时在机身顶部浮现超迷你 8px 电量条
         this.px(vx - 4, vy - 5, 8, 2, 'rgba(25, 20, 18, 0.72)');
         const bw = Math.max(1, Math.round((bat / 100) * 6));
         const bc = bat <= 20 ? '#ff5e7e' : (bat <= 50 ? '#ffd166' : '#72efdd');
@@ -5425,6 +5450,9 @@
             const occ = (game.cats || []).filter((c) => (c.state === 'poop' || c.state === 'bury') && c.inSmartLitterId === slId).slice(0, 2);
             if (occ.length > 0) this.drawSmartLitterStatusBubble(pos, occ, t);
           });
+        } else if (f.kind === 'robotDock') {
+          const dkId = f.id;
+          queue.push({ sortY: f.y + 9, z: 0, draw: () => this.drawRobotDock(game, t, pos, dkId) });
         } else if (f.kind === 'catTent') {
           const tentSpotId = f.isExtra ? `${f.id}_tent` : 'base_catTent_tent';
           queue.push({ sortY: f.y + 17, z: 0, draw: () => this.drawCatTent(pos) });
@@ -5448,10 +5476,13 @@
           : (game.rcMouse.y + 2);
         queue.push({ sortY: mSortY, z: game.rcMouse.z || 0, draw: () => this.drawRcMouse(game, t) });
       }
-      if (game.furniture && game.furniture.robotVac && game.robotVac) {
-        const dockY = (game.robotVac.dockY || 112);
-        queue.push({ sortY: dockY + 1, z: 0, draw: () => this.drawRobotDock(game, t) });
-        queue.push({ sortY: game.robotVac.y + 4, z: 0, draw: () => this.drawRobotVac(game, t) });
+      if (game.furniture && game.furniture.robotVac) {
+        const vacList = (game.robotVacs && game.robotVacs.length > 0) ? game.robotVacs : (game.robotVac ? [game.robotVac] : []);
+        for (const rv of vacList) {
+          if (!rv) continue;
+          if (game.getDockForRobot && !game.getDockForRobot(rv)) continue;
+          queue.push({ sortY: rv.y + 4, z: 0, draw: () => this.drawRobotVac(game, t, rv) });
+        }
       }
       if (game.furRoller && game.furRoller.active) {
         queue.push({ sortY: game.furRoller.y + 3, z: 0, draw: () => this.drawFurRoller(game, t) });

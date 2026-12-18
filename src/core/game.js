@@ -138,14 +138,17 @@
       this.mopPos = { x: 72, y: 144, active: false };
       this.mopSparkleCd = 0;
       this.robotVac = {
+        id: 'rv_1',
+        dockUid: 'robotDock',
         active: false,
-        mode: 'docked', // 'cleaning' | 'returning' | 'charging' | 'docked'
+        mode: 'docked', // 'cleaning' | 'returning' | 'charging' | 'docked' | 'stuck'
         battery: 100,
-        dockX: 16,
-        dockY: 112,
+        dockX: 18,
+        dockY: 118,
         idleCleanTimer: 0,
-        x: 16,
-        y: 114,
+        returnTimer: 0,
+        x: 18,
+        y: 120,
         vx: 22,
         vy: 10,
         targetX: 98,
@@ -156,6 +159,8 @@
         rideCd: 5,
         cleanCd: 0,
       };
+      this.robotVacs = [this.robotVac];
+      this._dockWarnCd = 0;
       this.windowBird = null;
       this.birdCooldown = 36;
       this.cats = [];
@@ -334,7 +339,7 @@
         catTree: '🏰', rug: '🧶', lamp: '💡', cardboardBox: '📦', fishTank: '🐠',
         heater: '🔥', airCon: '❄️', table: '🪑', bookshelf: '📚', cactusScratcher: '🌵',
         catWheel: '🎡', catGrass: '🌱', hammockPod: '🛸', retroTv: '📺', miniPiano: '🎹',
-        plantStand: '🪴', autoFeeder: '🤖', smartLitter: '🛸', catTent: '⛺',
+        plantStand: '🪴', autoFeeder: '🤖', smartLitter: '🛸', catTent: '⛺', robotDock: '🔌',
       };
       const out = [];
       for (const kind of Object.keys(defs)) {
@@ -434,11 +439,12 @@
 
       let best = { x: Math.round((viewMinX + viewMaxX) * 0.5), y: clamp(d.y, minY, maxY) };
       let bestScore = -1e9;
-      for (let attempt = 0; attempt < 22; attempt++) {
+      for (let attempt = 0; attempt < 32; attempt++) {
         const cx = Math.round(rand(viewMinX, viewMaxX));
         const cy = d.type === 'wall'
           ? clamp(Math.round(d.y + rand(-6, 6)), minY, maxY)
-          : Math.round(rand(Math.max(114, minY), maxY));
+          : Math.round(rand(Math.max(116, minY), maxY));
+        if (kind === 'robotDock' && !this.isRobotDockClear(cx, cy, null)) continue;
         let minDist = 999;
         for (const f of all) {
           if (f.type !== d.type) continue;
@@ -450,8 +456,13 @@
           best = { x: cx, y: cy };
         }
       }
+      if (kind === 'robotDock' && !this.isRobotDockClear(best.x, best.y, null)) {
+        this.toast('⚠️ 当前画面周围家具太满，请先挪出一点空旷地面再摆「🔌 扫地机充电座」哦！');
+        return null;
+      }
 
       // 若基础槽位空着（先前被收进了仓库），优先还原到基础槽位并落在新坐标
+      let placedId = kind;
       if (!this.isFurniturePlaced(kind)) {
         if (!this.hiddenBaseFurniture) this.hiddenBaseFurniture = {};
         delete this.hiddenBaseFurniture[kind];
@@ -460,12 +471,16 @@
         this.furnitureLayout[kind] = { x: best.x, y: best.y };
       } else {
         if (!Array.isArray(this.extraFurniture)) this.extraFurniture = [];
+        placedId = `ef_${kind}_${Date.now()}_${Math.floor(Math.random() * 999)}`;
         this.extraFurniture.push({
-          uid: `ef_${kind}_${Date.now()}_${Math.floor(Math.random() * 999)}`,
+          uid: placedId,
           kind,
           x: best.x,
           y: best.y,
         });
+      }
+      if (kind === 'robotDock') {
+        this._bindRobotToDock(placedId, best.x, best.y);
       }
       this.syncFurnitureLayout();
       if (Audio.furnPlace) Audio.furnPlace();
@@ -1293,7 +1308,7 @@
       }
 
       // 4) 休闲娱乐家具严格按「最空房间优先」均匀洒满全屋每个厅，彻底告别全挤在最左边！
-      const playKinds = ['fishTank', 'table', 'catWheel', 'cactusScratcher', 'retroTv', 'miniPiano', 'cardboardBox', 'catTent', 'heater', 'plantStand'];
+      const playKinds = ['robotDock', 'fishTank', 'table', 'catWheel', 'cactusScratcher', 'retroTv', 'miniPiano', 'cardboardBox', 'catTent', 'heater', 'plantStand'];
       const wingRowCursor = new Array(wings).fill(0);
       for (const k of playKinds) {
         for (const f of all.filter((x) => x.kind === k)) {
@@ -1327,7 +1342,7 @@
 
     getHitFurniture(wx, wy) {
       const priority = [
-        'catGrass', 'miniPiano', 'cactusScratcher', 'autoFeeder', 'smartLitter', 'catTent',
+        'robotDock', 'catGrass', 'miniPiano', 'cactusScratcher', 'autoFeeder', 'smartLitter', 'catTent',
         'retroTv', 'catWheel', 'plantStand', 'table', 'heater', 'litterBox', 'waterFountain', 'waterBowl',
         'foodBowl', 'cardboardBox', 'fishTank', 'hammockPod', 'bookshelf', 'airCon', 'lamp',
         'catTree', 'cozyBed', 'sofa', 'rug',
@@ -1345,6 +1360,67 @@
       return null;
     }
 
+    /** 🔌 校验扫地机充电座周围净空区（四周留出 10px 缓冲，确保机器人回充不被旁边家具堵死！） */
+    isRobotDockClear(x, y, selfId = null) {
+      const def = (C.DEFAULT_FURNITURE_LAYOUT && C.DEFAULT_FURNITURE_LAYOUT.robotDock) || { w: 16, h: 12, clearance: 10 };
+      const padX = def.clearance || 10;
+      const padTop = 6;
+      const padBot = 12;
+      const aL = x - padX;
+      const aR = x + def.w + padX;
+      const aT = y - padTop;
+      const aB = y + def.h + padBot;
+      for (const f of this.getAllFurnitureItems()) {
+        if (f.id === selfId) continue;
+        if (f.kind === 'rug' || f.kind === 'airCon' || f.kind === 'hammockPod' || f.kind === 'lamp') continue;
+        const bL = f.x;
+        const bR = f.x + f.w;
+        const bT = f.type === 'wall' ? (f.y + Math.max(0, f.h - 10)) : f.y;
+        const bB = f.y + f.h;
+        if (aL < bR && aR > bL && aT < bB && aB > bT) {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    /** 🔌 一对一绑定未配对的扫地机器人到刚摆出的充电座 */
+    _bindRobotToDock(dockId, x, y) {
+      if (!Array.isArray(this.robotVacs) || this.robotVacs.length === 0) {
+        this.robotVacs = [this.robotVac];
+      }
+      const existing = this.robotVacs.find((rv) => rv.dockUid === dockId);
+      const target = existing || this.robotVacs.find((rv) => !rv.dockUid || !this.getDockForRobot(rv));
+      if (target) {
+        target.dockUid = dockId;
+        target.dockX = x + 8;
+        target.dockY = y + 8;
+        if (target.mode === 'docked' || target.mode === 'charging' || !target.active) {
+          target.x = target.dockX;
+          target.y = target.dockY + 2;
+        }
+      }
+    }
+
+    /** 🔌 查找指定扫地机器人唯一对应的已摆放充电座（一对一配套，绝不共用他人充电座！） */
+    getDockForRobot(v) {
+      if (!v) return null;
+      const docks = this.getAllFurnitureItems().filter((f) => f.kind === 'robotDock');
+      if (docks.length === 0) return null;
+      if (v.dockUid) {
+        const exact = docks.find((d) => d.id === v.dockUid);
+        if (exact) return exact;
+      }
+      // 仅绑定未被其他扫地机占用的充电座
+      const claimed = new Set((this.robotVacs || []).filter((o) => o !== v && o.dockUid).map((o) => o.dockUid));
+      const free = docks.find((d) => !claimed.has(d.id));
+      if (free) {
+        v.dockUid = free.id;
+        return free;
+      }
+      return null;
+    }
+
     moveFurniture(id, rawX, rawY) {
       const defs = C.DEFAULT_FURNITURE_LAYOUT || {};
       const worldW = this.getWorldWidth();
@@ -1355,14 +1431,28 @@
           if (kind === 'sofa' || kind === 'cozyBed') return clamp(Math.round(ry), 80, 152);
           return def.y;
         }
-        return clamp(Math.round(ry), 86, C.HEIGHT - def.h - 2);
+        return clamp(Math.round(ry), kind === 'robotDock' ? 112 : 86, C.HEIGHT - def.h - 2);
       };
       if (defs[id] && this.isFurniturePlaced(id)) {
         const def = defs[id];
         const prev = this.furnitureLayout[id] ? { ...this.furnitureLayout[id] } : { x: def.x, y: def.y };
         const nx = clamp(Math.round(rawX), 2, Math.max(2, worldW - def.w - 2));
         const ny = clampYFor(id, def, rawY);
+        if (id === 'robotDock' && !this.isRobotDockClear(nx, ny, id)) {
+          if ((this._dockWarnCd || 0) <= 0) {
+            this._dockWarnCd = 1.6;
+            this.toast('⚠️ 充电座周围需留出回充净空区，不能紧贴其他家具哦！');
+          }
+          return false;
+        }
         this.furnitureLayout[id] = { x: nx, y: ny };
+        if (id === 'robotDock') {
+          const rv = (this.robotVacs || []).find((r) => r.dockUid === id);
+          if (rv) {
+            rv.dockX = nx + 8; rv.dockY = ny + 8;
+            if (rv.mode === 'docked' || rv.mode === 'charging') { rv.x = rv.dockX; rv.y = rv.dockY + 2; }
+          }
+        }
         if (id === 'litterBox') {
           const dx = nx - prev.x;
           const dy = ny - prev.y;
@@ -1378,8 +1468,24 @@
         const def = defs[ef.kind];
         const prevX = ef.x;
         const prevY = ef.y;
-        ef.x = clamp(Math.round(rawX), 2, Math.max(2, worldW - def.w - 2));
-        ef.y = clampYFor(ef.kind, def, rawY);
+        const nx = clamp(Math.round(rawX), 2, Math.max(2, worldW - def.w - 2));
+        const ny = clampYFor(ef.kind, def, rawY);
+        if (ef.kind === 'robotDock' && !this.isRobotDockClear(nx, ny, id)) {
+          if ((this._dockWarnCd || 0) <= 0) {
+            this._dockWarnCd = 1.6;
+            this.toast('⚠️ 充电座周围需留出回充净空区，不能紧贴其他家具哦！');
+          }
+          return false;
+        }
+        ef.x = nx;
+        ef.y = ny;
+        if (ef.kind === 'robotDock') {
+          const rv = (this.robotVacs || []).find((r) => r.dockUid === id);
+          if (rv) {
+            rv.dockX = nx + 8; rv.dockY = ny + 8;
+            if (rv.mode === 'docked' || rv.mode === 'charging') { rv.x = rv.dockX; rv.y = rv.dockY + 2; }
+          }
+        }
         if (ef.kind === 'litterBox') {
           const dx = ef.x - prevX;
           const dy = ef.y - prevY;
@@ -1570,7 +1676,17 @@
         neutered: Boolean(saved && saved.neutered),
         coneTimer: (saved && Number.isFinite(saved.coneTimer)) ? Math.max(0, saved.coneTimer) : 0,
         dewormTimer: (saved && Number.isFinite(saved.dewormTimer)) ? Math.max(0, saved.dewormTimer) : 0,
-        vaccinated: Boolean(saved && saved.vaccinated),
+        vaccinated: Boolean(saved && (saved.vaccinated || (saved.vaccineDoses || 0) >= 1)),
+        vaccineDoses: (saved && Number.isFinite(saved.vaccineDoses))
+          ? clamp(Math.round(saved.vaccineDoses), 0, 3)
+          : (saved && saved.vaccinated ? 3 : 0),
+        nextVaccineDate: (saved && saved.nextVaccineDate && Number.isFinite(saved.nextVaccineDate.year))
+          ? Object.assign({}, saved.nextVaccineDate)
+          : ((saved && saved.vaccinated) ? null : this._offsetRealDate(0)),
+        nextDewormDate: (saved && saved.nextDewormDate && Number.isFinite(saved.nextDewormDate.year))
+          ? Object.assign({}, saved.nextDewormDate)
+          : this._offsetRealDate((saved && (saved.dewormTimer || 0) > 0) ? 15 : 0),
+        vetReturnAt: (saved && Number.isFinite(saved.vetReturnAt)) ? saved.vetReturnAt : 0,
         checkupBuff: (saved && Number.isFinite(saved.checkupBuff)) ? Math.max(0, saved.checkupBuff) : 0,
         carryingKittenId: null,
         carriedByMomId: null,
@@ -1668,17 +1784,39 @@
           save.furniture || {}
         );
         this.buffs = Object.assign({ airFresh: 0, bugShield: 0, furnShield: 0, pheromone: 0, coinBoost: 0, odorShield: 0, warmShield: 0, coolShield: 0 }, save.buffs || {});
-        this.robotVac.active = Boolean(this.furniture.robotVac && (save.robotVacActive !== undefined ? save.robotVacActive : true));
-        this.robotVac.battery = (save.robotVacBattery !== undefined && Number.isFinite(save.robotVacBattery))
-          ? clamp(save.robotVacBattery, 0, 100)
-          : 100;
-        const validModes = ['cleaning', 'returning', 'charging', 'docked'];
-        this.robotVac.mode = validModes.includes(save.robotVacMode)
-          ? save.robotVacMode
-          : (this.robotVac.active ? 'cleaning' : 'docked');
-        if (this.robotVac.mode === 'docked' || this.robotVac.mode === 'charging') {
-          this.robotVac.x = this.robotVac.dockX || 16;
-          this.robotVac.y = (this.robotVac.dockY || 112) + 2;
+        if (Array.isArray(save.robotVacs) && save.robotVacs.length > 0) {
+          this.robotVacs = save.robotVacs.map((rv, idx) => ({
+            id: rv.id || `rv_${idx + 1}`,
+            dockUid: rv.dockUid || (idx === 0 ? 'robotDock' : null),
+            active: Boolean(rv.active),
+            mode: ['cleaning', 'returning', 'charging', 'docked', 'stuck'].includes(rv.mode) ? rv.mode : 'docked',
+            battery: Number.isFinite(rv.battery) ? clamp(rv.battery, 0, 100) : 100,
+            dockX: Number.isFinite(rv.dockX) ? rv.dockX : 18,
+            dockY: Number.isFinite(rv.dockY) ? rv.dockY : 120,
+            idleCleanTimer: 0,
+            returnTimer: 0,
+            x: Number.isFinite(rv.x) ? rv.x : 18,
+            y: Number.isFinite(rv.y) ? rv.y : 122,
+            vx: 22, vy: 10, targetX: 98, targetY: 146, retargetCd: 0,
+            riderCatId: null, rideTimer: 0, rideCd: 5, cleanCd: 0,
+          }));
+          this.robotVac = this.robotVacs[0];
+        } else {
+          this.robotVac.active = Boolean(this.furniture.robotVac && (save.robotVacActive !== undefined ? save.robotVacActive : true));
+          this.robotVac.battery = (save.robotVacBattery !== undefined && Number.isFinite(save.robotVacBattery))
+            ? clamp(save.robotVacBattery, 0, 100)
+            : 100;
+          const validModes = ['cleaning', 'returning', 'charging', 'docked', 'stuck'];
+          this.robotVac.mode = validModes.includes(save.robotVacMode)
+            ? save.robotVacMode
+            : (this.robotVac.active ? 'cleaning' : 'docked');
+          this.robotVacs = [this.robotVac];
+        }
+        for (const rv of this.robotVacs) {
+          if (rv.mode === 'docked' || rv.mode === 'charging') {
+            rv.x = rv.dockX || 18;
+            rv.y = (rv.dockY || 120) + 2;
+          }
         }
         this.ownedOutfits = Array.isArray(save.ownedOutfits) ? save.ownedOutfits.slice() : [];
         this.outfitInventory = (save.outfitInventory && typeof save.outfitInventory === 'object') ? Object.assign({}, save.outfitInventory) : {};
@@ -1835,6 +1973,17 @@
         robotVacActive: Boolean(this.robotVac && this.robotVac.active),
         robotVacBattery: Math.round(Number.isFinite(this.robotVac && this.robotVac.battery) ? this.robotVac.battery : 100),
         robotVacMode: (this.robotVac && this.robotVac.mode) || 'docked',
+        robotVacs: (this.robotVacs || [this.robotVac]).map((rv) => ({
+          id: rv.id || 'rv_1',
+          dockUid: rv.dockUid || null,
+          active: Boolean(rv.active),
+          mode: rv.mode || 'docked',
+          battery: Math.round(Number.isFinite(rv.battery) ? rv.battery : 100),
+          dockX: Math.round(rv.dockX || 18),
+          dockY: Math.round(rv.dockY || 120),
+          x: Math.round(rv.x || 18),
+          y: Math.round(rv.y || 122),
+        })),
         crownedAlphaId: this.crownedAlphaId,
         houseLevel: this.houseLevel || 0,
         catSlotExpands: this.catSlotExpands || 0,
@@ -1916,6 +2065,10 @@
           coneTimer: Math.max(0, Math.round(c.coneTimer || 0)),
           dewormTimer: Math.max(0, Math.round(c.dewormTimer || 0)),
           vaccinated: Boolean(c.vaccinated),
+          vaccineDoses: Number.isFinite(c.vaccineDoses) ? c.vaccineDoses : (c.vaccinated ? 3 : 0),
+          nextVaccineDate: c.nextVaccineDate || null,
+          nextDewormDate: c.nextDewormDate || null,
+          vetReturnAt: Number.isFinite(c.vetReturnAt) ? c.vetReturnAt : 0,
           checkupBuff: Math.max(0, Math.round(c.checkupBuff || 0)),
         })),
       };
@@ -1969,9 +2122,11 @@
       this.robotVac.active = false;
       this.robotVac.mode = 'docked';
       this.robotVac.battery = 100;
-      this.robotVac.x = this.robotVac.dockX || 16;
-      this.robotVac.y = (this.robotVac.dockY || 112) + 2;
+      this.robotVac.dockUid = 'robotDock';
+      this.robotVac.x = this.robotVac.dockX || 18;
+      this.robotVac.y = (this.robotVac.dockY || 118) + 2;
       this.robotVac.riderCatId = null;
+      this.robotVacs = [this.robotVac];
       this.ownedOutfits = [];
       this.outfitInventory = {};
       this.heaterOn = false;
@@ -2585,19 +2740,41 @@
         this._spawnSparkles(this.cameraX + 72, 146, 10);
         this.toast('🧼 已购入「无线洗脱一体机」！点底部「✨ 梳毛」即可手持拖拽拖地，还能探进沙发/床底深层除毛除污！');
       } else if (item.id === 'robot_vac') {
+        const curCnt = this.furniture.robotVac ? (this.robotVacs ? this.robotVacs.length : 1) : 0;
+        if (curCnt >= 3) {
+          this.goldFish += item.price;
+          this.toast('🤖 家里最多配置 3 台智能扫地机器人（每厅 1 台）哦~');
+          return false;
+        }
+        const wasOwned = Boolean(this.furniture.robotVac);
         this.furniture.robotVac = true;
-        this.robotVac.active = true;
-        this.robotVac.mode = 'cleaning';
-        this.robotVac.battery = 100;
-        this.robotVac.idleCleanTimer = 0;
-        this.robotVac.x = this.robotVac.dockX || 16;
-        this.robotVac.y = (this.robotVac.dockY || 112) + 4;
-        this.robotVac.targetX = clamp(this.cameraX + 72, 18, this.getWorldWidth() - 18);
-        this.robotVac.targetY = 148;
-        this.robotVac.rideCheckCd = 1.5;
-        this._spawnSparkles(this.robotVac.x, this.robotVac.y, 12);
-        this.spawnFloatingText(this.robotVac.x + 6, this.robotVac.y - 12, '🤖 满电出动巡逻 (100%)!', '#72efdd');
-        this.toast('🤖 已购入「智能扫地机器人」并安装充电底座！满电自动清扫、低电或扫净后自动回充，绝不瞎转圈！');
+        if (!this.ownedFurnitureCounts) this.ownedFurnitureCounts = {};
+        this.ownedFurnitureCounts.robotDock = curCnt + 1;
+        if (!wasOwned) {
+          // 首次购入：配套充电座先放进装修家具栏，引导玩家亲手摆到空旷地面后再启动！
+          if (!this.hiddenBaseFurniture) this.hiddenBaseFurniture = {};
+          this.hiddenBaseFurniture.robotDock = true;
+          this.robotVac.active = false;
+          this.robotVac.mode = 'docked';
+          this.robotVac.battery = 100;
+          this.robotVac.dockUid = 'robotDock';
+          this.robotVacs = [this.robotVac];
+        } else {
+          const idx = this.robotVacs.length + 1;
+          this.robotVacs.push({
+            id: `rv_${idx}`,
+            dockUid: null,
+            active: false,
+            mode: 'docked',
+            battery: 100,
+            dockX: 18, dockY: 120,
+            idleCleanTimer: 0, returnTimer: 0,
+            x: 18, y: 122, vx: 22, vy: 10, targetX: 98, targetY: 146, retargetCd: 0,
+            riderCatId: null, rideTimer: 0, rideCd: 5, cleanCd: 0,
+          });
+        }
+        this.syncFurnitureLayout();
+        this.toast(`🤖 已购入第 ${curCnt + 1} 台「智能扫地机器人」+ 配套「🔌 扫地机充电座」！请点「🛠️ 装修」先将充电座摆放在空旷地面上即可启动！`);
       } else if (item.id === 'freeze_dried') {
         this.inventory.freezeDried = (this.inventory.freezeDried || 0) + 1;
         this.toast(`🍗 已购入「冻干双拼肉粒」×1 并放入背包（当前 ${this.inventory.freezeDried} 份），可在「🥣 喂食」或背包使用！`);
@@ -3830,6 +4007,7 @@
       this._releaseSpot(cat);
       cat.state = 'at_vet';
       cat.vetTimer = 40;
+      cat.vetReturnAt = Date.now() + 40 * 1000;
       cat.jump = null;
       cat.pendingJump = null;
       cat.pendingWalkGoal = null;
@@ -3849,7 +4027,10 @@
       if (cat.breedMeta && cat.breedMeta.specialDora) return 0;
       let mult = cat.isBaby ? 2.15 : (cat.ageStage === 'senior' ? 1.25 : 1.0);
       if ((cat.checkupBuff || 0) > 0) mult *= 0.25;
-      if (kind === 'cold' && cat.vaccinated) mult *= 0.35;
+      if (kind === 'cold' && (cat.vaccineDoses || (cat.vaccinated ? 3 : 0)) > 0) {
+        const d = cat.vaccineDoses || (cat.vaccinated ? 3 : 0);
+        mult *= (d >= 3 ? 0.30 : (d === 2 ? 0.50 : 0.70));
+      }
       if ((kind === 'stomach' || kind === 'parasite') && (cat.dewormTimer || 0) > 0) mult *= 0.15;
       if (kind === 'parasite' && cat.vaccinated) mult *= 0.7;
       return clamp(mult, 0.05, 3.0);
@@ -3934,6 +4115,7 @@
       }
       this.coins -= svc.price;
       cat.dewormTimer = Math.max(cat.dewormTimer || 0, svc.dur || 1200);
+      cat.nextDewormDate = this._offsetRealDate(15);
       let healed = false;
       if (cat.sick === 'parasite' || cat.sick === 'stomach') {
         cat.sick = null;
@@ -3954,7 +4136,7 @@
       return true;
     }
 
-    /** 💉 医院项目 3：猫三联免疫疫苗（💰35，永久生效！尤其保护娇弱小奶猫不易着凉感冒） */
+    /** 💉 医院项目 3：猫三联免疫疫苗（支持第 1/2/3 针完整免疫周期，日历自动排期下一针！） */
     vetVaccine(catId) {
       const cat = this.cats.find((c) => c.id === catId);
       if (!cat) return false;
@@ -3962,8 +4144,9 @@
         this.toast(`${cat.name} 目前不在家，等它回来再打疫苗吧~`);
         return false;
       }
-      if (cat.vaccinated) {
-        this.toast(`💉 ${cat.name} 已经打过猫三联核心疫苗啦，无需重复接种~`);
+      const curDoses = Number.isFinite(cat.vaccineDoses) ? cat.vaccineDoses : (cat.vaccinated ? 3 : 0);
+      if (curDoses >= 3) {
+        this.toast(`💉 ${cat.name} 已经打完 3 针猫三联全套疫苗啦，满级免疫中~`);
         return false;
       }
       if (cat.sick) {
@@ -3972,20 +4155,111 @@
       }
       const svc = (C.VET_SERVICES && C.VET_SERVICES.vaccine) || { price: 35 };
       if (this.coins < svc.price) {
-        this.toast(`接种猫三联疫苗需要 💰${svc.price} 猫币！`);
+        this.toast(`接种第 ${curDoses + 1} 针疫苗需要 💰${svc.price} 猫币！`);
         return false;
       }
       this.coins -= svc.price;
+      const nextDoses = curDoses + 1;
+      cat.vaccineDoses = nextDoses;
       cat.vaccinated = true;
+      cat.nextVaccineDate = nextDoses < 3 ? this._offsetRealDate(7) : null;
       cat.mood = clamp(cat.mood + 8, 0, 100);
       if (Audio.vetCheck) Audio.vetCheck();
       else Audio.coin();
       this._spawnSparkles(cat.x + 6, cat.y - cat.z - 4, 10);
-      this.spawnFloatingText(cat.x + 6, cat.y - cat.z - 12, `💉 ${cat.name} 接种疫苗成功!`, '#72efdd');
-      this.toast(`💉 ${cat.name} 已永久接种猫三联核心疫苗，免疫力大增（感冒着凉风险 -65%）！`);
+      this.spawnFloatingText(cat.x + 6, cat.y - cat.z - 12, `💉 ${cat.name} 完成第${nextDoses}/3针疫苗!`, '#72efdd');
+      const nextHint = nextDoses < 3
+        ? `（第 ${nextDoses + 1} 针已排入「📅 日历」${cat.nextVaccineDate.month}月${cat.nextVaccineDate.day}日！）`
+        : '（3 针全满免疫达成，着凉风险直降 70%！）';
+      this.toast(`💉 ${cat.name} 已接种第 ${nextDoses}/3 针猫三联疫苗${nextHint}`);
       this.save();
       this._notifyUI();
       return true;
+    }
+
+    /** 📅 现实时间日期偏移工具（返回 { year, month, day }） */
+    _offsetRealDate(daysFromToday = 0) {
+      const d = new Date();
+      d.setDate(d.getDate() + daysFromToday);
+      return { year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate() };
+    }
+
+    /** 📅 按现实年月生成全屋猫咪日历事件表（生日 / 第1·2·3针疫苗 / 定期驱虫 / 医院出院时间 / 孕期预产期！） */
+    getCalendarEventsForMonth(year, month) {
+      const now = new Date();
+      const todayY = now.getFullYear(), todayM = now.getMonth() + 1, todayD = now.getDate();
+      const map = {};
+      const pushEv = (day, ev) => {
+        if (!day || day < 1 || day > 31) return;
+        if (!map[day]) map[day] = [];
+        map[day].push(ev);
+      };
+
+      for (const c of this.cats) {
+        const name = this.getDisplayName(c);
+        // 1) 🎂 猫咪生日（每年同月同日）
+        if (c.birthday && c.birthday.month === month) {
+          pushEv(c.birthday.day, {
+            kind: 'birthday',
+            icon: '🎂',
+            catId: c.id,
+            title: `${name} 的生日`,
+            detail: '当天喂「🎂 宠物肉泥蛋糕」触发全屋派对 + 双倍好感 + 红包 💰20！',
+          });
+        }
+        // 2) 💉 第 1/2/3 针猫三联疫苗提醒
+        const doses = Number.isFinite(c.vaccineDoses) ? c.vaccineDoses : (c.vaccinated ? 3 : 0);
+        if (doses < 3 && c.nextVaccineDate && c.nextVaccineDate.year === year && c.nextVaccineDate.month === month) {
+          pushEv(c.nextVaccineDate.day, {
+            kind: 'vaccine',
+            icon: '💉',
+            catId: c.id,
+            title: `${name} · 第 ${doses + 1} 针猫三联疫苗`,
+            detail: `当前已打 ${doses}/3 针，去「🏥 医院 → 🩺 体检驱虫」即可接种！`,
+          });
+        }
+        // 3) 🐛 定期体内外驱虫提醒
+        if (c.nextDewormDate && c.nextDewormDate.year === year && c.nextDewormDate.month === month) {
+          pushEv(c.nextDewormDate.day, {
+            kind: 'deworm',
+            icon: '🐛',
+            catId: c.id,
+            title: `${name} · 定期体内外驱虫`,
+            detail: '建议在「🏥 医院 → 🩺 体检驱虫」做一次定期驱虫，防虫防拉肚子~',
+          });
+        }
+        // 4) 🏥 住院康复出院精确现实时间（今日）
+        if (c.state === 'at_vet' && year === todayY && month === todayM) {
+          const etaMs = (c.vetReturnAt && c.vetReturnAt > Date.now()) ? c.vetReturnAt : (Date.now() + (c.vetTimer || 0) * 1000);
+          const eta = new Date(etaMs);
+          const hhmmss = eta.toTimeString().slice(0, 8);
+          pushEv(todayD, {
+            kind: 'vet',
+            icon: '🏥',
+            catId: c.id,
+            title: `${name} · 预计 ${hhmmss} 出院回家`,
+            detail: `宠物医院康复中，还剩约 ${Math.ceil(c.vetTimer || 0)} 秒满血归来！`,
+          });
+        }
+        // 5) 🤰 孕期预产期（今日）
+        if (c.pregnant && year === todayY && month === todayM) {
+          pushEv(todayD, {
+            kind: 'pregnant',
+            icon: '🤰',
+            catId: c.id,
+            title: `${name} · 今日预计生娃 (${c.pregnant.litterSize || 1} 只)`,
+            detail: `距离诞下小奶猫约剩 ${Math.ceil(c.pregnant.timer || 0)} 秒！`,
+          });
+        }
+      }
+      return map;
+    }
+
+    getTodayCalendarCount() {
+      const now = new Date();
+      const map = this.getCalendarEventsForMonth(now.getFullYear(), now.getMonth() + 1);
+      const list = map[now.getDate()] || [];
+      return list.length;
     }
 
     /** ✂️ 医院项目 4：科学绝育手术（💰60，仅限成年未怀孕普通猫，术后佩戴超萌像素伊丽莎白圈 45s，永久不再繁育且更温顺！） */
@@ -5212,12 +5486,51 @@
     }
 
     /** 🤖 开启 / 暂停智能扫地机器人（全屋自动巡航清洁 + 吸引猫猫站上去当车夫！） */
-    toggleRobotVac(forceVal = null) {
-      if (!this.furniture.robotVac && forceVal !== false) {
-        this.toast('还没有智能扫地机器人哦，去商店「🎒 道具」买一台吧（带电量与自动回充，支持猫咪骑乘）！');
+    /** 🔌 手动点击将卡住的扫地机器人抱回其专属一对一充电座！ */
+    manualReturnRobotVac(robotId = null) {
+      const list = this.robotVacs && this.robotVacs.length > 0 ? this.robotVacs : [this.robotVac];
+      const v = robotId ? list.find((r) => r.id === robotId) : (list.find((r) => r.mode === 'stuck') || list[0]);
+      if (!v) return false;
+      const dock = this.getDockForRobot(v);
+      if (!dock) {
+        this.toast('🔌 找不到这台扫地机对应的充电座！请先去「🛠️ 装修」把充电座摆到空旷地面上~');
         return false;
       }
-      const v = this.robotVac;
+      this._dismountRobotVacRider(true, v);
+      v.dockX = dock.x + 8;
+      v.dockY = dock.y + 8;
+      v.x = v.dockX;
+      v.y = v.dockY + 2;
+      v.dir = 1;
+      v.returnTimer = 0;
+      v.mode = (v.battery || 0) < 99 ? 'charging' : 'docked';
+      Audio.furnPlace ? Audio.furnPlace() : Audio.click();
+      this._spawnSparkles(v.x, v.y - 2, 8);
+      this.spawnFloatingText(v.x + 6, v.y - 12, '🔌 已手动放回充电座!', '#72efdd');
+      this.toast(`🔌 已手动把扫地机器人放回专属充电座，正在安心充电（当前 ${Math.round(v.battery || 0)}%）~`);
+      this.save();
+      this._notifyUI();
+      return true;
+    }
+
+    toggleRobotVac(forceVal = null, robotId = null) {
+      if (!this.furniture.robotVac && forceVal !== false) {
+        this.toast('还没有智能扫地机器人哦，去商店「🎒 道具」买一台吧（含专属充电座）！');
+        return false;
+      }
+      const list = this.robotVacs && this.robotVacs.length > 0 ? this.robotVacs : [this.robotVac];
+      const v = robotId ? list.find((r) => r.id === robotId) : list[0];
+      if (!v) return false;
+      const dock = this.getDockForRobot(v);
+      if (!dock) {
+        this.toast('🔌 请先点左侧「🛠️ 装修」把配套的「扫地机充电座」摆放在空旷地面上，才能启动机器人哦！');
+        return false;
+      }
+      v.dockX = dock.x + 8;
+      v.dockY = dock.y + 8;
+      if (v.mode === 'stuck') {
+        return this.manualReturnRobotVac(v.id);
+      }
       const bat = Math.round(Number.isFinite(v.battery) ? v.battery : 100);
       const isWorking = v.mode === 'cleaning';
       const wantClean = forceVal !== null ? Boolean(forceVal) : !isWorking;
@@ -5231,15 +5544,17 @@
         v.active = true;
         v.mode = 'cleaning';
         v.idleCleanTimer = 0;
+        v.returnTimer = 0;
         v.rideCheckCd = 1.5;
         v.retargetCd = 0;
         this._spawnSparkles(v.x, v.y, 8);
         this.spawnFloatingText(v.x, v.y - 10, `🤖 扫地机出发 (${bat}%)!`, '#72efdd');
-        this.toast(`🤖 智能扫地机器人已出发清扫（当前电量 ${bat}%）！扫净或电量低时会自动回充~`);
+        this.toast(`🤖 智能扫地机器人已出发清扫（当前电量 ${bat}%）！扫净或低电时会自动回充~`);
       } else {
-        this._dismountRobotVacRider(true);
+        this._dismountRobotVacRider(true, v);
         v.active = true;
-        v.mode = (dist(v.x, v.y, v.dockX || 16, (v.dockY || 112) + 2) <= 6) ? (bat < 100 ? 'charging' : 'docked') : 'returning';
+        v.returnTimer = 0;
+        v.mode = (dist(v.x, v.y, v.dockX, v.dockY + 2) <= 6) ? (bat < 100 ? 'charging' : 'docked') : 'returning';
         this.spawnFloatingText(v.x, v.y - 10, '🔋 扫地机返回充电座', '#ffd166');
         this.toast(`🔋 已召回扫地机器人回充电底座休眠充电（当前电量 ${bat}%）~`);
       }
@@ -5289,8 +5604,8 @@
       };
     }
 
-    _dismountRobotVacRider(silent = false) {
-      const v = this.robotVac;
+    _dismountRobotVacRider(silent = false, vacObj = null) {
+      const v = vacObj || this.robotVac;
       if (!v || !v.riderCatId) return;
       const rider = this.cats.find((c) => c.id === v.riderCatId);
       v.riderCatId = null;
@@ -5355,25 +5670,50 @@
     }
 
     _updateRobotVac(dt) {
-      if (!this.furniture.robotVac || !this.robotVac) return;
-      const v = this.robotVac;
+      if ((this._dockWarnCd || 0) > 0) this._dockWarnCd = Math.max(0, this._dockWarnCd - dt);
+      if (!this.furniture.robotVac) return;
+      if (!Array.isArray(this.robotVacs) || this.robotVacs.length === 0) this.robotVacs = [this.robotVac];
+      for (const v of this.robotVacs) {
+        this._updateSingleRobotVac(v, dt);
+      }
+    }
+
+    _updateSingleRobotVac(v, dt) {
+      if (!v) return;
       if (!Number.isFinite(v.battery)) v.battery = 100;
-      const dockX = v.dockX || 16;
-      const dockY = (v.dockY || 112) + 2;
+      const dock = this.getDockForRobot(v);
+      // 🔌 必须先摆好一对一专属充电座才能运行！充电座收进仓库后机器人自动休眠待摆！
+      if (!dock) {
+        if (v.riderCatId) this._dismountRobotVacRider(true, v);
+        v.active = false;
+        v.mode = 'docked';
+        return;
+      }
+      const dockX = dock.x + 8;
+      const dockY = dock.y + 10;
+      v.dockX = dockX;
+      v.dockY = dock.y + 8;
       const worldW = this.getWorldWidth();
       const hasMess = ((this.furballs && this.furballs.length > 0) || (this.floorStains && this.floorStains.length > 0));
+
+      // 模式 0：回充被挡住卡住求助（stuck）—— 静止红闪等玩家点击手动抱回充电座！
+      if (v.mode === 'stuck') {
+        if (v.riderCatId) this._dismountRobotVacRider(false, v);
+        return;
+      }
 
       // 模式 1：停靠充电中（charging）—— 安静回血，不会一直出来扫地！
       if (v.mode === 'charging') {
         v.x = dockX;
         v.y = dockY;
         v.dir = 1;
+        v.returnTimer = 0;
         v.battery = clamp(v.battery + 3.6 * dt, 0, 100);
         if (v.battery >= 100) {
           v.battery = 100;
           v.mode = 'docked';
           this._spawnSparkles(dockX, dockY - 3, 6);
-          this.spawnFloatingText(dockX + 8, dockY - 10, '🔋 扫地机充满电啦 (100%)!', '#72efdd');
+          this.spawnFloatingText(dockX + 6, dockY - 10, '🔋 扫地机充满电啦 (100%)!', '#72efdd');
         }
         return;
       }
@@ -5383,6 +5723,7 @@
         v.x = dockX;
         v.y = dockY;
         v.dir = 1;
+        v.returnTimer = 0;
         if (v.battery < 100) {
           v.battery = clamp(v.battery + 3.6 * dt, 0, 100);
         }
@@ -5391,29 +5732,54 @@
           v.mode = 'cleaning';
           v.idleCleanTimer = 0;
           v.rideCheckCd = 2.0;
-          this.spawnFloatingText(dockX + 8, dockY - 10, `🤖 发现脏污! 自动出动 (${Math.round(v.battery)}%)`, '#72efdd');
+          this.spawnFloatingText(dockX + 6, dockY - 10, `🤖 发现脏污! 自动出动 (${Math.round(v.battery)}%)`, '#72efdd');
         }
         return;
       }
 
-      // 模式 3：低电或扫净返回充电座（returning）
+      // 模式 3：低电或扫净返回专属一对一充电座（returning）—— 带家具碰挡检测，超时 10s 未回座提示玩家手动点击放回！
       if (v.mode === 'returning') {
-        if (v.riderCatId) this._dismountRobotVacRider(false);
+        if (v.riderCatId) this._dismountRobotVacRider(false, v);
+        v.returnTimer = (Number.isFinite(v.returnTimer) ? v.returnTimer : 0) + dt;
         const dx = dockX - v.x;
         const dy = dockY - v.y;
         const d = Math.sqrt(dx * dx + dy * dy);
-        v.battery = clamp(v.battery - 0.6 * dt, 0, 100);
-        if (d > 3) {
-          const spd = 28;
-          v.x = clamp(v.x + (dx / d) * spd * dt, 10, worldW - 10);
-          v.y = clamp(v.y + (dy / d) * spd * dt, 108, C.FLOOR_BOUNDS.maxY - 4);
-          if (Math.abs(dx) > 1) v.dir = dx >= 0 ? 1 : -1;
-        } else {
+        v.battery = clamp(v.battery - 0.5 * dt, 0, 100);
+        if (d <= 4) {
           v.x = dockX;
           v.y = dockY;
           v.dir = 1;
+          v.returnTimer = 0;
           v.mode = v.battery < 99 ? 'charging' : 'docked';
-          this.spawnFloatingText(dockX + 8, dockY - 10, v.mode === 'charging' ? `🔌 正在回充 (${Math.round(v.battery)}%)` : '🤖 扫地机回座待机', '#95d5b2');
+          this.spawnFloatingText(dockX + 6, dockY - 10, v.mode === 'charging' ? `🔌 正在回充 (${Math.round(v.battery)}%)` : '🤖 扫地机回座待机', '#95d5b2');
+          return;
+        }
+        // 检查下一步是否被家具挡住（排除自己的充电座和地毯）
+        const spd = 26;
+        const nx = clamp(v.x + (dx / d) * spd * dt, 10, worldW - 10);
+        const ny = clamp(v.y + (dy / d) * spd * dt, 108, C.FLOOR_BOUNDS.maxY - 4);
+        const hitObs = this.getAllFurnitureItems().some((f) => {
+          if (f.id === dock.id || f.kind === 'rug' || f.kind === 'airCon' || f.kind === 'hammockPod' || f.kind === 'lamp') return false;
+          if (f.type === 'wall' && f.kind !== 'sofa' && f.kind !== 'cozyBed' && f.kind !== 'catTree' && f.kind !== 'bookshelf') return false;
+          return nx >= f.x - 4 && nx <= f.x + f.w + 4 && ny >= (f.type === 'wall' ? f.y + f.h - 8 : f.y) && ny <= f.y + f.h + 2;
+        });
+        if (!hitObs) {
+          v.x = nx;
+          v.y = ny;
+          if (Math.abs(dx) > 1) v.dir = dx >= 0 ? 1 : -1;
+        } else {
+          // 尝试沿切线侧滑绕开，但若一直被围死超过 10 秒则触发卡住求助！
+          const sideY = clamp(v.y + (dy >= 0 ? 1 : -1) * 14 * dt, 108, C.FLOOR_BOUNDS.maxY - 4);
+          v.y = sideY;
+          v.returnTimer += dt * 1.4;
+        }
+        if (v.returnTimer >= 10) {
+          v.mode = 'stuck';
+          v.returnTimer = 0;
+          Audio.sneeze ? Audio.sneeze() : Audio.click();
+          this.spawnFloatingText(v.x, v.y - 12, '🆘 回充被挡住! 点我抱回充电座', '#ff5e7e');
+          this.toast('🆘 扫地机器人想回充电座但被家具挡住啦！请直接点击机器人手动放回充电座~');
+          this._notifyUI();
         }
         return;
       }
@@ -5423,8 +5789,9 @@
       const drainRate = v.riderCatId ? 2.4 : 1.8;
       v.battery = clamp(v.battery - drainRate * dt, 0, 100);
       if (v.battery <= 15) {
-        if (v.riderCatId) this._dismountRobotVacRider(false);
+        if (v.riderCatId) this._dismountRobotVacRider(false, v);
         v.mode = 'returning';
+        v.returnTimer = 0;
         this.spawnFloatingText(v.x, v.y - 11, '🪫 电量低(15%)，自动回充!', '#ffd166');
         return;
       }
@@ -5449,6 +5816,7 @@
         v.idleCleanTimer = (Number.isFinite(v.idleCleanTimer) ? v.idleCleanTimer : 0) + dt;
         if (v.idleCleanTimer >= 8 && !v.riderCatId) {
           v.idleCleanTimer = 0;
+          v.returnTimer = 0;
           v.mode = 'returning';
           this.spawnFloatingText(v.x, v.y - 11, '✨ 全屋扫净，回座休息~', '#72efdd');
           return;
@@ -5855,7 +6223,12 @@
 
     refillAllLitterBoxes() {
       this.syncLitterLevels();
-      for (const id of this.getAllLitterStationIds()) {
+      const allKeys = new Set([
+        ...Object.keys(this.litterLevels || {}),
+        ...this.getAllLitterStationIds(),
+        'base',
+      ]);
+      for (const id of allKeys) {
         this.litterLevels[id] = C.LITTER_MAX;
       }
       this.litter = C.LITTER_MAX;
@@ -6236,15 +6609,21 @@
           return;
         }
       }
-      // 3.1 检查是否点到智能扫地机器人本体（显示状态或切换启停！）
-      if (this.furniture.robotVac && this.robotVac && dist(pxX, pxY, this.robotVac.x, this.robotVac.y) <= 11) {
-        const rider = this.robotVac.riderCatId ? this.cats.find((c) => c.id === this.robotVac.riderCatId) : null;
-        if (rider) {
-          this._petCat(rider);
-        } else {
-          this.toggleRobotVac();
+      // 3.1 检查是否点到任意智能扫地机器人本体（被挡住时一键抱回充电座，有猫骑乘时撸猫，否则启停！）
+      if (this.furniture.robotVac) {
+        const list = (this.robotVacs && this.robotVacs.length > 0) ? this.robotVacs : [this.robotVac];
+        const hitVac = list.find((rv) => rv && this.getDockForRobot(rv) && dist(pxX, pxY, rv.x, rv.y) <= 11);
+        if (hitVac) {
+          const rider = hitVac.riderCatId ? this.cats.find((c) => c.id === hitVac.riderCatId) : null;
+          if (hitVac.mode === 'stuck') {
+            this.manualReturnRobotVac(hitVac.id);
+          } else if (rider) {
+            this._petCat(rider);
+          } else {
+            this.toggleRobotVac(null, hitVac.id);
+          }
+          return;
         }
-        return;
       }
 
       // 3.2 检查是否点到被打翻在地上的水杯（捡回 +4💰）
@@ -8705,7 +9084,9 @@
       if (cat.state === 'fight' || cat.state === 'standoff' || cat.state === 'grapple' || cat.state === 'chew_pause') return;
       // 🤖 骑在扫地机器人上兜风由 _updateRobotVac 统一同步位置与心情！
       if (cat.state === 'ride_vac') {
-        if (!this.furniture.robotVac || !this.robotVac || this.robotVac.mode !== 'cleaning' || this.robotVac.riderCatId !== cat.id) {
+        const vacList = (this.robotVacs && this.robotVacs.length > 0) ? this.robotVacs : [this.robotVac];
+        const riding = vacList.some((rv) => rv && rv.mode === 'cleaning' && rv.riderCatId === cat.id);
+        if (!this.furniture.robotVac || !riding) {
           cat.z = 0;
           cat.state = 'sit';
           cat.stateTimer = 4;

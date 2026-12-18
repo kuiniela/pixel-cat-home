@@ -29,6 +29,8 @@
     const leftDrawer = document.getElementById('leftDrawer');
     const btnHospital = document.getElementById('btnHospital');
     const hospitalBadge = document.getElementById('hospitalBadge');
+    const btnCalendar = document.getElementById('btnCalendar');
+    const calendarBadge = document.getElementById('calendarBadge');
 
     const btnFeed = document.getElementById('btnFeed');
     const btnScoop = document.getElementById('btnScoop');
@@ -196,6 +198,15 @@
           } else {
             hospitalBadge.style.display = 'none';
           }
+        }
+      }
+      if (calendarBadge && game.getTodayCalendarCount) {
+        const calCnt = game.getTodayCalendarCount();
+        if (calCnt > 0) {
+          calendarBadge.style.display = 'flex';
+          calendarBadge.textContent = calCnt > 9 ? '9+' : String(calCnt);
+        } else {
+          calendarBadge.style.display = 'none';
         }
       }
       if (editToolbar) {
@@ -766,6 +777,7 @@
       });
     }
     if (btnHospital) btnHospital.onclick = () => openHospitalModal();
+    if (btnCalendar) btnCalendar.onclick = () => openCalendarModal();
     if (vetStatusChip) vetStatusChip.onclick = () => openHospitalModal();
 
     // 底部 5 大高频操作（喂食 / 铲屎 / 梳毛 / 逗猫 / 猫舍） + 左侧抽屉入口
@@ -947,9 +959,10 @@
         const listHtml = activeCats.map((c) => {
           const dewMin = Math.ceil((c.dewormTimer || 0) / 60);
           const chkMin = Math.ceil((c.checkupBuff || 0) / 60);
+          const doses = Number.isFinite(c.vaccineDoses) ? c.vaccineDoses : (c.vaccinated ? 3 : 0);
           const tags = [
             c.isBaby ? '<span class="baby-tag">🍼 娇弱奶猫</span>' : '',
-            c.vaccinated ? '<span class="vet-pill-tag">💉 已打疫苗</span>' : '<span class="card-sub" style="color:#f4a261">未打疫苗</span>',
+            doses >= 3 ? '<span class="vet-pill-tag">💉 3/3全免疫</span>' : (doses > 0 ? `<span class="vet-pill-tag">💉 已打${doses}/3针</span>` : '<span class="card-sub" style="color:#f4a261">未打疫苗</span>'),
             dewMin > 0 ? `<span class="vet-pill-tag">🐛 驱虫余${dewMin}分</span>` : '',
             chkMin > 0 ? `<span class="vet-pill-tag">🩺 免疫盾${chkMin}分</span>` : '',
           ].filter(Boolean).join(' ');
@@ -966,9 +979,9 @@
               <div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end">
                 <button class="mini-btn primary" data-hosp-checkup="${c.id}">🩺 体检 💰${chkPrice}</button>
                 <button class="mini-btn ad-btn" data-hosp-deworm="${c.id}">🐛 驱虫 💰${dewPrice}</button>
-                ${c.vaccinated
-                  ? '<span class="owned-tag">💉 已免疫</span>'
-                  : `<button class="mini-btn gold-btn" data-hosp-vaccine="${c.id}">💉 疫苗 💰${vacPrice}</button>`}
+                ${doses >= 3
+                  ? '<span class="owned-tag">💉 3/3 已满</span>'
+                  : `<button class="mini-btn gold-btn" data-hosp-vaccine="${c.id}">💉 第${doses + 1}针 💰${vacPrice}</button>`}
               </div>
             </div>
           `;
@@ -1037,6 +1050,94 @@
       });
       const btnM = document.getElementById('btnHospBuyMeds');
       if (btnM) btnM.onclick = () => openShopModal('medicine');
+    }
+
+    // ============ 📅 V0.8.3 现实时间猫咪日历弹窗（生日 / 1·2·3针疫苗 / 驱虫 / 住院出院精准时间） ============
+    function openCalendarModal(viewYear = null, viewMonth = null, selectedDay = null) {
+      const now = new Date();
+      const y = Number.isFinite(viewYear) ? viewYear : now.getFullYear();
+      const m = Number.isFinite(viewMonth) ? viewMonth : (now.getMonth() + 1);
+      const isCurMonth = (y === now.getFullYear() && m === (now.getMonth() + 1));
+      const selDay = Number.isFinite(selectedDay) ? selectedDay : (isCurMonth ? now.getDate() : 1);
+
+      const firstDow = new Date(y, m - 1, 1).getDay(); // 0=周日
+      const daysInMonth = new Date(y, m, 0).getDate();
+      const eventsMap = game.getCalendarEventsForMonth ? game.getCalendarEventsForMonth(y, m) : {};
+
+      const wkHeaders = ['日', '一', '二', '三', '四', '五', '六'].map((w) => `<div class="cal-wk">${w}</div>`).join('');
+      const cells = [];
+      for (let i = 0; i < firstDow; i++) cells.push('<div class="cal-cell empty"></div>');
+      for (let d = 1; d <= daysInMonth; d++) {
+        const evs = eventsMap[d] || [];
+        const icons = Array.from(new Set(evs.map((e) => e.icon))).slice(0, 3).join('');
+        const isToday = isCurMonth && d === now.getDate();
+        const isSel = d === selDay;
+        cells.push(`
+          <button class="cal-cell ${isToday ? 'today' : ''} ${isSel ? 'selected' : ''}" data-cal-day="${d}">
+            <span>${d}</span>
+            <span class="cal-dots">${icons || '&nbsp;'}</span>
+          </button>
+        `);
+      }
+
+      const dayEvents = eventsMap[selDay] || [];
+      const eventCardsHtml = dayEvents.length > 0
+        ? dayEvents.map((ev) => {
+            let actionBtn = '';
+            if (ev.kind === 'birthday') actionBtn = `<button class="mini-btn primary" data-cal-go="feed">🎂 喂蛋糕</button>`;
+            else if (ev.kind === 'vaccine' || ev.kind === 'deworm') actionBtn = `<button class="mini-btn ad-btn" data-cal-go="hosp_care">🏥 去医院</button>`;
+            else if (ev.kind === 'vet') actionBtn = `<button class="mini-btn gold-btn" data-cal-go="hosp_clinic">🏥 看住院</button>`;
+            return `
+              <div class="card-item">
+                <div class="card-left">
+                  <div class="card-title">${ev.icon} ${ev.title}</div>
+                  <div class="card-sub">${ev.detail}</div>
+                </div>
+                ${actionBtn}
+              </div>
+            `;
+          }).join('')
+        : `<div class="card-item"><div class="card-title">✨ ${m}月${selDay}日 暂无待办提醒，安心吸猫摸鱼~</div></div>`;
+
+      openModal('📅 现实时间 · 猫咪日历', `
+        <div class="cal-nav">
+          <button id="btnCalPrev" class="mini-btn">◀ 上月</button>
+          <div class="cal-month-title">${y} 年 ${m} 月</div>
+          <div style="display:flex;gap:4px">
+            <button id="btnCalToday" class="mini-btn gold-btn">今天</button>
+            <button id="btnCalNext" class="mini-btn">下月 ▶</button>
+          </div>
+        </div>
+        <div class="cal-grid">${wkHeaders}${cells.join('')}</div>
+        <div class="test-section-title" style="margin:6px 0 2px">
+          <span>📌 ${y}年${m}月${selDay}日 猫窝日程 (${dayEvents.length})</span>
+          <span style="font-size:10px;color:#cbb59d">🎂生日 · 💉疫苗 · 🐛驱虫 · 🏥出院</span>
+        </div>
+        <div class="card-list">${eventCardsHtml}</div>
+      `);
+
+      document.getElementById('btnCalPrev').onclick = () => {
+        const ny = m === 1 ? y - 1 : y;
+        const nm = m === 1 ? 12 : m - 1;
+        openCalendarModal(ny, nm, 1);
+      };
+      document.getElementById('btnCalNext').onclick = () => {
+        const ny = m === 12 ? y + 1 : y;
+        const nm = m === 12 ? 1 : m + 1;
+        openCalendarModal(ny, nm, 1);
+      };
+      document.getElementById('btnCalToday').onclick = () => openCalendarModal();
+      modalBody.querySelectorAll('[data-cal-day]').forEach((b) => {
+        b.onclick = () => openCalendarModal(y, m, Number(b.dataset.calDay));
+      });
+      modalBody.querySelectorAll('[data-cal-go]').forEach((b) => {
+        b.onclick = () => {
+          const to = b.dataset.calGo;
+          if (to === 'feed') openFeedModal('all');
+          else if (to === 'hosp_care') openHospitalModal('care');
+          else if (to === 'hosp_clinic') openHospitalModal('clinic');
+        };
+      });
     }
 
     // 弹窗控制
@@ -1230,8 +1331,9 @@
       if (btnShopMore) btnShopMore.onclick = () => openShopModal('food');
     }
 
-    // ============ 🧹 猫砂盆管理弹窗（猫砂余量右侧直接「买并倒满」，不显囤货数，提供「去背包」与「去商店」入口！） ============
+    // ============ 🧹 猫砂盆管理弹窗（实时同步全屋每台猫砂盆/智能猫砂机余量，买并倒满当场刷新至 100%！） ============
     function openLitterModal() {
+      if (game.syncLitterLevels) game.syncLitterLevels();
       const litPct = Math.round(Number.isFinite(game.litter) ? game.litter : 100);
       const price = C.LITTER_BAG_PRICE || 24;
       const statusHint = litPct <= 0
@@ -1245,7 +1347,7 @@
           <div class="card-item" style="flex-direction:column;align-items:stretch;gap:6px">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
               <div class="card-title">🪨 盆内猫砂余量：${litPct}%</div>
-              <button id="btnBuyPourLitter" class="mini-btn gold-btn" ${litPct >= 98 ? 'disabled style="opacity:0.5"' : ''}>${litPct >= 98 ? '已满 100%' : `买并倒满 💰${price}`}</button>
+              <button id="btnBuyPourLitter" class="mini-btn gold-btn" ${litPct >= 98 ? 'disabled style="opacity:0.5"' : ''}>${litPct >= 98 ? '✅ 已满 100%' : `买并倒满 💰${price}`}</button>
             </div>
             <div class="progress-track"><div class="progress-fill" style="width:${litPct}%;background:${litPct <= 20 ? '#e63946' : '#e9d8a6'}"></div></div>
             <div class="card-sub">${statusHint}</div>
@@ -1268,9 +1370,8 @@
       `);
 
       document.getElementById('btnBuyPourLitter').onclick = () => {
-        const ok = game.quickBuyAndPourLitter();
-        if (ok) closeModal();
-        else openLitterModal();
+        game.quickBuyAndPourLitter();
+        openLitterModal();
       };
       document.getElementById('btnGoBagLitter').onclick = () => openBagModal('daily');
       document.getElementById('btnGoShopLitter').onclick = () => openShopModal('daily');
@@ -1598,10 +1699,12 @@
         const cubeCnt = game.inventory.tasteReset || 0;
         const bellCnt = game.inventory.luckyBell || 0;
         const rollerLeft = (game.furRoller && game.furRoller.active) ? (game.furRoller.timer || 0) : 0;
+        const vacDockOk = Boolean(game.getDockForRobot && game.getDockForRobot(game.robotVac));
         const vacMode = (game.robotVac && game.robotVac.mode) || 'docked';
         const vacBat = Math.round((game.robotVac && Number.isFinite(game.robotVac.battery)) ? game.robotVac.battery : 100);
         const vacOn = vacMode === 'cleaning';
-        const vacTag = vacMode === 'cleaning' ? `清扫中 ${vacBat}%` : (vacMode === 'returning' ? `回充中 ${vacBat}%` : (vacMode === 'charging' ? `🔌 充电 ${vacBat}%` : `🔋 待机 ${vacBat}%`));
+        const vacTag = !vacDockOk ? '🔌 需先摆充电座' : (vacMode === 'stuck' ? '🆘 回充被挡' : (vacMode === 'cleaning' ? `清扫中 ${vacBat}%` : (vacMode === 'returning' ? `回充中 ${vacBat}%` : (vacMode === 'charging' ? `🔌 充电 ${vacBat}%` : `🔋 待机 ${vacBat}%`))));
+        const vacBtnTxt = !vacDockOk ? '去摆底座' : (vacMode === 'stuck' ? '抱回底座' : (vacOn ? '召回充电' : '派出清扫'));
         const vacRider = (game.robotVac && game.robotVac.riderCatId)
           ? game.cats.find((c) => c.id === game.robotVac.riderCatId)
           : null;
@@ -1611,9 +1714,9 @@
               <div class="card-item" style="border:1px solid rgba(114,239,221,0.45)">
                 <div class="card-left">
                   <div class="card-title">🤖 智能扫地机器人 <span class="owned-tag">${vacTag}</span></div>
-                  <div class="card-sub">${vacRider ? `🐱 ${vacRider.name} 正稳稳骑在扫地机上巡逻兜风！` : '满电按需出动清毛洗污，低电(≤15%)或扫净后自动返回底座充电休眠~'}</div>
+                  <div class="card-sub">${!vacDockOk ? '请先在「🛠️ 装修」将配套充电座摆放在空旷地面上才能开机！' : (vacMode === 'stuck' ? '🆘 回充被家具挡住啦，点右侧一键抱回充电座！' : (vacRider ? `🐱 ${vacRider.name} 正稳稳骑在扫地机上巡逻兜风！` : '一对一专属充电座：满电按需出动，低电或扫净自动回充~'))}</div>
                 </div>
-                <button id="btnBagToggleRobotVac" class="mini-btn ${vacOn ? 'danger' : 'primary'}">${vacOn ? '召回充电' : '派出清扫'}</button>
+                <button id="btnBagToggleRobotVac" class="mini-btn ${vacMode === 'stuck' || !vacDockOk ? 'gold-btn' : (vacOn ? 'danger' : 'primary')}">${vacBtnTxt}</button>
               </div>
             ` : ''}
             <div class="card-item">
@@ -1818,7 +1921,15 @@
       const bMop = document.getElementById('btnBagToggleMop');
       if (bMop) bMop.onclick = () => { game.toggleMopMode(); closeModal(); };
       const bRob = document.getElementById('btnBagToggleRobotVac');
-      if (bRob) bRob.onclick = () => { game.toggleRobotVac(); openBagModal('prop'); };
+      if (bRob) bRob.onclick = () => {
+        if (game.getDockForRobot && !game.getDockForRobot(game.robotVac)) {
+          closeModal();
+          game.toggleEditMode(true);
+          return;
+        }
+        game.toggleRobotVac();
+        openBagModal('prop');
+      };
       modalBody.querySelectorAll('[data-bag-gofeed]').forEach((b) => {
         b.onclick = () => openFeedModal('all');
       });

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>像素猫窝 PixelCatHome · V0.8.2</title>
+  <title>像素猫窝 PixelCatHome · V0.8.3</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     body {
@@ -751,8 +751,8 @@
     .left-icon-btn {
       position: relative;
       width: 44px;
-      height: 40px;
-      padding: 2px 2px 3px;
+      height: 36px;
+      padding: 2px 2px 2px;
       border-radius: 10px;
       border: 1.5px solid rgba(255, 230, 167, 0.45);
       background: rgba(54, 36, 28, 0.86);
@@ -776,6 +776,7 @@
     .left-icon-btn.decor { background: rgba(90, 74, 63, 0.88); }
     .left-icon-btn.decor.active { background: #2a9d8f; border-color: #72efdd; }
     .left-icon-btn.hospital { background: rgba(45, 122, 100, 0.9); }
+    .left-icon-btn.calendar { background: rgba(196, 106, 56, 0.92); }
     .left-icon-btn.sick-alert { background: #c1121f; border-color: #ffccd5; }
     .left-icon-btn.hot { background: rgba(217, 93, 57, 0.92); border-color: #ffd166; }
     .left-icon-btn.cold { background: rgba(29, 78, 137, 0.92); border-color: #90e0ef; }
@@ -1205,6 +1206,57 @@
       border: 2px solid #8d6e63;
       image-rendering: pixelated;
     }
+    /* 📅 V0.8.3 现实时间猫咪日历样式 */
+    .cal-nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .cal-month-title {
+      font-size: 14px;
+      font-weight: 800;
+      color: #ffe6a7;
+    }
+    .cal-grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 4px;
+    }
+    .cal-wk {
+      text-align: center;
+      font-size: 10px;
+      font-weight: 700;
+      color: #cbb59d;
+      padding: 2px 0;
+    }
+    .cal-cell {
+      min-height: 40px;
+      border-radius: 8px;
+      border: 1px solid #5e4135;
+      background: #3d2820;
+      color: #fff3d6;
+      padding: 3px 2px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 2px;
+      cursor: pointer;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .cal-cell.empty { background: transparent; border-color: transparent; cursor: default; }
+    .cal-cell.today { border-color: #ffd166; background: #5a3c24; }
+    .cal-cell.selected { border-color: #72efdd; background: #2b5954; box-shadow: 0 0 0 1px #72efdd; }
+    .cal-dots {
+      font-size: 9px;
+      line-height: 1.1;
+      letter-spacing: -1px;
+      max-width: 100%;
+      overflow: hidden;
+      white-space: nowrap;
+    }
     .save-textarea {
       width: 100%;
       min-height: 54px;
@@ -1338,6 +1390,11 @@
           <span id="hospitalBadge" class="left-badge"></span>
           <span class="li-ico">🏥</span>
           <span class="li-txt">医院</span>
+        </button>
+        <button id="btnCalendar" class="left-icon-btn calendar" title="现实时间猫咪日历（生日/疫苗/驱虫/出院日程）">
+          <span id="calendarBadge" class="left-badge"></span>
+          <span class="li-ico">📅</span>
+          <span class="li-txt">日历</span>
         </button>
       </div>
       <!-- 屏幕右侧从上到下排列：环境状态与家具电器交互栏（室温 / 季节天气 / 新风开窗 / 暖炉 / 空调） -->

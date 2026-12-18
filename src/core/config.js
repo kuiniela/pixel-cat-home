@@ -2,7 +2,7 @@
   const PixelCat = (global.PixelCat = global.PixelCat || {});
 
   const Config = {
-    VERSION: 'v0.8.2',
+    VERSION: 'v0.8.3',
     SAVE_VERSION: 2,
 
     // 逻辑像素分辨率（搭配顶部 HUD 和底部操作栏后正好组成标准 9:16 竖屏）
@@ -44,6 +44,7 @@
       autoFeeder:      { x: 92,  y: 118, w: 14, h: 16, type: 'floor', name: '智能自动喂食器', req: 'autoFeeder' },
       smartLitter:     { x: 80,  y: 174, w: 22, h: 20, type: 'floor', name: '智能猫砂机',   req: 'smartLitter' },
       catTent:         { x: 40,  y: 156, w: 22, h: 18, type: 'floor', name: '三角猫帐篷',   req: 'catTent' },
+      robotDock:       { x: 10,  y: 112, w: 16, h: 12, type: 'floor', name: '扫地机充电座', req: 'robotVac', clearance: 10 },
     },
 
     // 🧣 V0.7.0 猫猫穿戴套装定义表（可自由给每只猫穿戴/卸下）
@@ -590,13 +591,13 @@
         id: 'robot_vac',
         category: 'prop',
         iconKey: 'robot_vac',
-        name: '智能扫地机器人',
+        name: '智能扫地机器人(含充电座)',
         icon: '🤖',
-        desc: '氪金永久神器！全屋自动巡航清洁毛团与脏污（可钻家具底），还会触发猫咪站上去巡视兜风！',
+        desc: '含专属一对一充电座（需在🛠️装修摆在空旷地面才能开机）！按需清扫、低电自动回充、被挡会求助，猫猫还会骑上去兜风！',
         currency: 'goldfish',
         price: 12,
         furnitureKey: 'robotVac',
-        repeatable: false,
+        repeatable: true,
       },
 
       // === 🧣 猫猫套装专区 (outfit，按购买件数计数，每买 1 件可供 1 只猫穿戴，可重复购买给多只猫穿同款！) ===
@@ -1945,6 +1946,15 @@
 
     // 📜 版本更新日志（供设置弹窗展示）
     CHANGELOG: [
+      {
+        ver: 'V0.8.3',
+        title: '📅 现实时间猫咪日历 · 🔌 扫地机充电座家具 · 🧹 猫砂刷新根治',
+        items: [
+          '左侧菜单新增「📅 日历」：按现实年月生成真实月历，清晰标注每只猫的🎂生日、💉第1/2/3针猫三联疫苗、🐛定期驱虫日、🤰预产期及🏥住院精确出院时间',
+          '扫地机器人升级「🔌 专属充电座家具」：买机同步得充电座并进入🛠️装修家具栏，必须先摆好充电座（周围留出净空防挡）才可开机；多台机器人一对一绑定绝不共用，回充被家具挡住超时会红灯求助并支持点击一键抱回充电座',
+          '彻底根治「🧹 铲屎 → 买并倒满」点击不刷新余量的 BUG，点击后弹窗余量条立刻跳至 100% 并同步所有猫砂盆/智能猫砂机',
+        ],
+      },
       {
         ver: 'V0.8.2',
         title: '🧬 遗传概率学 · 🎂 猫咪生日蛋糕 · 3 项核心体验修复',
