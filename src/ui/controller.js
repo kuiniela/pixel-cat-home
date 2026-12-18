@@ -61,7 +61,11 @@
     const btnSeasonWeather = document.getElementById('btnSeasonWeather');
     const normalBottomBar = document.getElementById('normalBottomBar');
     const decorBottomBar = document.getElementById('decorBottomBar');
+    const furnActionPopover = document.getElementById('furnActionPopover');
+    const btnFurnPopStore = document.getElementById('btnFurnPopStore');
+    const btnFurnPopSell = document.getElementById('btnFurnPopSell');
     let lastDecorDockSig = '';
+    let focusedDecorKind = null;
     const btnWindowAirQuick = document.getElementById('btnWindowAirQuick');
     const btnHeaterQuick = document.getElementById('btnHeaterQuick');
     const btnAirConQuick = document.getElementById('btnAirConQuick');
@@ -315,8 +319,7 @@
     let dragFurnOffset = { x: 0, y: 0 };
     let lastPointerViewportPt = null;
     let panGlideTarget = null;
-    let longPressTimer = null;
-    let longPressFurn = null;
+    let editDownFurnId = null;
     let didDragFurnMove = false;
     let winLongPressTimer = null;
     let slidingScreenWin = null;
@@ -324,15 +327,80 @@
     let didDragScreenSlide = false;
 
     function cancelLongPress() {
-      if (longPressTimer) {
-        clearTimeout(longPressTimer);
-        longPressTimer = null;
-      }
-      longPressFurn = null;
       if (winLongPressTimer) {
         clearTimeout(winLongPressTimer);
         winLongPressTimer = null;
       }
+    }
+
+    /** 🛠️ 隐藏装修单击快捷操作浮窗 */
+    function hideFurnActionPopover() {
+      if (furnActionPopover) furnActionPopover.classList.remove('show');
+    }
+
+    /** 🛠️ 定位并显示被单击家具上方的「✕ 收起 / 💰 卖掉」浮窗 */
+    function updateFurnActionPopover() {
+      if (!furnActionPopover) return;
+      if (!game.editMode || !game.selectedEditFurnId || game.draggingFurnId) {
+        furnActionPopover.classList.remove('show');
+        return;
+      }
+      const all = game.getAllFurnitureItems ? game.getAllFurnitureItems() : [];
+      const item = all.find((f) => f.id === game.selectedEditFurnId);
+      if (!item) {
+        furnActionPopover.classList.remove('show');
+        return;
+      }
+      const stageEl = canvas.parentElement;
+      const stageRect = stageEl.getBoundingClientRect();
+      const cvRect = canvas.getBoundingClientRect();
+      const relLeft = (cvRect.left - stageRect.left) + (((item.x + item.w * 0.5) - (game.cameraX || 0)) / C.WIDTH) * cvRect.width;
+      const relTop = (cvRect.top - stageRect.top) + (item.y / C.HEIGHT) * cvRect.height - 6;
+      const clampedX = Math.max(58, Math.min(stageRect.width - 58, relLeft));
+      const clampedY = Math.max(56, Math.min(stageRect.height - 44, relTop));
+      furnActionPopover.style.left = `${Math.round(clampedX)}px`;
+      furnActionPopover.style.top = `${Math.round(clampedY)}px`;
+      furnActionPopover.classList.add('show');
+    }
+
+    /** 🛠️ 单击画布家具时，底部装修栏自动平滑滚动定位并高亮对应的家具卡片！ */
+    function focusDecorDockKind(kind) {
+      focusedDecorKind = kind || null;
+      if (!decorBottomBar) return;
+      decorBottomBar.querySelectorAll('.decor-item-btn').forEach((btn) => {
+        const match = Boolean(kind && btn.getAttribute('data-decor-kind') === kind);
+        btn.classList.toggle('decor-focus', match);
+        if (match) {
+          try {
+            btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+          } catch (_) {
+            decorBottomBar.scrollLeft = Math.max(0, btn.offsetLeft - decorBottomBar.clientWidth / 2 + btn.clientWidth / 2);
+          }
+        }
+      });
+    }
+
+    if (btnFurnPopStore) {
+      btnFurnPopStore.onclick = (e) => {
+        e.stopPropagation();
+        if (!game.selectedEditFurnId) return;
+        const tid = game.selectedEditFurnId;
+        if (game.storeFurniture(tid)) {
+          hideFurnActionPopover();
+          syncHUD();
+        }
+      };
+    }
+    if (btnFurnPopSell) {
+      btnFurnPopSell.onclick = (e) => {
+        e.stopPropagation();
+        if (!game.selectedEditFurnId) return;
+        const tid = game.selectedEditFurnId;
+        if (game.deleteFurniture(tid)) {
+          hideFurnActionPopover();
+          syncHUD();
+        }
+      };
     }
 
     /** 🛠️ 渲染装修模式底部家具仓库栏：展示全部已购家具及数量，摆完自动变灰不可点击，单击即可摆入家中！ */
@@ -340,15 +408,19 @@
       if (!decorBottomBar || !game.getDecorInventoryList) return;
       const list = game.getDecorInventoryList();
       const sig = list.map((x) => `${x.kind}:${x.placed}/${x.owned}`).join('|');
-      if (sig === lastDecorDockSig && decorBottomBar.childElementCount > 0) return;
+      if (sig === lastDecorDockSig && decorBottomBar.childElementCount > 0) {
+        updateFurnActionPopover();
+        return;
+      }
       const prevScroll = decorBottomBar.scrollLeft;
       lastDecorDockSig = sig;
       decorBottomBar.innerHTML = list.map((item) => {
         const exhausted = item.available <= 0;
+        const isFocused = Boolean(focusedDecorKind && focusedDecorKind === item.kind);
         const cntText = exhausted ? `已摆${item.placed}/${item.owned}` : `剩${item.available}/${item.owned}`;
         return `
           <button
-            class="decor-item-btn ${exhausted ? 'exhausted' : ''}"
+            class="decor-item-btn ${exhausted ? 'exhausted' : ''} ${isFocused ? 'decor-focus' : ''}"
             data-decor-kind="${item.kind}"
             ${exhausted ? 'disabled' : ''}
             title="${item.name}（已摆 ${item.placed} / 拥有 ${item.owned}${exhausted ? '，已全部摆完' : '，单击放到家中'}）"
@@ -368,30 +440,7 @@
         };
       });
       decorBottomBar.scrollLeft = prevScroll;
-    }
-
-    function openDeleteFurnitureConfirm(hitItem) {
-      if (!hitItem) return;
-      game.draggingFurnId = null;
-      pointerDown = false;
-      Platform.vibrateShort();
-      openModal('📦 收回或删除家具', `
-        <p class="modal-tip">对这件 <strong>「${hitItem.name}」</strong> 要做什么操作？<br/>选择「收回仓库」会保留在底部装修栏，随时可单击重新摆出来哦！</p>
-        <div class="reward-actions" style="margin-top:8px;flex-wrap:wrap">
-          <button id="btnStoreFurn" class="mini-btn primary">📦 收回仓库</button>
-          <button id="btnConfirmDelFurn" class="mini-btn danger">🗑️ 卖掉回收</button>
-          <button id="btnCancelDelFurn" class="mini-btn">取消</button>
-        </div>
-      `);
-      document.getElementById('btnStoreFurn').onclick = () => {
-        game.storeFurniture(hitItem.id);
-        closeModal();
-      };
-      document.getElementById('btnConfirmDelFurn').onclick = () => {
-        game.deleteFurniture(hitItem.id);
-        closeModal();
-      };
-      document.getElementById('btnCancelDelFurn').onclick = () => closeModal();
+      updateFurnActionPopover();
     }
 
     canvas.addEventListener('pointerdown', (e) => {
@@ -410,24 +459,25 @@
       if (game.editMode) {
         cancelLongPress();
         didDragFurnMove = false;
+        editDownFurnId = null;
         const hitId = game.getHitFurniture(wx, wy);
         if (hitId) {
-          game.draggingFurnId = hitId;
+          editDownFurnId = hitId;
           const all = game.getAllFurnitureItems ? game.getAllFurnitureItems() : [];
           const hitItem = all.find((f) => f.id === hitId);
           if (hitItem) {
             dragFurnOffset = { x: wx - hitItem.x, y: wy - hitItem.y };
-            longPressFurn = hitItem;
-            longPressTimer = setTimeout(() => {
-              if (pointerDown && !didDragFurnMove && longPressFurn && game.editMode) {
-                openDeleteFurnitureConfirm(longPressFurn);
-              }
-            }, 650);
             if (editToolbarHint) {
-              editToolbarHint.textContent = `✋ 拖动：${hitItem.name}（原地长按可删除）`;
+              editToolbarHint.textContent = `✋ 按住拖动：${hitItem.name}（红框需调整）`;
             }
           }
           Audio.click();
+        } else {
+          // 点空白处取消选中并收起浮窗（同时支持滑屏浏览扩建房间）
+          game.selectedEditFurnId = null;
+          focusedDecorKind = null;
+          hideFurnActionPopover();
+          if (decorBottomBar) decorBottomBar.querySelectorAll('.decor-item-btn').forEach((b) => b.classList.remove('decor-focus'));
         }
         return;
       }
@@ -468,12 +518,14 @@
 
       if (game.editMode) {
         if (!pointerDown) return;
-        if (game.draggingFurnId) {
+        if (editDownFurnId) {
           if (downPt && (Math.abs(pt.x - downPt.x) > 3 || Math.abs(pt.y - downPt.y) > 3)) {
             didDragFurnMove = true;
-            cancelLongPress();
+            game.draggingFurnId = editDownFurnId;
+            game.selectedEditFurnId = editDownFurnId;
+            hideFurnActionPopover();
           }
-          if (didDragFurnMove) {
+          if (didDragFurnMove && game.draggingFurnId) {
             const wx = pt.x + (game.cameraX || 0);
             game.moveFurniture(game.draggingFurnId, wx - dragFurnOffset.x, pt.y - dragFurnOffset.y);
           }
@@ -483,6 +535,7 @@
           const dx = pt.x - downPt.x;
           if (Math.abs(dx) > 3) didPan = true;
           game.setCameraX(downCamX - dx);
+          updateFurnActionPopover();
           syncHUD();
         }
         return;
@@ -532,10 +585,23 @@
       lastPointerViewportPt = null;
 
       if (game.editMode) {
-        if (wasDraggingFurn) {
+        const clickedId = editDownFurnId;
+        editDownFurnId = null;
+        if (wasDraggingFurn || didDragFurnMove) {
           game.draggingFurnId = null;
           if (didDragFurnMove && Audio.furnPlace) Audio.furnPlace();
-          if (editToolbarHint) editToolbarHint.textContent = '🛠️ 拖动摆设 · 长按可删除（点完成保存）';
+          if (editToolbarHint) editToolbarHint.textContent = '🛠️ 按住拖动 · 单击可收起/卖掉';
+          hideFurnActionPopover();
+        } else if (clickedId) {
+          // 🛠️ V0.8.7 单击家具：上方浮出「✕ 收起 / 💰 卖掉」，同时底部仓库栏自动滚动定位并高亮对应家具！
+          game.selectedEditFurnId = clickedId;
+          const all = game.getAllFurnitureItems ? game.getAllFurnitureItems() : [];
+          const hitItem = all.find((f) => f.id === clickedId);
+          if (hitItem) {
+            if (editToolbarHint) editToolbarHint.textContent = `✨ 已选中：${hitItem.name}（可上方收起/卖掉）`;
+            focusDecorDockKind(hitItem.kind);
+          }
+          updateFurnActionPopover();
         }
         didDragFurnMove = false;
         syncHUD();
@@ -579,8 +645,8 @@
         else game.toast('请点击上方「✅ 完成」保存装修，或「❌ 取消」撤回修改~');
       };
     }
-    if (btnDoneEdit) btnDoneEdit.onclick = () => { game.confirmEditMode(); };
-    if (btnCancelEdit) btnCancelEdit.onclick = () => { game.cancelEditMode(); };
+    if (btnDoneEdit) btnDoneEdit.onclick = () => { game.confirmEditMode(); updateFurnActionPopover(); };
+    if (btnCancelEdit) btnCancelEdit.onclick = () => { game.cancelEditMode(); hideFurnActionPopover(); };
     if (btnSmartArrange) btnSmartArrange.onclick = () => { game.smartAutoArrangeFurniture(); };
     if (btnDoneMop) btnDoneMop.onclick = () => { game.toggleMopMode(false); };
     if (btnPanLeft) {

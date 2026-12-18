@@ -2,7 +2,7 @@
   const PixelCat = (global.PixelCat = global.PixelCat || {});
 
   const Config = {
-    VERSION: 'v0.8.6',
+    VERSION: 'v0.8.7',
     SAVE_VERSION: 2,
 
     // 逻辑像素分辨率（搭配顶部 HUD 和底部操作栏后正好组成标准 9:16 竖屏）
@@ -44,7 +44,7 @@
       autoFeeder:      { x: 92,  y: 118, w: 14, h: 16, type: 'floor', name: '智能自动喂食器', req: 'autoFeeder' },
       smartLitter:     { x: 80,  y: 174, w: 22, h: 20, type: 'floor', name: '智能猫砂机',   req: 'smartLitter' },
       catTent:         { x: 40,  y: 156, w: 22, h: 18, type: 'floor', name: '三角猫帐篷',   req: 'catTent' },
-      robotDock:       { x: 10,  y: 98,  w: 16, h: 14, type: 'wall',  name: '扫地机充电座', req: 'robotVac', clearance: 10 },
+      robotDock:       { x: 10,  y: 92,  w: 16, h: 12, type: 'wall',  name: '扫地机充电座', req: 'robotVac', clearance: 5 },
     },
 
     // 🧣 V0.7.0 猫猫穿戴套装定义表（可自由给每只猫穿戴/卸下）

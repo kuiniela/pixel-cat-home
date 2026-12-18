@@ -2930,7 +2930,7 @@
           const legOff = step ? 1 : -1;
           this.px(bx + 1 + legOff, oy + 7, 2, 2, body);
           this.px(bx + 7 - legOff, oy + 7, 2, 2, body);
-        } else if (cat.state === 'eat' || cat.state === 'drink') {
+        } else if (cat.state === 'eat' || cat.state === 'drink' || cat.state === 'drink_rain') {
           this.px(bx + 1, oy + 7, 2, 2, body);
           this.px(bx + 7, oy + 7, 2, 2, body);
         } else {
@@ -2975,6 +2975,14 @@
           this.px(gx + 5, oy - 14, 3, 6, '#e63946');
           this.px(gx + 6, oy - 13, 1, 4, '#fff3b0');
           this.px(gx + 5, oy - 7, 3, 2, '#e63946');
+        });
+      }
+      // 🌧️ V0.8.7 淋到雨水时身上出现晶莹蓝色小水滴提示
+      if ((cat.wetTimer || 0) >= 3.5) {
+        const dropOff = Math.floor(t * 7) % 3;
+        this._deferredEffects.push(() => {
+          this.px(gx + 2, oy + 1 + dropOff, 1, 2, '#90e0ef');
+          this.px(gx + 9, oy + ((dropOff + 1) % 3), 1, 2, '#48cae4');
         });
       }
 
@@ -5168,7 +5176,7 @@
       this.px(lt.x + 1, lt.y + 17, 26, 1, '#68b0d1');
     }
 
-    /** 🛠️ 装修模式辅助层：地板 12px 对齐网格 + 全屋所有家具（基础+加购）金色虚线选框（拖拽中亮青高亮！） */
+    /** 🛠️ V0.8.7 装修模式辅助层：实时绿框(合法)/红框(冲突不可完成) + 拖拽吊篮时标出窗帘禁放区 + 单击选中高亮！ */
     drawEditOverlay(game, t) {
       const worldW = game.getWorldWidth ? game.getWorldWidth() : this.W;
       const ctx = this.ctx;
@@ -5178,18 +5186,41 @@
       for (let y = C.WALL_BOTTOM + 12; y < this.H; y += 12) ctx.fillRect(0, y, worldW, 1);
 
       const items = game.getAllFurnitureItems ? game.getAllFurnitureItems() : [];
+      const activeId = game.draggingFurnId || game.selectedEditFurnId;
+      const activeItem = activeId ? items.find((x) => x.id === activeId) : null;
+
+      // 正在拖动或选中太空吊篮时，用柔和红虚线提示窗户/窗帘禁放区
+      if (activeItem && activeItem.kind === 'hammockPod') {
+        const wins = game.getWindowXs ? game.getWindowXs() : [50];
+        ctx.strokeStyle = 'rgba(255, 77, 109, 0.65)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([3, 3]);
+        for (const wx of wins) {
+          ctx.strokeRect(wx - 7, 10, 60, 50);
+        }
+        ctx.setLineDash([]);
+      }
+
       for (const f of items) {
         const isDrag = game.draggingFurnId === f.id;
-        ctx.strokeStyle = isDrag ? '#72efdd' : 'rgba(255, 209, 102, 0.92)';
-        ctx.lineWidth = isDrag ? 1.5 : 1;
-        ctx.setLineDash(isDrag ? [] : [3, 2]);
+        const isSel = game.selectedEditFurnId === f.id;
+        const isValid = game.isFurniturePlacementValid ? game.isFurniturePlacementValid(f) : true;
+        const strokeCol = !isValid
+          ? '#ff4d6d'
+          : (isDrag || isSel ? '#2ec4b6' : 'rgba(255, 209, 102, 0.90)');
+        ctx.strokeStyle = strokeCol;
+        ctx.lineWidth = (!isValid || isDrag || isSel) ? 1.5 : 1;
+        ctx.setLineDash((!isValid || isDrag || isSel) ? [] : [3, 2]);
         ctx.strokeRect(f.x - 0.5, f.y - 0.5, f.w + 1, f.h + 1);
         ctx.setLineDash([]);
-        if (isDrag) {
-          ctx.fillStyle = 'rgba(114, 239, 221, 0.18)';
+        if (!isValid) {
+          ctx.fillStyle = 'rgba(255, 77, 109, 0.24)';
+          ctx.fillRect(f.x, f.y, f.w, f.h);
+        } else if (isDrag || isSel) {
+          ctx.fillStyle = 'rgba(46, 196, 182, 0.20)';
           ctx.fillRect(f.x, f.y, f.w, f.h);
         }
-        const c = isDrag ? '#72efdd' : '#ffd166';
+        const c = !isValid ? '#ff4d6d' : ((isDrag || isSel) ? '#72efdd' : '#ffd166');
         this.px(f.x - 1, f.y - 1, 2, 2, c);
         this.px(f.x + f.w - 1, f.y - 1, 2, 2, c);
         this.px(f.x - 1, f.y + f.h - 1, 2, 2, c);
@@ -5347,24 +5378,24 @@
       }
     }
 
-    /** 🔌 V0.8.5 靠墙插电式扫地机专属充电基座（含墙面两孔/三孔电源插座 + 插头电源线 + 实时电量条 + 点击召回回充！） */
+    /** 🔌 V0.8.7 紧贴墙面超薄扫地机充电基座（墙面插座 + L型拐弯电源线接入侧边，大幅减少占地；装修绿/红净空框实时切换！） */
     drawRobotDock(game, t, pos = null, dockId = 'robotDock') {
       const vacList = (game.robotVacs && game.robotVacs.length > 0) ? game.robotVacs : (game.robotVac ? [game.robotVac] : []);
       const v = vacList.find((r) => r && r.dockUid === dockId) || vacList[0] || {};
       const bx = Math.round(pos ? pos.x : ((v.dockX || 18) - 8));
-      const by = Math.round(pos ? pos.y : ((v.dockY || 106) - 8));
+      const by = Math.round(pos ? pos.y : ((v.dockY || 102) - 10));
       const dx = bx + 8;
-      const dy = by + 10;
+      const dy = by + 9;
       const bat = Math.max(0, Math.min(100, Number.isFinite(v.battery) ? v.battery : 100));
       const charging = v.mode === 'charging';
 
-      // 🛠️ 装修模式下画出靠墙两侧与前方回充净空区虚线框，提醒玩家前方和左右不要紧贴其他家具！
+      // 🛠️ 装修模式下画出紧凑净空区虚线框：合规亮绿，撞到家具变亮红（丝毫不卡拖动，点完成统一校验！）
       if (game.editMode && pos) {
-        const cx = bx - 8;
-        const cy = by - 2;
-        const cw = 32, ch = 28;
+        const cx = bx - 4;
+        const cy = by;
+        const cw = 24, ch = 20;
         const ok = game.isRobotDockClear ? game.isRobotDockClear(pos.x, pos.y, dockId) : true;
-        const col = ok ? 'rgba(0, 245, 212, 0.78)' : 'rgba(255, 94, 126, 0.92)';
+        const col = ok ? 'rgba(0, 245, 160, 0.88)' : 'rgba(255, 77, 109, 0.96)';
         for (let i = 0; i < cw; i += 4) {
           this.px(cx + i, cy, 2, 1, col);
           this.px(cx + i, cy + ch, 2, 1, col);
@@ -5375,34 +5406,32 @@
         }
       }
 
-      // === 1. 墙面电源插座（86型标准白面板 + 两孔插槽 + 通电指示红/绿微灯 + 黑色插头与弯折电源线！） ===
-      const sx = dx - 4;
-      const sy = by - 11;
-      // 面板阴影与白色外壳
-      this.px(sx - 1, sy + 1, 10, 7, 'rgba(35,18,10,0.16)');
-      this.px(sx, sy, 8, 7, '#f8f9fa');
-      this.px(sx, sy, 8, 1, '#ffffff');
-      this.px(sx, sy + 6, 8, 1, '#ced4da');
-      this.px(sx + 7, sy, 1, 7, '#dee2e6');
-      // 面板上半部两孔插槽 + 通电指示微灯
-      this.px(sx + 2, sy + 1, 1, 2, '#2b2d42');
-      this.px(sx + 5, sy + 1, 1, 2, '#2b2d42');
-      this.px(sx + 6, sy + 1, 1, 1, charging ? '#52b788' : '#e63946');
-      // 下半部已插紧的黑色电源插头 + 向下垂入基座背板的电源线！
-      this.px(sx + 2, sy + 4, 4, 3, '#2b2d42');
-      this.px(sx + 3, sy + 4, 2, 1, '#495057');
-      this.px(dx - 1, sy + 7, 2, 3, '#212529');
-      this.px(dx, sy + 9, 1, 3, '#2b2d42');
+      // === 1. 墙面 86 型电源插座（错位贴在上方墙面 + L型拐弯黑色电源线优雅接入紧贴墙的基座侧边！） ===
+      const sx = dx + 1;
+      const sy = by - 9;
+      this.px(sx - 1, sy + 1, 9, 7, 'rgba(35,18,10,0.14)');
+      this.px(sx, sy, 7, 7, '#f8f9fa');
+      this.px(sx, sy, 7, 1, '#ffffff');
+      this.px(sx, sy + 6, 7, 1, '#ced4da');
+      // 两孔插槽 + 通电状态微灯
+      this.px(sx + 1, sy + 1, 1, 2, '#2b2d42');
+      this.px(sx + 4, sy + 1, 1, 2, '#2b2d42');
+      this.px(sx + 5, sy + 1, 1, 1, charging ? '#52b788' : '#e63946');
+      // 黑色插头 + L 型拐弯贴墙电源线（先垂直下垂、再拐弯水平接入基座右上背板！）
+      this.px(sx + 1, sy + 4, 4, 2, '#2b2d42');
+      this.px(sx + 2, sy + 6, 2, 4, '#212529');
+      this.px(dx, sy + 9, 4, 1, '#212529');
+      this.px(dx, sy + 10, 1, 2, '#2b2d42');
 
-      // === 2. 靠墙立式基座本体 + 贴地回充坡道底盘 ===
-      this.px(dx - 8, dy, 16, 4, '#2b2d42');
-      this.px(dx - 7, dy + 1, 14, 2, '#3d405b');
-      this.px(dx - 6, dy - 8, 12, 9, '#343a40');
-      this.px(dx - 5, dy - 7, 10, 7, '#495057');
-      // 顶部圆角高光与底部金色充电触片
-      this.px(dx - 5, dy - 8, 10, 1, '#6c757d');
-      this.px(dx - 3, dy, 2, 1, '#ffd166');
-      this.px(dx + 1, dy, 2, 1, '#ffd166');
+      // === 2. 紧贴墙脚的超薄充电基座本体 + 极窄落地充电唇片 ===
+      this.px(dx - 8, dy + 1, 16, 3, '#2b2d42');
+      this.px(dx - 7, dy + 2, 14, 1, '#3d405b');
+      this.px(dx - 6, dy - 7, 12, 8, '#343a40');
+      this.px(dx - 5, dy - 6, 10, 6, '#495057');
+      this.px(dx - 5, dy - 7, 10, 1, '#6c757d');
+      // 金色充电触片
+      this.px(dx - 3, dy + 1, 2, 1, '#ffd166');
+      this.px(dx + 1, dy + 1, 2, 1, '#ffd166');
 
       // === 3. 顶部呼吸状态灯 + 实时电量槽 ===
       const led = v.mode === 'stuck'
@@ -5410,11 +5439,11 @@
         : charging
           ? (Math.floor(t * 4) % 2 === 0 ? '#52b788' : '#b7e4c7')
           : (v.mode === 'returning' ? '#ffd166' : (v.mode === 'docked' ? '#72efdd' : '#48cae4'));
-      this.px(dx - 1, dy - 6, 2, 1, led);
-      this.px(dx - 4, dy - 4, 8, 2, '#1b1d24');
+      this.px(dx - 1, dy - 5, 2, 1, led);
+      this.px(dx - 4, dy - 3, 8, 2, '#1b1d24');
       const fillW = Math.max(1, Math.round((bat / 100) * 8));
       const barCol = bat <= 20 ? '#ff5e7e' : (bat <= 50 ? '#ffd166' : '#52b788');
-      this.px(dx - 4, dy - 4, fillW, 2, barCol);
+      this.px(dx - 4, dy - 3, fillW, 2, barCol);
     }
 
     /** 🤖 智能扫地机器人（带电量指示灯、专属回充底座、卡住红灯求助、猫咪稳坐圆盘顶面！） */
@@ -5530,6 +5559,48 @@
       this.px(mx + 7, my - 20, 2, 1, '#00f5d4');
     }
 
+    /** 🌧️ V0.8.7 地板室内雨水积水（晶莹蓝绿透明水洼 + 下雨时跳动的水花涟漪，猫咪会凑过来舔！） */
+    drawRainPuddles(game, t) {
+      const list = game.rainPuddles || [];
+      if (list.length === 0) return;
+      const isRaining = (game.weatherCondition === 'rain' || game.weatherCondition === 'storm') && game.windowOpen;
+      for (const p of list) {
+        const x = Math.round(p.x), y = Math.round(p.y);
+        const r = Math.max(3, Math.round(p.r || 5));
+        const fade = Math.min(1, (p.life || 20) / 10);
+        const a1 = (0.34 * fade).toFixed(2);
+        const a2 = (0.55 * fade).toFixed(2);
+        this.px(x - r, y - 1, r * 2, 3, `rgba(72, 202, 228, ${a1})`);
+        this.px(x - r + 2, y - 2, Math.max(2, (r - 2) * 2), 5, `rgba(144, 224, 239, ${a1})`);
+        this.px(x - r + 2, y - 1, Math.max(2, r - 1), 1, `rgba(202, 240, 248, ${a2})`);
+        if (isRaining && Math.floor(t * 7 + x) % 3 === 0) {
+          this.px(x - 1, y - 3, 1, 1, '#caf0f8');
+          this.px(x + 2, y - 2, 1, 1, '#90e0ef');
+        }
+      }
+    }
+
+    /** 🌧️ V0.8.7 下雨/暴雨没关窗时，斜吹打进屋里的像素雨丝与窗下水花！ */
+    drawIndoorWindowRain(game, t) {
+      if (!game.windowOpen) return;
+      const cond = game.weatherCondition;
+      if (cond !== 'rain' && cond !== 'storm') return;
+      const wins = game.getWindowXs ? game.getWindowXs() : [50];
+      const count = cond === 'storm' ? 14 : 8;
+      const col = cond === 'storm' ? 'rgba(202, 240, 248, 0.72)' : 'rgba(144, 224, 239, 0.58)';
+      for (const wx of wins) {
+        for (let i = 0; i < count; i++) {
+          const prog = ((t * (cond === 'storm' ? 2.4 : 1.7) + i * 0.23) % 1);
+          const rx = wx + 5 + ((i * 11) % 36) + prog * (cond === 'storm' ? 12 : 6);
+          const ry = 36 + prog * 92;
+          this.px(rx, ry, 1, 3, col);
+          if (prog > 0.90) {
+            this.px(rx - 1, ry + 2, 3, 1, 'rgba(202, 240, 248, 0.65)');
+          }
+        }
+      }
+    }
+
     /** 💨 长期关窗低新风度时，屋内空气中缓慢飘散的猫毛絮与微尘粒子 */
     drawLowFreshAirMotes(game, t) {
       const air = Number.isFinite(game.freshAir) ? game.freshAir : 92;
@@ -5560,6 +5631,7 @@
       if (camX) this.ctx.translate(-camX, 0);
 
       this.drawRoom(game, t);
+      this.drawRainPuddles(game, t);
 
       // 统一 2.5D Y 轴前后遮挡渲染队列：覆盖全屋基础件 + 所有加购立式家具/碗盆/猫砂盆前边框 + 电动老鼠 + 所有猫猫！
       const queue = [];
@@ -5754,6 +5826,7 @@
       }
 
       this.drawLowFreshAirMotes(game, t);
+      this.drawIndoorWindowRain(game, t);
       this.drawParticles(game);
       this.drawWand(game, t);
       this.drawMopTool(game, t);

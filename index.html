@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>像素猫窝 PixelCatHome · V0.8.6</title>
+  <title>像素猫窝 PixelCatHome · V0.8.7</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     body {
@@ -1071,6 +1071,52 @@
       background: #555;
       color: #ccc;
     }
+    .decor-item-btn.decor-focus {
+      opacity: 1 !important;
+      filter: none !important;
+      border-color: #ffd166 !important;
+      box-shadow: 0 0 0 2px rgba(255, 209, 102, 0.55), 0 4px 12px rgba(0, 0, 0, 0.45);
+      transform: translateY(-2px);
+    }
+    /* 🛠️ V0.8.7 装修单击家具上方快捷浮窗（叉叉收起 + 卖掉回收） */
+    .furn-action-popover {
+      position: absolute;
+      z-index: 28;
+      display: none;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 5px;
+      border-radius: 99px;
+      background: rgba(38, 24, 19, 0.94);
+      border: 1.5px solid #ffd166;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.48);
+      transform: translate(-50%, -100%);
+      pointer-events: auto;
+      white-space: nowrap;
+    }
+    .furn-action-popover.show { display: flex; }
+    .furn-act-btn {
+      border: none;
+      border-radius: 99px;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 3px 8px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      line-height: 1.2;
+    }
+    .furn-act-btn.store {
+      background: #495057;
+      color: #fff3d6;
+    }
+    .furn-act-btn.store:hover { background: #6c757d; }
+    .furn-act-btn.sell {
+      background: #e63946;
+      color: #ffffff;
+    }
+    .furn-act-btn.sell:hover { background: #d62828; }
     .sick-tag {
       font-size: 10px;
       font-weight: 800;
@@ -1400,7 +1446,7 @@
           <span class="li-ico">👗</span>
           <span class="li-txt">换装</span>
         </button>
-        <button id="btnEditLayout" class="left-icon-btn decor" title="自由拖拽摆放与长按收回家具">
+        <button id="btnEditLayout" class="left-icon-btn decor" title="自由拖拽摆放，单击家具可收起或卖掉">
           <span class="li-ico">🛠️</span>
           <span class="li-txt">装修</span>
         </button>
@@ -1441,12 +1487,16 @@
       <button id="btnPanLeft" class="pan-arrow-btn left" title="向左滑动看主房间">◀</button>
       <button id="btnPanRight" class="pan-arrow-btn right" title="向右滑动看扩建新房间">▶</button>
       <div id="editToolbar" class="edit-toolbar">
-        <span id="editToolbarHint">🛠️ 拖动摆设 · 长按可删除</span>
+        <span id="editToolbarHint">🛠️ 按住拖动 · 单击可收起/卖掉</span>
         <div style="display:flex;gap:4px;flex-shrink:0">
           <button id="btnSmartArrange" class="mini-btn" style="padding:4px 7px;font-size:11px">✨ 智能摆好</button>
           <button id="btnCancelEdit" class="mini-btn" style="padding:4px 7px;font-size:11px">❌ 取消</button>
           <button id="btnDoneEdit" class="mini-btn primary" style="padding:4px 8px;font-size:11px">✅ 完成</button>
         </div>
+      </div>
+      <div id="furnActionPopover" class="furn-action-popover">
+        <button id="btnFurnPopStore" class="furn-act-btn store" title="收起放回仓库">✕ 收起</button>
+        <button id="btnFurnPopSell" class="furn-act-btn sell" title="卖掉回收猫币">💰 卖掉</button>
       </div>
       <div id="mopToolbar" class="edit-toolbar">
         <span id="mopToolbarHint">🧼 按住拖动洗地 · 可探进沙发/床底清理</span>

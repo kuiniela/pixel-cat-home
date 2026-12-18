@@ -115,6 +115,10 @@
       this.doraGiftTimer = 28;
       // 🎡 V0.8.4 仓鼠轮式「静音猫跑轮」独立物理惯性状态表 (wheelId -> { angle, omega, dir, coasting, rocking, rockT, rockAmp, rockBaseAngle, runnerId, runElapsed })
       this.wheelPhysics = {};
+      // 🌧️ V0.8.7 下雨不关窗打进屋内的地面积水列表 + 装修模式当前单击选中的家具 ID
+      this.rainPuddles = [];
+      this.rainPuddleCd = 2.0;
+      this.selectedEditFurnId = null;
       this.pandaGiftTimer = 36;
       this.kittyGiftTimer = 42;
       this.xiaoheiCleanTimer = 30;
@@ -393,6 +397,7 @@
         }
         this.syncOwnedFurnitureCounts();
         this.extraFurniture.splice(efIdx, 1);
+        if (this.selectedEditFurnId === id) this.selectedEditFurnId = null;
         this._releaseCatsFromDeletedFurniture(id);
         this.syncFurnitureLayout();
         Audio.click();
@@ -412,6 +417,7 @@
       this.syncOwnedFurnitureCounts();
       if (!this.hiddenBaseFurniture) this.hiddenBaseFurniture = {};
       this.hiddenBaseFurniture[id] = true;
+      if (this.selectedEditFurnId === id) this.selectedEditFurnId = null;
       this._releaseCatsFromDeletedFurniture(id);
       this.syncFurnitureLayout();
       Audio.click();
@@ -436,30 +442,31 @@
       const viewMinX = clamp(camX + 6, 4, Math.max(4, worldW - d.w - 4));
       const viewMaxX = clamp(camX + C.WIDTH - d.w - 6, viewMinX, Math.max(viewMinX, worldW - d.w - 4));
       const all = this.getAllFurnitureItems();
-      const minY = kind === 'airCon' ? 6 : (kind === 'hammockPod' ? 6 : (kind === 'robotDock' ? 98 : (d.type === 'wall' ? Math.max(10, Math.min(d.y, 82)) : 88)));
-      const maxY = kind === 'airCon' ? 30 : (kind === 'hammockPod' ? 74 : (kind === 'robotDock' ? 98 : (d.type === 'wall' ? Math.min(110, Math.max(d.y + 8, 92)) : (C.HEIGHT - d.h - 8))));
+      const minY = kind === 'airCon' ? 6 : (kind === 'hammockPod' ? 6 : (kind === 'robotDock' ? 92 : (d.type === 'wall' ? Math.max(10, Math.min(d.y, 82)) : 88)));
+      const maxY = kind === 'airCon' ? 30 : (kind === 'hammockPod' ? 74 : (kind === 'robotDock' ? 92 : (d.type === 'wall' ? Math.min(110, Math.max(d.y + 8, 92)) : (C.HEIGHT - d.h - 8))));
 
       let best = { x: Math.round((viewMinX + viewMaxX) * 0.5), y: clamp(d.y, minY, maxY) };
       let bestScore = -1e9;
       if (kind === 'robotDock') {
-        // 🔌 扫地机充电座必须靠墙插插座(y=98)，优先在当前视野墙脚找空位，找不到再扫全屋墙脚！
+        // 🔌 扫地机充电座紧贴墙面摆放(y=92)，插座拐弯接电节省空间；优先在当前视野找不冲突的空墙脚！
         const candidates = [];
         for (let cx = viewMinX; cx <= viewMaxX; cx += 4) candidates.push(cx);
         for (let cx = 4; cx <= Math.max(4, worldW - d.w - 4); cx += 4) candidates.push(cx);
         for (const cx of candidates) {
-          if (!this.isRobotDockClear(cx, 98, null)) continue;
+          if (!this.isRobotDockClear(cx, 92, null)) continue;
           let minDist = 999;
           for (const f of all) {
             if (f.kind === 'rug' || f.kind === 'airCon' || f.kind === 'hammockPod' || f.kind === 'lamp') continue;
-            const dd = dist(cx + d.w * 0.5, 98 + d.h * 0.5, f.x + f.w * 0.5, f.y + f.h * 0.5);
+            const dd = dist(cx + d.w * 0.5, 92 + d.h * 0.5, f.x + f.w * 0.5, f.y + f.h * 0.5);
             if (dd < minDist) minDist = dd;
           }
           const inViewBonus = (cx >= viewMinX && cx <= viewMaxX) ? 40 : 0;
           if (minDist + inViewBonus > bestScore) {
             bestScore = minDist + inViewBonus;
-            best = { x: cx, y: 98 };
+            best = { x: cx, y: 92 };
           }
         }
+        if (bestScore < -1e8) best = { x: Math.round((viewMinX + viewMaxX) * 0.5), y: 92 };
       } else if (kind === 'hammockPod') {
         // 🛸 V0.8.6 太空吊篮：除了窗户与窗帘之外，全墙面任意位置(y: 6..74)皆可自由摆放！
         for (let attempt = 0; attempt < 48; attempt++) {
@@ -496,8 +503,9 @@
           }
         }
       }
-      if (kind === 'robotDock' && !this.isRobotDockClear(best.x, best.y, null)) {
-        this.toast('⚠️ 靠墙插座区都被家具占满啦，请先挪出一段空墙脚再摆「🔌 扫地机充电座」哦！');
+      // 装修中即使暂时放在冲突位置也允许先放出来（外框变红提醒，拖动调整后再点✅完成统一校验！）
+      if (kind === 'robotDock' && !this.editMode && !this.isRobotDockClear(best.x, best.y, null)) {
+        this.toast('⚠️ 靠墙插座区都被家具占满啦，请进入「🛠️ 装修」挪出一段空墙脚再摆「🔌 扫地机充电座」哦！');
         return null;
       }
 
@@ -547,6 +555,7 @@
           return false;
         }
         this.extraFurniture.splice(efIdx, 1);
+        if (this.selectedEditFurnId === id) this.selectedEditFurnId = null;
         this.ownedFurnitureCounts[ef.kind] = Math.max(this.getFurnitureCount(ef.kind), (this.ownedFurnitureCounts[ef.kind] || 1) - 1);
         this._releaseCatsFromDeletedFurniture(id);
         this.syncFurnitureLayout();
@@ -571,6 +580,7 @@
         if (!this.hiddenBaseFurniture) this.hiddenBaseFurniture = {};
         this.hiddenBaseFurniture[id] = true;
       }
+      if (this.selectedEditFurnId === id) this.selectedEditFurnId = null;
       this.ownedFurnitureCounts[id] = Math.max(this.getFurnitureCount(id), (this.ownedFurnitureCounts[id] || 1) - 1);
       this._releaseCatsFromDeletedFurniture(id);
       this.syncFurnitureLayout();
@@ -846,7 +856,7 @@
       if (L.robotDock) getPos('robotDock');
       if (Array.isArray(this.extraFurniture)) {
         for (const ef of this.extraFurniture) {
-          if (ef && ef.kind === 'robotDock' && ef.y !== 98) ef.y = 98;
+          if (ef && ef.kind === 'robotDock' && ef.y !== 92) ef.y = 92;
         }
       }
 
@@ -1160,8 +1170,9 @@
         }));
         this.editMode = true;
         this.draggingFurnId = null;
+        this.selectedEditFurnId = null;
         this.wandMode = false;
-        this.toast('🛠️ 装修模式已开启！拖动或点「✨ 智能摆好」预览，点「✅ 完成」才会保存~');
+        this.toast('🛠️ 装修模式已开启！按住家具拖动，单击家具可收起或卖掉，点「✅ 完成」保存~');
         Audio.click();
         this._notifyUI();
         return true;
@@ -1172,10 +1183,47 @@
       return this.editMode;
     }
 
-    /** ✅ 完成装修：正式保存所有家具摆设修改！ */
+    /** 🛠️ V0.8.7 校验单个家具是否符合当前摆放条件（用于装修中实时绿/红框渲染 + 点击✅完成统一校验！） */
+    isFurniturePlacementValid(f) {
+      if (!f) return true;
+      if (f.kind === 'robotDock') return this.isRobotDockClear(f.x, f.y, f.id);
+      if (f.kind === 'hammockPod') return this.isHammockPodWallValid(f.x, f.y);
+      return true;
+    }
+
+    /** 🛠️ 校验全屋已摆放家具，返回全部不符合摆放条件的列表 */
+    validateEditLayout() {
+      const invalid = [];
+      for (const f of this.getAllFurnitureItems()) {
+        if (f.kind === 'robotDock' && !this.isRobotDockClear(f.x, f.y, f.id)) {
+          invalid.push({ item: f, reason: '周围紧贴了其他家具，需留出进出净空区' });
+        } else if (f.kind === 'hammockPod' && !this.isHammockPodWallValid(f.x, f.y)) {
+          invalid.push({ item: f, reason: '挡住了窗户或窗帘，需移到旁边空墙面' });
+        }
+      }
+      return invalid;
+    }
+
+    /** ✅ 完成装修：先统一校验所有家具是否符合摆放条件，有红框冲突则拦截并提示修改！ */
     confirmEditMode() {
+      const invalid = this.validateEditLayout();
+      if (invalid.length > 0) {
+        const first = invalid[0].item;
+        this.selectedEditFurnId = first.id;
+        // 若冲突家具在视野外，自动滑屏过去方便玩家一眼看到红框！
+        const maxCam = this.getMaxCameraX();
+        if (maxCam > 0) {
+          this.setCameraX(clamp(first.x - 60, 0, maxCam));
+        }
+        const msg = invalid.map((e) => `「${e.item.name}」${e.reason}`).join('；');
+        Audio.sneeze ? Audio.sneeze() : Audio.click();
+        this.toast(`⚠️ 存在不符合摆放条件的家具：${msg}！请先移到绿框位置再点完成~`);
+        this._notifyUI();
+        return true;
+      }
       this.editMode = false;
       this.draggingFurnId = null;
+      this.selectedEditFurnId = null;
       this._editSnapshot = null;
       this.syncFurnitureLayout();
       this.save();
@@ -1200,6 +1248,7 @@
       this._editSnapshot = null;
       this.editMode = false;
       this.draggingFurnId = null;
+      this.selectedEditFurnId = null;
       this.syncFurnitureLayout();
       Audio.click();
       this.toast('↩️ 已取消本次装修，家具已还原为进入前的摆设！');
@@ -1307,11 +1356,11 @@
           else if (k === 'lamp') { px = Math.round((wb.x0 + wb.x1) * 0.5) - 6; py = 63; }
           else if (k === 'sofa') { px = wb.x0 + 6; py = 84; }
           else if (k === 'cozyBed') { px = Math.round((wb.x0 + wb.x1 - d.w) * 0.5); py = 86; }
-          else if (k === 'robotDock') { px = wb.x0 + 6; py = 98; }
+          else if (k === 'robotDock') { px = wb.x0 + 6; py = 92; }
           const pos = (k === 'airCon' || k === 'lamp')
             ? { x: clamp(px, wb.x0, wb.x1 - d.w), y: py }
             : (k === 'robotDock'
-              ? findFreeSpot(placedWall, px, 98, d.w, d.h, wb.x0 + 2, wb.x1 - 2, 98, 98, 8, 4)
+              ? findFreeSpot(placedWall, px, 92, d.w, d.h, wb.x0 + 2, wb.x1 - 2, 92, 92, 5, 4)
               : (k === 'hammockPod'
                 ? (() => {
                     for (const candX of [wb.x0 + 12, wb.x1 - d.w - 6, wb.x0 + 24, wb.x0 + 4]) {
@@ -1322,7 +1371,7 @@
                     return { x: clamp(px, wb.x0, wb.x1 - d.w), y: 64 };
                   })()
                 : findFreeSpot(placedWall, px, py, d.w, d.h, wb.x0, wb.x1, Math.max(8, py - 4), Math.min(114, py + 4), 5, 4)));
-          placedWall.push(applyPos(f, pos.x, k === 'robotDock' ? 98 : pos.y));
+          placedWall.push(applyPos(f, pos.x, k === 'robotDock' ? 92 : pos.y));
         }
       }
 
@@ -1425,12 +1474,12 @@
       return null;
     }
 
-    /** 🔌 校验靠墙扫地机充电座左右与前方净空区（确保靠墙插电不被沙发/床/其他家具遮挡，前方留出回充进出通道！） */
+    /** 🔌 V0.8.7 紧凑校验紧贴墙面扫地机基座净空区（紧贴墙脚 y=92 + 拐弯插座供电，仅留左右 4px & 前方 8px，大幅减少占地！） */
     isRobotDockClear(x, y, selfId = null) {
-      const def = (C.DEFAULT_FURNITURE_LAYOUT && C.DEFAULT_FURNITURE_LAYOUT.robotDock) || { w: 16, h: 14, clearance: 10 };
-      const padX = 8;
-      const padTop = 2;
-      const padBot = 12;
+      const def = (C.DEFAULT_FURNITURE_LAYOUT && C.DEFAULT_FURNITURE_LAYOUT.robotDock) || { w: 16, h: 12, clearance: 5 };
+      const padX = 4;
+      const padTop = 0;
+      const padBot = 8;
       const aL = x - padX;
       const aR = x + def.w + padX;
       const aT = y - padTop;
@@ -1440,7 +1489,7 @@
         if (f.kind === 'rug' || f.kind === 'airCon' || f.kind === 'hammockPod' || f.kind === 'lamp') continue;
         const bL = f.x;
         const bR = f.x + f.w;
-        const bT = f.type === 'wall' ? (f.y + Math.max(0, f.h - 16)) : f.y;
+        const bT = f.type === 'wall' ? (f.y + Math.max(0, f.h - 14)) : f.y;
         const bB = f.y + f.h;
         if (aL < bR && aR > bL && aT < bB && aB > bT) {
           return false;
@@ -1449,7 +1498,7 @@
       return true;
     }
 
-    /** 🔌 一对一绑定未配对的扫地机器人到刚摆出的靠墙充电座 */
+    /** 🔌 一对一绑定未配对的扫地机器人到刚摆出的紧贴墙充电座 */
     _bindRobotToDock(dockId, x, y) {
       if (!Array.isArray(this.robotVacs) || this.robotVacs.length === 0) {
         this.robotVacs = [this.robotVac];
@@ -1509,9 +1558,9 @@
       const clampYFor = (kind, def, ry) => {
         if (def.type === 'wall') {
           if (kind === 'airCon') return clamp(Math.round(ry), 4, 34);
-          if (kind === 'hammockPod') return clamp(Math.round(ry), 6, 74); // 🛸 全墙面自由上下移动，避开窗户窗帘即可！
+          if (kind === 'hammockPod') return clamp(Math.round(ry), 6, 74); // 🛸 全墙面自由上下拖动，撞窗变红框，完成时校验！
           if (kind === 'sofa' || kind === 'cozyBed') return clamp(Math.round(ry), 80, 152);
-          if (kind === 'robotDock') return 98; // 🔌 只能靠墙插在墙面电源插座上！
+          if (kind === 'robotDock') return 92; // 🔌 紧贴墙脚摆放（拐弯插座供电，大幅减少占地！）
           return def.y;
         }
         return clamp(Math.round(ry), 86, C.HEIGHT - def.h - 2);
@@ -1521,20 +1570,7 @@
         const prev = this.furnitureLayout[id] ? { ...this.furnitureLayout[id] } : { x: def.x, y: def.y };
         const nx = clamp(Math.round(rawX), 2, Math.max(2, worldW - def.w - 2));
         const ny = clampYFor(id, def, rawY);
-        if (id === 'robotDock' && !this.isRobotDockClear(nx, ny, id)) {
-          if ((this._dockWarnCd || 0) <= 0) {
-            this._dockWarnCd = 1.6;
-            this.toast('⚠️ 充电座需靠墙插电并留出前方回充净空区，不能紧贴其他家具哦！');
-          }
-          return false;
-        }
-        if (id === 'hammockPod' && !this.isHammockPodWallValid(nx, ny)) {
-          if ((this._dockWarnCd || 0) <= 0) {
-            this._dockWarnCd = 1.6;
-            this.toast('⚠️ 太空吊篮不能挡住窗户和窗帘，其他墙面位置都可以自由摆放哦！');
-          }
-          return false;
-        }
+        // 🛠️ V0.8.7 拖动过程中完全丝滑不卡顿！若触碰禁放区，外框实时由绿变红，点击「✅ 完成」时统一拦截提示！
         this.furnitureLayout[id] = { x: nx, y: ny };
         if (id === 'robotDock') {
           const rv = (this.robotVacs || []).find((r) => r.dockUid === id);
@@ -1560,20 +1596,6 @@
         const prevY = ef.y;
         const nx = clamp(Math.round(rawX), 2, Math.max(2, worldW - def.w - 2));
         const ny = clampYFor(ef.kind, def, rawY);
-        if (ef.kind === 'robotDock' && !this.isRobotDockClear(nx, ny, id)) {
-          if ((this._dockWarnCd || 0) <= 0) {
-            this._dockWarnCd = 1.6;
-            this.toast('⚠️ 充电座需靠墙插电并留出前方回充净空区，不能紧贴其他家具哦！');
-          }
-          return false;
-        }
-        if (ef.kind === 'hammockPod' && !this.isHammockPodWallValid(nx, ny)) {
-          if ((this._dockWarnCd || 0) <= 0) {
-            this._dockWarnCd = 1.6;
-            this.toast('⚠️ 太空吊篮不能挡住窗户和窗帘，其他墙面位置都可以自由摆放哦！');
-          }
-          return false;
-        }
         ef.x = nx;
         ef.y = ny;
         if (ef.kind === 'robotDock') {
@@ -5597,6 +5619,17 @@
         }
       }
 
+      if (Array.isArray(this.rainPuddles)) {
+        for (let i = this.rainPuddles.length - 1; i >= 0; i--) {
+          const rp = this.rainPuddles[i];
+          if (dist(pxX, pxY, rp.x, rp.y) <= radius + (rp.r || 5)) {
+            this.rainPuddles.splice(i, 1);
+            cleanedCount += 1;
+            this._spawnSparkles(rp.x, rp.y, 5);
+          }
+        }
+      }
+
       if (cleanedCount > 0) {
         this.coins += totalReward;
         if (source === 'mop') {
@@ -7188,6 +7221,18 @@
           return;
         }
       }
+      // 3.0b 🌧️ 检查是否点到室内雨水积水（点击顺手擦干地面雨水！）
+      for (let i = (this.rainPuddles || []).length - 1; i >= 0; i--) {
+        const rp = this.rainPuddles[i];
+        if (dist(pxX, pxY, rp.x, rp.y) <= (rp.r || 5) + 6) {
+          this.rainPuddles.splice(i, 1);
+          if (Audio.water) Audio.water();
+          else Audio.brush();
+          this._spawnSparkles(rp.x, rp.y, 6);
+          this.spawnFloatingText(rp.x, rp.y - 8, '🧻 擦干地面雨水!', '#90e0ef');
+          return;
+        }
+      }
       // 3.1 检查是否点到任意智能扫地机器人本体（被挡住时一键抱回充电座，有猫骑乘时撸猫，否则启停！）
       if (this.furniture.robotVac) {
         const list = (this.robotVacs && this.robotVacs.length > 0) ? this.robotVacs : [this.robotVac];
@@ -8768,6 +8813,15 @@
         return;
       }
 
+      // 0.85 🌧️ V0.8.7 若屋里地板上有下雨打进来的积水，口渴或好奇的猫猫会凑过去舔地上雨水解渴！
+      if (Array.isArray(this.rainPuddles) && this.rainPuddles.length > 0 && !cat.sick && ((cat.thirst || 80) < 72 || Math.random() < 0.24)) {
+        const p = pick(this.rainPuddles);
+        const dest = { id: null, x: clamp(p.x - 6, C.FLOOR_BOUNDS.minX + 2, C.FLOOR_BOUNDS.maxX - 4), y: clamp(p.y - 2, C.FLOOR_BOUNDS.minY + 2, C.FLOOR_BOUNDS.maxY - 4), z: 0 };
+        cat.targetPuddleId = p.id;
+        this._goToSpot(cat, dest, 'drink_rain', 10);
+        return;
+      }
+
       // 0.9 社恐猫(I型)更高概率钻进床底 / 沙发底 / 纸箱躲猫猫，或躲在家具后探出半个脑袋偷看！
       const hideProb = mod.isE ? 0.08 : 0.24;
       if (Math.random() < hideProb) {
@@ -10285,6 +10339,12 @@
               cat.dir = 1;
               if (Audio.grassCrunch) Audio.grassCrunch();
               this.spawnFloatingText(cat.x + 6, cat.y - 12, '🌱 咔嚓嚼猫草化毛!', '#52b788');
+            } else if (fg.nextState === 'drink_rain') {
+              cat.state = 'drink_rain';
+              cat.stateTimer = rand(3.5, 6.0);
+              cat.dir = 1;
+              if (Audio.water) Audio.water();
+              this.spawnFloatingText(cat.x + 6, cat.y - 12, '🌧️ 舔地上雨水解渴~', '#90e0ef');
             } else if (fg.nextState === 'wait_queue') {
               cat.state = 'wait_queue';
               cat.stateTimer = 20;
@@ -11095,6 +11155,38 @@
           this._releaseSpot(cat);
           cat.state = isDoraCat ? 'sit' : 'groom';
           cat.stateTimer = 3.8;
+          this._notifyUI();
+        }
+        return;
+      }
+
+      // 🌧️ V0.8.7 猫咪低头舔地板上的雨水解渴（若窗户还没关且仍在下雨，淋久了也会着凉感冒！）
+      if (cat.state === 'drink_rain') {
+        cat.stateTimer -= dt;
+        cat.thirst = clamp((cat.thirst || 60) + 14 * dt, 0, 100);
+        cat.mood = clamp(cat.mood + 1.0 * dt, 0, 100);
+        if (Math.random() < 0.16) {
+          this.particles.push({
+            type: 'sparkle',
+            x: cat.x + (cat.dir > 0 ? 11 : 1),
+            y: cat.y + 6,
+            vx: rand(-5, 5),
+            vy: rand(-10, -4),
+            life: 0.28,
+            color: '#90e0ef',
+          });
+        }
+        const puddle = (this.rainPuddles || []).find((p) => p.id === cat.targetPuddleId);
+        if (puddle) {
+          puddle.life = Math.max(0, puddle.life - dt * 4.5);
+          if (puddle.life <= 0) {
+            this.rainPuddles = this.rainPuddles.filter((p) => p.id !== puddle.id);
+          }
+        }
+        if (cat.stateTimer <= 0 || !puddle || cat.thirst >= 96) {
+          cat.targetPuddleId = null;
+          cat.state = isDoraCat ? 'sit' : 'groom';
+          cat.stateTimer = 3.5;
           this._notifyUI();
         }
         return;
@@ -12070,8 +12162,9 @@
         }
       }
 
-      // 🌬️ V0.7.0 屋内新风度 + 开窗飞鸟/飞虫飞入 + 久关窗家具底滋生虫子系统
+      // 🌬️ V0.7.0 屋内新风度 + 开窗飞鸟/飞虫飞入 + 久关窗家具底滋生虫子系统 + 🌧️ V0.8.7 雨天不关窗雨水打入与淋湿感冒
       this._updateFreshAirAndCritters(dt);
+      this._updateIndoorRain(dt);
 
       // ✂️ 修剪指甲护家具保护倒计时
       if (this.clawTrimTimer > 0) {
@@ -12420,6 +12513,111 @@
         this.saveTimer = 0;
         this.save();
         this._notifyUI();
+      }
+    }
+
+    /** 🌧️ V0.8.7 下雨/暴雨不关窗系统：雨水斜打进屋形成地面积水，猫会舔水但淋雨太久会着凉感冒！ */
+    _updateIndoorRain(dt) {
+      if (!Array.isArray(this.rainPuddles)) this.rainPuddles = [];
+      const isRaining = this.weatherCondition === 'rain' || this.weatherCondition === 'storm';
+      const rainEntering = Boolean(isRaining && this.windowOpen);
+      const wins = this.getWindowXs ? this.getWindowXs() : [50];
+
+      if (rainEntering) {
+        const rate = this.weatherCondition === 'storm' ? 1.65 : 1.0;
+        this.rainPuddleCd = (Number.isFinite(this.rainPuddleCd) ? this.rainPuddleCd : 2.5) - dt * rate;
+        const maxPuddles = Math.min(4, wins.length * 2);
+        if (this.rainPuddleCd <= 0) {
+          this.rainPuddleCd = rand(4.5, 7.5);
+          if (this.rainPuddles.length < maxPuddles) {
+            const wx = pick(wins);
+            const px = clamp(wx + rand(6, 38), 16, this.getWorldWidth() - 16);
+            const py = rand(113, 134);
+            this.rainPuddles.push({
+              id: `rp_${Date.now()}_${Math.floor(Math.random() * 999)}`,
+              x: px,
+              y: py,
+              r: rand(4.2, 6.2),
+              life: 48,
+              maxLife: 48,
+              winX: wx,
+            });
+            if (!this._rainWindowWarned) {
+              this._rainWindowWarned = true;
+              this.toast('🌧️ 外面在下雨还没关窗！雨水打进屋里形成积水啦，猫咪淋久了会着凉感冒哦~');
+            }
+          }
+        }
+        // 持续打雨维持并略微扩大积水
+        for (const rp of this.rainPuddles) {
+          rp.life = Math.min(50, (rp.life || 30) + dt * 1.2);
+          rp.r = Math.min(7.2, (rp.r || 5) + dt * 0.08);
+        }
+        // 判定屋里在开窗雨淋区内的猫咪：累计淋湿时长，太久就会着凉感冒！
+        for (const cat of this.cats) {
+          if (cat.state === 'at_vet' || cat.state === 'escaped' || cat.state === 'hide_box' || cat.state === 'hide_under' || cat.state === 'carried_by_mom') continue;
+          const onWinSill = Boolean(cat.spotId && String(cat.spotId).startsWith('windowSill'));
+          const cx = cat.x + 6;
+          const underOpenWin = wins.some((wx) => cx >= wx - 2 && cx <= wx + 48 && cat.y <= 140);
+          if (onWinSill || underOpenWin) {
+            const prevWet = cat.wetTimer || 0;
+            cat.wetTimer = prevWet + dt * rate * (onWinSill ? 1.4 : 1.0);
+            if (Math.random() < 0.14) {
+              this.particles.push({
+                type: 'sparkle',
+                x: cat.x + rand(2, 10),
+                y: cat.y - (cat.z || 0) + rand(-2, 4),
+                vx: rand(-6, 6),
+                vy: rand(-10, -3),
+                life: 0.25,
+                color: '#90e0ef',
+              });
+            }
+            if (prevWet < 5 && cat.wetTimer >= 5) {
+              this.spawnFloatingText(cat.x + 6, cat.y - (cat.z || 0) - 12, '🌧️ 淋湿毛毛啦! 快关窗~', '#90e0ef');
+            }
+            if (cat.wetTimer >= 12) {
+              // 检查疫苗与体检护盾防护；未免疫或穿透则着凉感冒！
+              if (!cat.sick) {
+                let resist = 0;
+                const doses = Number.isFinite(cat.vaccineDoses) ? cat.vaccineDoses : (cat.vaccinated ? 3 : 0);
+                if (doses > 0) resist += Math.min(0.65, doses * 0.22);
+                if ((cat.checkupBuff || 0) > 0) resist += 0.35;
+                if (this.buffs && (this.buffs.warmShield || 0) > 0) resist += 0.45;
+                if (Math.random() >= Math.min(0.85, resist)) {
+                  cat.sick = 'cold';
+                  cat.state = 'sick';
+                  cat.stateTimer = 12;
+                  cat.mood = clamp(cat.mood - 18, 0, 100);
+                  cat.wetTimer = 0;
+                  if (Audio.sneeze) Audio.sneeze();
+                  else Audio.meow(cat.pitch, 'sad');
+                  this.spawnFloatingText(cat.x + 6, cat.y - (cat.z || 0) - 14, `🤧 ${cat.name}淋雨太久感冒啦!`, '#ff5e7e');
+                  this.toast(`🌧️ 下雨没关窗，${this.getDisplayName(cat)} 淋雨太久着凉感冒啦！快关窗并照顾它去医院/吃药~`);
+                  this._notifyUI();
+                } else {
+                  cat.wetTimer = 4;
+                  if (Audio.sneeze) Audio.sneeze();
+                  this.spawnFloatingText(cat.x + 6, cat.y - (cat.z || 0) - 12, '🛡️ 淋湿打喷嚏! 幸好有防护~', '#72efdd');
+                }
+              } else {
+                cat.wetTimer = 0;
+              }
+            }
+          } else if ((cat.wetTimer || 0) > 0) {
+            cat.wetTimer = Math.max(0, cat.wetTimer - dt * 0.55);
+          }
+        }
+      } else {
+        this._rainWindowWarned = false;
+        // 关窗或雨停后，室内地面积水自然蒸发变干，猫咪身上的水汽也逐渐晾干！
+        for (let i = this.rainPuddles.length - 1; i >= 0; i--) {
+          this.rainPuddles[i].life -= dt * 1.4;
+          if (this.rainPuddles[i].life <= 0) this.rainPuddles.splice(i, 1);
+        }
+        for (const cat of this.cats) {
+          if ((cat.wetTimer || 0) > 0) cat.wetTimer = Math.max(0, cat.wetTimer - dt * 0.9);
+        }
       }
     }
 
