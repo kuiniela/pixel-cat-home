@@ -1770,12 +1770,19 @@
     }
 
     drawCat(cat, game, t) {
-      // 打架烟雾团、住院不在家(at_vet)、溜去一楼绿化带(escaped)、钻进晃动纸箱(hide_box)、新领养应激躲箱内、或正在智能猫砂机舱内上厕所时不画整只猫！
+      // 打架烟雾团、住院不在家(at_vet)、溜去一楼绿化带(escaped)、钻进晃动纸箱(hide_box)、新领养应激躲箱内、正在智能猫砂机舱内、或钻入猫爬架窝洞/帐篷/太空舱吊篮时不画整只猫（由家具顶部状态猫猫头清晰标示！）
+      const sp = cat.spotId && C.SPOTS ? C.SPOTS[cat.spotId] : null;
+      const inEnclosedNest = Boolean(
+        sp && sp.enclosed &&
+        cat.state !== 'wander' && cat.state !== 'jump' && cat.state !== 'jump_prep' &&
+        cat.state !== 'jump_slip' && cat.state !== 'jump_fall' && cat.state !== 'fight'
+      );
       if (
         cat.state === 'fight' ||
         cat.state === 'at_vet' ||
         cat.state === 'escaped' ||
         cat.state === 'hide_box' ||
+        inEnclosedNest ||
         ((cat.state === 'poop' || cat.state === 'bury') && cat.inSmartLitterId) ||
         (cat.state === 'stress' && cat.spotId === 'cardboardBox')
       ) return;
@@ -4547,16 +4554,17 @@
       this.px(hx + 4, hy + 5, 1, 1, '#ff9ebb');
     }
 
-    /** 🛸 智能猫砂机顶部实时如厕状态框（展示正在里面的 1~2 只猫猫头！） */
-    drawSmartLitterStatusBubble(pos, occupants, t) {
+    /** 🐱 通用钻入式家具顶部状态猫猫头气泡（统一用于智能猫砂机 / 猫爬架窝洞 / 三角帐篷 / 太空舱吊篮 / 快递纸箱！） */
+    drawSmartLitterStatusBubble(pos, occupants, t, opts = null) {
       if (!occupants || occupants.length === 0) return;
       const cnt = Math.min(2, occupants.length);
-      const cx = Math.round(pos.x + 11);
+      const cx = Math.round((opts && Number.isFinite(opts.cx)) ? opts.cx : (pos.x + 11));
       const bob = Math.round(Math.sin(t * 4.5) * 1);
       const bw = cnt === 2 ? 23 : 13;
       const bh = 11;
       const bx = Math.round(cx - bw * 0.5);
-      const by = Math.round(pos.y - 15 + bob);
+      const baseTopY = (opts && Number.isFinite(opts.topY)) ? opts.topY : (pos.y - 15);
+      const by = Math.max(2, Math.round(baseTopY + bob));
 
       // 深棕 1px 经典像素气泡外框 + 奶白底
       this.px(bx, by - 1, bw, 1, '#2b1d17');
@@ -4571,8 +4579,10 @@
       this.px(cx + 2, by + bh + 1, 1, 1, '#2b1d17');
       this.px(cx - 1, by + bh + 2, 3, 1, '#2b1d17');
 
-      // 右上角红点（使用中状态指示灯）
-      this.px(bx + bw - 2, by + 1, 1, 1, Math.floor(t * 5) % 2 === 0 ? '#e63946' : '#ff758f');
+      // 右上角状态指示小圆点（猫砂机闪红、猫窝/帐篷/吊篮/纸箱闪温馨绿或暖金！）
+      const dotA = (opts && opts.dotA) || '#e63946';
+      const dotB = (opts && opts.dotB) || '#ff758f';
+      this.px(bx + bw - 2, by + 1, 1, 1, Math.floor(t * 5) % 2 === 0 ? dotA : dotB);
 
       if (cnt === 1) {
         this._drawMiniCatHead(occupants[0], bx + 2, by + 2);
@@ -5010,6 +5020,25 @@
         } else if (f.kind === 'cardboardBox') {
           const boxSpotId = f.isExtra ? `${f.id}_box` : 'cardboardBox';
           queue.push({ sortY: f.y + 18, z: 0, draw: () => this.drawCardboardBox(game, t, pos, boxSpotId) });
+          postOverlays.push(() => {
+            const boxCats = (game.cats || []).filter((c) =>
+              (c.state === 'hide_box' && c.spotId === boxSpotId) ||
+              (c.state === 'stress' && c.spotId === boxSpotId)
+            ).slice(0, 2);
+            if (boxCats.length > 0) {
+              this.drawSmartLitterStatusBubble(pos, boxCats, t, { cx: f.x + 13, topY: f.y - 13, dotA: '#f4a261', dotB: '#ffd166' });
+            }
+          });
+        } else if (f.kind === 'catTree') {
+          const houseSpotId = f.isExtra ? `${f.id}_treeHouse` : 'base_treeHouse';
+          postOverlays.push(() => {
+            const houseCats = (game.cats || []).filter((c) =>
+              c.spotId === houseSpotId && c.state !== 'wander' && c.state !== 'jump' && c.state !== 'jump_prep' && c.state !== 'jump_slip' && c.state !== 'jump_fall'
+            ).slice(0, 2);
+            if (houseCats.length > 0) {
+              this.drawSmartLitterStatusBubble(pos, houseCats, t, { cx: f.x + 20, topY: f.y + 24, dotA: '#2ecc71', dotB: '#72efdd' });
+            }
+          });
         } else if (f.kind === 'heater') {
           queue.push({ sortY: f.y + 14, z: 0, draw: () => this.drawHeater(game, t, pos) });
         } else if (f.kind === 'foodBowl') {
@@ -5023,7 +5052,16 @@
         } else if (f.kind === 'bookshelf') {
           queue.push({ sortY: 96, z: 0, draw: () => this.drawBookshelf(pos) });
         } else if (f.kind === 'hammockPod') {
+          const hamSpotId = f.isExtra ? `${f.id}_hammock` : 'base_hammockPod_hammock';
           queue.push({ sortY: 97, z: 0, draw: () => this.drawHammockPod(pos, t) });
+          postOverlays.push(() => {
+            const hamCats = (game.cats || []).filter((c) =>
+              c.spotId === hamSpotId && c.state !== 'wander' && c.state !== 'jump' && c.state !== 'jump_prep' && c.state !== 'jump_slip' && c.state !== 'jump_fall'
+            ).slice(0, 2);
+            if (hamCats.length > 0) {
+              this.drawSmartLitterStatusBubble(pos, hamCats, t, { cx: f.x + 11, topY: f.y - 12, dotA: '#48cae4', dotB: '#90e0ef' });
+            }
+          });
         } else if (f.kind === 'table') {
           queue.push({ sortY: f.y + 15, z: 0, draw: () => this.drawWoodTable(pos) });
         } else if (f.kind === 'cactusScratcher') {
@@ -5048,7 +5086,16 @@
             if (occ.length > 0) this.drawSmartLitterStatusBubble(pos, occ, t);
           });
         } else if (f.kind === 'catTent') {
+          const tentSpotId = f.isExtra ? `${f.id}_tent` : 'base_catTent_tent';
           queue.push({ sortY: f.y + 17, z: 0, draw: () => this.drawCatTent(pos) });
+          postOverlays.push(() => {
+            const tentCats = (game.cats || []).filter((c) =>
+              c.spotId === tentSpotId && c.state !== 'wander' && c.state !== 'jump' && c.state !== 'jump_prep' && c.state !== 'jump_slip' && c.state !== 'jump_fall'
+            ).slice(0, 2);
+            if (tentCats.length > 0) {
+              this.drawSmartLitterStatusBubble(pos, tentCats, t, { cx: f.x + 11, topY: f.y - 14, dotA: '#2ecc71', dotB: '#ffd166' });
+            }
+          });
         }
       }
       queue.push({ sortY: 188, z: 0, draw: () => this.drawYarnBall() });

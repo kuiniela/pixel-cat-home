@@ -778,7 +778,7 @@
 
       C.SPOTS.treeTop.x = tree.x + 12;       C.SPOTS.treeTop.y = 98;
       C.SPOTS.treeMid.x = tree.x;            C.SPOTS.treeMid.y = 98;
-      C.SPOTS.scratchTree.x = tree.x + 5;    C.SPOTS.scratchTree.y = 95;
+      C.SPOTS.scratchTree.x = tree.x + 5;    C.SPOTS.scratchTree.y = 104;
 
       C.SPOTS.cardboardBox.x = box.x + 7;    C.SPOTS.cardboardBox.y = box.y + 7;
       C.SPOTS.rugCenter.x = rug.x + 22;      C.SPOTS.rugCenter.y = rug.y + 13;
@@ -892,13 +892,13 @@
         C.PEEK_SPOTS.push({ id: 'peek_bed', name: '大床右侧后', x: bed.x + 36, y: bed.y + 13, side: 1, sortY: bed.y + 21, reqFurniture: 'cozyBed', approachX: bed.x + 37, approachY: bed.y + 30 });
       }
 
-      // V0.7.0 全新 12 款家具的基础件点位注册
+      // V0.7.0 全新 12 款家具 + 所有有高度家具的高台跳上点位 & 钻入式窝洞点位注册！
       const regNewKindSpots = (kind, fx, fy, uidPrefix) => {
         if (kind === 'table') {
-          regSpot(`${uidPrefix}_tableTop`, { name: '原木餐桌面', role: 'tableTop', x: fx + 9, y: clamp(fy + 16, 118, 188), z: 12, elevated: true, warm: false, depthY: fy + 17 });
+          regSpot(`${uidPrefix}_tableTop`, { name: '原木餐桌面', role: 'tableTop', x: fx + 9, y: clamp(fy + 16, 118, 188), z: 20, elevated: true, warm: false, depthY: fy + 18 });
           regSpot(`${uidPrefix}_underTable`, { name: '餐桌底缝隙', role: 'underHide', x: fx + 9, y: clamp(fy + 14, 116, 186), z: 0, elevated: false, warm: true, depthY: fy + 16 });
         } else if (kind === 'bookshelf') {
-          regSpot(`${uidPrefix}_shelfTop`, { name: '书架顶层', role: 'bookshelfTop', x: fx + 5, y: 94, z: 48, elevated: true, warm: false, depthY: 99 });
+          regSpot(`${uidPrefix}_shelfTop`, { name: '书架顶层', role: 'bookshelfTop', x: fx + 5, y: 94, z: 59, elevated: true, warm: false, depthY: 99 });
         } else if (kind === 'cactusScratcher') {
           regSpot(`${uidPrefix}_cactus`, { name: '仙人掌抓柱位', role: 'cactus', x: clamp(fx + 12, 12, worldW - 14), y: clamp(fy + 14, 114, 186), z: 0, elevated: false, warm: false });
         } else if (kind === 'catWheel') {
@@ -906,15 +906,20 @@
         } else if (kind === 'catGrass') {
           regSpot(`${uidPrefix}_grass`, { name: '猫草啃食位', role: 'grass', x: clamp(fx - 9, 10, worldW - 14), y: clamp(fy + 4, 114, 186), z: 0, elevated: false, warm: false });
         } else if (kind === 'hammockPod') {
-          regSpot(`${uidPrefix}_hammock`, { name: '太空舱吊篮内', role: 'hammock', x: fx + 5, y: 95, z: 32, elevated: true, warm: true, depthY: 100 });
+          regSpot(`${uidPrefix}_hammock`, { name: '太空舱吊篮内', role: 'hammock', enclosed: true, furnId: uidPrefix === 'base_hammockPod' ? 'hammockPod' : uidPrefix, x: fx + 5, y: 95, z: clamp(95 - (fy + 10), 18, 60), elevated: true, warm: true, depthY: 100 });
         } else if (kind === 'retroTv') {
           regSpot(`${uidPrefix}_tvView`, { name: '电视前观影位', role: 'tv', x: clamp(fx + 5, 12, worldW - 14), y: clamp(fy + 22, 118, 188), z: 0, elevated: false, warm: false });
+          regSpot(`${uidPrefix}_tvTop`, { name: '复古电视机顶', role: 'tvTop', x: fx + 5, y: clamp(fy + 18, 118, 188), z: 26, elevated: true, warm: true, depthY: fy + 21 });
         } else if (kind === 'miniPiano') {
           regSpot(`${uidPrefix}_piano`, { name: '迷你钢琴演奏位', role: 'piano', x: fx + 5, y: clamp(fy + 6, 114, 186), z: 0, elevated: false, warm: false });
+          regSpot(`${uidPrefix}_pianoTop`, { name: '迷你钢琴顶', role: 'pianoTop', x: fx + 5, y: clamp(fy + 11, 114, 188), z: 18, elevated: true, warm: false, depthY: fy + 14 });
         } else if (kind === 'plantStand') {
+          regSpot(`${uidPrefix}_plantTop`, { name: '阳台花架顶', role: 'plantTop', x: fx + 2, y: clamp(fy + 20, 116, 188), z: 22, elevated: true, warm: false, depthY: fy + 22 });
           C.PEEK_SPOTS.push({ id: `peek_${uidPrefix}`, name: '花架绿植右侧后', x: fx + 16, y: fy + 8, side: 1, sortY: fy + 20, reqFurniture: null, approachX: clamp(fx + 22, 14, worldW - 14), approachY: clamp(fy + 16, 114, 186) });
+        } else if (kind === 'smartLitter') {
+          regSpot(`${uidPrefix}_slTop`, { name: '智能猫砂机顶', role: 'slTop', x: fx + 5, y: clamp(fy + 17, 116, 188), z: 24, elevated: true, warm: false, depthY: fy + 20 });
         } else if (kind === 'catTent') {
-          regSpot(`${uidPrefix}_tent`, { name: '三角猫帐篷内', role: 'tent', x: fx + 5, y: clamp(fy + 9, 114, 186), z: 0, elevated: false, warm: true, depthY: fy + 16 });
+          regSpot(`${uidPrefix}_tent`, { name: '三角猫帐篷内', role: 'tent', enclosed: true, furnId: uidPrefix === 'base_catTent' ? 'catTent' : uidPrefix, x: fx + 5, y: clamp(fy + 9, 114, 186), z: 0, elevated: false, warm: true, depthY: fy + 16 });
         }
       };
 
@@ -922,6 +927,17 @@
       for (const k of v07Kinds) {
         const p = getPos(k);
         if (this.isFurniturePlaced(k)) regNewKindSpots(k, p.x, p.y, `base_${k}`);
+      }
+      // 🐠 发光鱼缸顶 + ❄️ 壁挂空调顶 + 🏰 猫爬架底层猫窝洞（基础件注册）
+      if (this.isFurniturePlaced('fishTank')) {
+        regSpot('base_tankTop', { name: '发光鱼缸顶', role: 'tankTop', x: tank.x + 3, y: clamp(tank.y + 22, 118, 188), z: 29, elevated: true, warm: true, depthY: tank.y + 25 });
+      }
+      if (this.isFurniturePlaced('airCon')) {
+        const acPos = getPos('airCon');
+        regSpot('base_acTop', { name: '壁挂空调顶', role: 'acTop', x: acPos.x + 12, y: 94, z: clamp(94 - Math.max(6, acPos.y - 3), 62, 88), elevated: true, warm: false, depthY: 98 });
+      }
+      if (this.isFurniturePlaced('catTree')) {
+        regSpot('base_treeHouse', { name: '猫爬架猫窝洞', role: 'treeHouse', enclosed: true, furnId: 'catTree', x: tree.x + 14, y: 98, z: 4, elevated: false, warm: true, depthY: 103 });
       }
 
       // 🛋️ 为每一件额外加购家具注册完整互动点位（确保猫猫会主动去用所有新买的猫粮碗/自动喂食器/猫砂盆/智能猫砂机/暖炉/大床/沙发/猫爬架/鱼缸！）
@@ -966,12 +982,16 @@
         } else if (ef.kind === 'catTree') {
           regSpot(`${uid}_treeTop`, { name: '新猫爬架顶层', role: 'treeTop', x: ef.x + 12, y: 98, z: 67, elevated: true, warm: true, depthY: 102 });
           regSpot(`${uid}_treeMid`, { name: '新猫爬架中层', role: 'treeMid', x: ef.x, y: 98, z: 37, elevated: true, warm: true, depthY: 102 });
-          regSpot(`${uid}_scratchTree`, { name: '新爬架磨爪位', role: 'scratchTree', x: ef.x + 5, y: 95, z: 0, elevated: false, warm: false });
+          regSpot(`${uid}_treeHouse`, { name: '新爬架猫窝洞', role: 'treeHouse', enclosed: true, furnId: uid, x: ef.x + 14, y: 98, z: 4, elevated: false, warm: true, depthY: 103 });
+          regSpot(`${uid}_scratchTree`, { name: '新爬架磨爪位', role: 'scratchTree', x: ef.x + 5, y: 104, z: 0, elevated: false, warm: false });
+        } else if (ef.kind === 'airCon') {
+          regSpot(`${uid}_acTop`, { name: '新空调顶', role: 'acTop', x: ef.x + 12, y: 94, z: clamp(94 - Math.max(6, ef.y - 3), 62, 88), elevated: true, warm: false, depthY: 98 });
         } else if (ef.kind === 'heater') {
           regSpot(`${uid}_heat1`, { name: '新暖炉左边', role: 'heater', x: clamp(ef.x - 11, 14, worldW - 16), y: clamp(ef.y + 4, 116, 186), z: 0, elevated: false, warm: true });
           regSpot(`${uid}_heat2`, { name: '新暖炉右边', role: 'heater', x: clamp(ef.x + 19, 14, worldW - 16), y: clamp(ef.y + 4, 116, 186), z: 0, elevated: false, warm: true });
         } else if (ef.kind === 'fishTank') {
           regSpot(`${uid}_tankView`, { name: '新鱼缸观鱼位', role: 'fishTank', x: clamp(ef.x + 23, 14, worldW - 16), y: clamp(ef.y + 18, 114, 186), z: 0, elevated: false, warm: false });
+          regSpot(`${uid}_tankTop`, { name: '新鱼缸顶', role: 'tankTop', x: ef.x + 3, y: clamp(ef.y + 22, 118, 188), z: 29, elevated: true, warm: true, depthY: ef.y + 25 });
           C.PEEK_SPOTS.push({ id: `peek_${uid}`, name: '新鱼缸右侧后', x: ef.x + 18, y: ef.y + 8, side: 1, sortY: ef.y + 22, reqFurniture: null, approachX: ef.x + 25, approachY: ef.y + 18 });
         } else if (ef.kind === 'cardboardBox') {
           regSpot(`${uid}_box`, { name: '新快递纸箱', role: 'box', boxUid: uid, x: ef.x + 7, y: ef.y + 7, z: 0, elevated: false, warm: true });
@@ -6064,8 +6084,8 @@
         const hasSun = (this.timeOfDay === 'day' || this.timeOfDay === 'sunset') && this.weatherCondition === 'sunny';
         const sleepSpots = [];
         if (!isHot) sleepSpots.push(...this._getSpotIdsByRole('bed'));
-        if (mod.isE) sleepSpots.push(...this._getSpotIdsByRole('sofa'), ...this._getSpotIdsByRole('rug'), ...this._getSpotIdsByRole('treeMid'));
-        else sleepSpots.push(...this._getSpotIdsByRole('box'), ...this._getSpotIdsByRole('sofa'), ...this._getSpotIdsByRole('treeTop'), ...this._getSpotIdsByRole('treeMid'));
+        if (mod.isE) sleepSpots.push(...this._getSpotIdsByRole('sofa'), ...this._getSpotIdsByRole('rug'), ...this._getSpotIdsByRole('treeMid'), ...this._getSpotIdsByRole('treeHouse'), ...this._getSpotIdsByRole('tent'), ...this._getSpotIdsByRole('hammock'));
+        else sleepSpots.push(...this._getSpotIdsByRole('box'), ...this._getSpotIdsByRole('sofa'), ...this._getSpotIdsByRole('treeTop'), ...this._getSpotIdsByRole('treeMid'), ...this._getSpotIdsByRole('treeHouse'), ...this._getSpotIdsByRole('tent'), ...this._getSpotIdsByRole('hammock'));
         if (!isCold) {
           sleepSpots.push('windowSill', 'wallShelf');
           if (this.houseLevel >= 1 && C.SPOTS.windowSill2) sleepSpots.push('windowSill2');
@@ -6093,17 +6113,30 @@
           return;
         }
       }
-      if (Math.random() < 0.36) {
+      if (Math.random() < 0.42) {
         const funPool = [];
+        // ⬆️ 所有有高度的家具猫咪都可以尝试起跳登顶（根据体重/年龄/高度会真实触发蓄力起跳或没跳稳滑落！）
         if (this.furniture.table) this._getSpotIdsByRole('tableTop').forEach((id) => funPool.push({ id, st: 'loaf' }));
         if (this.furniture.bookshelf) this._getSpotIdsByRole('bookshelfTop').forEach((id) => funPool.push({ id, st: 'sit' }));
+        if (this.furniture.retroTv) {
+          this._getSpotIdsByRole('tv').forEach((id) => funPool.push({ id, st: 'watch_tv' }));
+          this._getSpotIdsByRole('tvTop').forEach((id) => funPool.push({ id, st: 'loaf' }));
+        }
+        if (this.furniture.fishTank) this._getSpotIdsByRole('tankTop').forEach((id) => funPool.push({ id, st: 'loaf' }));
+        if (this.furniture.airCon && !isDoraCat) this._getSpotIdsByRole('acTop').forEach((id) => funPool.push({ id, st: 'sit' }));
+        if (this.furniture.plantStand) this._getSpotIdsByRole('plantTop').forEach((id) => funPool.push({ id, st: 'sit' }));
+        if (this.furniture.miniPiano) {
+          this._getSpotIdsByRole('piano').forEach((id) => funPool.push({ id, st: 'play_piano' }));
+          this._getSpotIdsByRole('pianoTop').forEach((id) => funPool.push({ id, st: 'loaf' }));
+        }
+        if (this.furniture.smartLitter) this._getSpotIdsByRole('slTop').forEach((id) => funPool.push({ id, st: 'sit' }));
+        // ⛺ 钻入式温馨猫窝（猫爬架猫窝洞 / 三角猫帐篷 / 太空舱吊篮窝 — 钻进去后会显示状态猫猫头！）
+        if (!isDoraCat) this._getSpotIdsByRole('treeHouse').forEach((id) => funPool.push({ id, st: 'sleep' }));
         if (this.furniture.hammockPod) this._getSpotIdsByRole('hammock').forEach((id) => funPool.push({ id, st: 'sleep' }));
-        if (this.furniture.miniPiano) this._getSpotIdsByRole('piano').forEach((id) => funPool.push({ id, st: 'play_piano' }));
+        if (this.furniture.catTent) this._getSpotIdsByRole('tent').forEach((id) => funPool.push({ id, st: 'sleep' }));
         if (this.furniture.catWheel && cat.energy > 45) this._getSpotIdsByRole('wheel').forEach((id) => funPool.push({ id, st: 'run_wheel' }));
-        if (this.furniture.retroTv) this._getSpotIdsByRole('tv').forEach((id) => funPool.push({ id, st: 'watch_tv' }));
         if (this.furniture.catGrass && !isDoraCat) this._getSpotIdsByRole('grass').forEach((id) => funPool.push({ id, st: 'eat_grass' }));
         if (this.furniture.cactusScratcher && !isDoraCat) this._getSpotIdsByRole('cactus').forEach((id) => funPool.push({ id, st: 'scratch_furn', target: 'cactus' }));
-        if (this.furniture.catTent) this._getSpotIdsByRole('tent').forEach((id) => funPool.push({ id, st: 'sleep' }));
         const freeFun = funPool.filter((f) => C.SPOTS[f.id] && !this._isSpotOccupied(f.id, cat.id));
         if (freeFun.length > 0) {
           const chosenFun = pick(freeFun);
@@ -6500,7 +6533,7 @@
         (cat.state === 'play_chase' && !cat.spotId) ||
         cat.state === 'play_run' ||
         cat.state === 'sniff_greet' ||
-        cat.state === 'scratch_furn' ||
+        (cat.state === 'scratch_furn' && cat.scratchTarget !== 'curtain' && cat.scratchTarget !== 'screen') ||
         cat.state === 'play_piano' ||
         cat.state === 'run_wheel' ||
         cat.state === 'watch_tv' ||
