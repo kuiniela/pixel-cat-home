@@ -5030,6 +5030,29 @@
       this.px(vx + fOff, vy, 1, 1, active ? '#48cae4' : '#6c757d');
     }
 
+    /** 🧲 限时自动滚毛吸尘球（60 秒全屋自动翻滚吸粘毛团与脏污！） */
+    drawFurRoller(game, t) {
+      const r = game.furRoller;
+      if (!r || !r.active) return;
+      const rx = Math.round(r.x);
+      const ry = Math.round(r.y);
+      const ph = Math.floor(r.spinPhase || t * 14) % 4;
+      this.px(rx - 4, ry + 3, 8, 1, 'rgba(30, 18, 12, 0.25)');
+      // 绒毛粘尘滚球本体（粉+青双色条纹高速自转！）
+      this.px(rx - 3, ry - 4, 6, 7, '#ff8fab');
+      this.px(rx - 4, ry - 3, 8, 5, '#ff8fab');
+      if (ph === 0 || ph === 2) {
+        this.px(rx - 1, ry - 4, 2, 7, '#72efdd');
+      } else {
+        this.px(rx - 4, ry - 1, 8, 2, '#72efdd');
+      }
+      // 高光白点
+      this.px(rx - 2, ry - 3, 2, 1, '#fffdf7');
+      // 外圈粘毛小绒点
+      const spark = Math.floor(t * 10) % 2;
+      this.px(rx + (spark ? 4 : -5), ry - 2, 1, 1, '#caf0f8');
+    }
+
     /** 🧼 无线洗脱一体机手持拖拽刷头（可探进沙发底/床底/桌底清理脏污和浮毛！） */
     drawMopTool(game, t) {
       if (!game.mopMode || !game.mopPos) return;
@@ -5205,6 +5228,9 @@
       if (game.furniture && game.furniture.robotVac && game.robotVac) {
         queue.push({ sortY: game.robotVac.y + 4, z: 0, draw: () => this.drawRobotVac(game, t) });
       }
+      if (game.furRoller && game.furRoller.active) {
+        queue.push({ sortY: game.furRoller.y + 3, z: 0, draw: () => this.drawFurRoller(game, t) });
+      }
       if (Array.isArray(game.indoorCritters)) {
         for (const cr of game.indoorCritters) {
           queue.push({
@@ -5302,6 +5328,19 @@
 
       // 横向全景小地图胶囊条（屏幕空间置顶）
       this.drawPanoramicMinimap(game);
+
+      // 📸 萌宠抓拍相机闪光灯与取景框闪烁特效！
+      if (game.photoFlashTimer > 0) {
+        const p = Math.min(1, game.photoFlashTimer / 0.62);
+        this.ctx.fillStyle = `rgba(255, 253, 240, ${(p * p * 0.85).toFixed(3)})`;
+        this.ctx.fillRect(0, 0, this.W, this.H);
+        const cornerA = Math.min(0.9, p * 1.4).toFixed(3);
+        const fc = `rgba(255, 209, 102, ${cornerA})`;
+        this.px(6, 6, 10, 2, fc); this.px(6, 6, 2, 10, fc);
+        this.px(this.W - 16, 6, 10, 2, fc); this.px(this.W - 8, 6, 2, 10, fc);
+        this.px(6, this.H - 8, 10, 2, fc); this.px(6, this.H - 16, 2, 10, fc);
+        this.px(this.W - 16, this.H - 8, 10, 2, fc); this.px(this.W - 8, this.H - 16, 2, 10, fc);
+      }
 
       this.ctx.restore();
     }
@@ -5678,6 +5717,40 @@
       p(11, 12, 10, 5, '#00f5d4'); p(13, 13, 6, 3, '#adb5bd');
       p(15, 14, 2, 1, '#ffffff');
       p(3, 19, 3, 2, '#72efdd'); p(26, 19, 3, 2, '#72efdd');
+    } else if (iconKey === 'odor_capsule') {
+      // 🫧 静音除臭净化胶囊
+      p(9, 11, 14, 14, '#72efdd'); p(11, 9, 10, 18, '#48cae4');
+      p(11, 9, 10, 9, '#caf0f8'); p(13, 11, 3, 5, '#ffffff');
+      p(6, 6, 3, 3, '#caf0f8'); p(23, 8, 4, 4, '#90e0ef'); p(24, 9, 1, 1, '#ffffff');
+    } else if (iconKey === 'warm_patch') {
+      // 🌡️ 恒温宠物暖暖贴
+      p(6, 11, 20, 15, '#ff885b'); p(8, 13, 16, 11, '#ffd166');
+      p(13, 16, 6, 5, '#e63946'); p(12, 14, 2, 2, '#e63946'); p(15, 13, 2, 2, '#e63946'); p(18, 14, 2, 2, '#e63946');
+      p(10, 6, 2, 4, '#ff6b35'); p(15, 5, 2, 5, '#ff6b35'); p(20, 6, 2, 4, '#ff6b35');
+    } else if (iconKey === 'cool_mist') {
+      // 🧊 冰丝凉感降温喷雾
+      p(12, 5, 8, 4, '#ffffff'); p(19, 6, 4, 2, '#90e0ef');
+      p(10, 9, 12, 17, '#00b4d8'); p(11, 10, 10, 15, '#90e0ef');
+      p(15, 13, 2, 8, '#ffffff'); p(12, 16, 8, 2, '#ffffff'); p(13, 14, 2, 2, '#caf0f8'); p(17, 18, 2, 2, '#caf0f8');
+      p(24, 5, 2, 2, '#caf0f8'); p(26, 8, 2, 2, '#ffffff');
+    } else if (iconKey === 'fur_roller') {
+      // 🧲 自动滚毛吸尘球
+      p(9, 7, 14, 18, '#ff8fab'); p(7, 9, 18, 14, '#ff8fab');
+      p(14, 7, 4, 18, '#72efdd'); p(7, 14, 18, 4, '#72efdd');
+      p(11, 10, 3, 3, '#fffdf7');
+      p(4, 21, 3, 2, '#caf0f8'); p(25, 9, 3, 2, '#ffe6a7');
+    } else if (iconKey === 'photo_film') {
+      // 📸 萌宠抓拍相机胶卷
+      p(4, 10, 24, 15, '#fff3d6'); p(6, 12, 20, 11, '#f4a261');
+      p(10, 7, 10, 3, '#e76f51'); p(21, 8, 4, 2, '#ffd166');
+      p(11, 13, 10, 9, '#2b3340'); p(13, 15, 6, 5, '#48cae4'); p(14, 15, 2, 2, '#ffffff');
+      p(6, 13, 3, 3, '#ffd166'); p(23, 5, 3, 3, '#fffdf7');
+    } else if (iconKey === 'taste_reset') {
+      // 🔮 性格口味魔法魔方
+      p(8, 8, 16, 16, '#7b2cbf'); p(10, 10, 12, 12, '#9d4edd');
+      p(15, 8, 2, 16, '#ffd166'); p(8, 15, 16, 2, '#ffd166');
+      p(11, 11, 3, 3, '#c77dff'); p(18, 18, 3, 3, '#72efdd');
+      p(5, 6, 2, 2, '#ffe6a7'); p(25, 23, 2, 2, '#ffe6a7');
     }
   };
 

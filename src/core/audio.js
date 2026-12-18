@@ -290,6 +290,13 @@
       this._tone(540, 720, 0.05, 'triangle', 0.035, 0.045);
     },
 
+    /** 📸 萌宠抓拍相机快门咔嚓 + 闪光亮音 */
+    cameraShutter() {
+      this._tone(1200, 320, 0.04, 'square', 0.055, 0);
+      this._tone(880, 260, 0.045, 'square', 0.045, 0.06);
+      this._tone(1046.5, 1568.0, 0.14, 'triangle', 0.055, 0.12);
+    },
+
     click() {
       this._tone(680, 520, 0.035, 'triangle', 0.04, 0);
     },

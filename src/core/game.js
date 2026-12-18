@@ -33,6 +33,7 @@
         catCan: 0, catStrip: 0, shrimp: 0, beef: 0, goatMilk: 0,
         lemon: 0, chili: 0, petWipes: 0,
         airFreshener: 0, bugSpray: 0, scratchShield: 0, peacePheromone: 0, luckyBell: 0,
+        odorCapsule: 0, warmPatch: 0, coolMist: 0, furRoller: 0, photoFilm: 0, tasteReset: 0,
       };
       this.furniture = {
         fishTank: false,
@@ -130,7 +131,9 @@
       this.floorStains = [];
       this.shedTimer = 75;
       this.stainTimer = 52;
-      this.buffs = { airFresh: 0, bugShield: 0, furnShield: 0, pheromone: 0, coinBoost: 0 };
+      this.buffs = { airFresh: 0, bugShield: 0, furnShield: 0, pheromone: 0, coinBoost: 0, odorShield: 0, warmShield: 0, coolShield: 0 };
+      this.furRoller = { active: false, x: 72, y: 152, vx: 38, vy: 22, timer: 0, spinPhase: 0 };
+      this.photoFlashTimer = 0;
       this.mopMode = false;
       this.mopPos = { x: 72, y: 144, active: false };
       this.mopSparkleCd = 0;
@@ -1590,6 +1593,7 @@
             catCan: 0, catStrip: 0, shrimp: 0, beef: 0, goatMilk: 0,
             lemon: 0, chili: 0, petWipes: 0,
             airFreshener: 0, bugSpray: 0, scratchShield: 0, peacePheromone: 0, luckyBell: 0,
+            odorCapsule: 0, warmPatch: 0, coolMist: 0, furRoller: 0, photoFilm: 0, tasteReset: 0,
           },
           save.inventory || {}
         );
@@ -1604,7 +1608,7 @@
           },
           save.furniture || {}
         );
-        this.buffs = Object.assign({ airFresh: 0, bugShield: 0, furnShield: 0, pheromone: 0, coinBoost: 0 }, save.buffs || {});
+        this.buffs = Object.assign({ airFresh: 0, bugShield: 0, furnShield: 0, pheromone: 0, coinBoost: 0, odorShield: 0, warmShield: 0, coolShield: 0 }, save.buffs || {});
         this.robotVac.active = Boolean(this.furniture.robotVac && (save.robotVacActive !== undefined ? save.robotVacActive : true));
         this.ownedOutfits = Array.isArray(save.ownedOutfits) ? save.ownedOutfits.slice() : [];
         this.outfitInventory = (save.outfitInventory && typeof save.outfitInventory === 'object') ? Object.assign({}, save.outfitInventory) : {};
@@ -1754,6 +1758,9 @@
           furnShield: Math.round((this.buffs && this.buffs.furnShield) || 0),
           pheromone: Math.round((this.buffs && this.buffs.pheromone) || 0),
           coinBoost: Math.round((this.buffs && this.buffs.coinBoost) || 0),
+          odorShield: Math.round((this.buffs && this.buffs.odorShield) || 0),
+          warmShield: Math.round((this.buffs && this.buffs.warmShield) || 0),
+          coolShield: Math.round((this.buffs && this.buffs.coolShield) || 0),
         },
         robotVacActive: Boolean(this.robotVac && this.robotVac.active),
         crownedAlphaId: this.crownedAlphaId,
@@ -1840,6 +1847,7 @@
         catCan: 0, catStrip: 0, shrimp: 0, beef: 0, goatMilk: 0,
         lemon: 0, chili: 0, petWipes: 0,
         airFreshener: 0, bugSpray: 0, scratchShield: 0, peacePheromone: 0, luckyBell: 0,
+        odorCapsule: 0, warmPatch: 0, coolMist: 0, furRoller: 0, photoFilm: 0, tasteReset: 0,
       };
       this.furniture = {
         fishTank: false, castleTree: false, waterFountain: false,
@@ -1849,7 +1857,9 @@
         catGrass: false, hammockPod: false, retroTv: false, miniPiano: false,
         plantStand: false, autoFeeder: false, smartLitter: false, catTent: false,
       };
-      this.buffs = { airFresh: 0, bugShield: 0, furnShield: 0, pheromone: 0, coinBoost: 0 };
+      this.buffs = { airFresh: 0, bugShield: 0, furnShield: 0, pheromone: 0, coinBoost: 0, odorShield: 0, warmShield: 0, coolShield: 0 };
+      this.furRoller = { active: false, x: 72, y: 152, vx: 38, vy: 22, timer: 0, spinPhase: 0 };
+      this.photoFlashTimer = 0;
       this.floorStains = [];
       this.mopMode = false;
       this.robotVac.active = false;
@@ -2385,6 +2395,24 @@
       } else if (item.id === 'lucky_bell') {
         this.inventory.luckyBell = (this.inventory.luckyBell || 0) + 1;
         this.toast(`🔔 已购入「招财幸运挂铃」×1 并放入 🎒 背包「🎒 道具」（当前 ${this.inventory.luckyBell} 个）！`);
+      } else if (item.id === 'odor_capsule') {
+        this.inventory.odorCapsule = (this.inventory.odorCapsule || 0) + 1;
+        this.toast(`🫧 已购入「静音除臭净化胶囊」×1 并放入 🎒 背包「🎒 道具」（当前 ${this.inventory.odorCapsule} 颗）！`);
+      } else if (item.id === 'warm_patch') {
+        this.inventory.warmPatch = (this.inventory.warmPatch || 0) + 1;
+        this.toast(`🌡️ 已购入「恒温宠物暖暖贴」×1 并放入 🎒 背包「🎒 道具」（当前 ${this.inventory.warmPatch} 贴）！`);
+      } else if (item.id === 'cool_mist') {
+        this.inventory.coolMist = (this.inventory.coolMist || 0) + 1;
+        this.toast(`🧊 已购入「冰丝凉感降温喷雾」×1 并放入 🎒 背包「🎒 道具」（当前 ${this.inventory.coolMist} 瓶）！`);
+      } else if (item.id === 'fur_roller') {
+        this.inventory.furRoller = (this.inventory.furRoller || 0) + 1;
+        this.toast(`🧲 已购入「自动滚毛吸尘球」×1 并放入 🎒 背包「🎒 道具」（当前 ${this.inventory.furRoller} 个）！`);
+      } else if (item.id === 'photo_film') {
+        this.inventory.photoFilm = (this.inventory.photoFilm || 0) + 1;
+        this.toast(`📸 已购入「萌宠抓拍相机胶卷」×1 并放入 🎒 背包「🎒 道具」（当前 ${this.inventory.photoFilm} 卷）！`);
+      } else if (item.id === 'taste_reset') {
+        this.inventory.tasteReset = (this.inventory.tasteReset || 0) + 1;
+        this.toast(`🔮 已购入「性格口味魔法魔方」×1 并放入 🎒 背包「🎒 道具」（当前 ${this.inventory.tasteReset} 个）！`);
       } else if (item.id === 'wet_dry_vac') {
         this.furniture.wetDryVac = true;
         if (Audio.water) Audio.water();
@@ -2487,6 +2515,53 @@
 
     _sendCatToFishTank(cat) {
       this._goToSpot(cat, C.SPOTS.fishTankView, 'stand', 12);
+    }
+
+    /** 🔮 使用「性格口味魔法魔方」对指定猫咪重置挑食口味或温和微调社恐/社牛(I↔E)性格！ */
+    applyMagicCubeToCat(catId, mode = 'taste') {
+      const cat = this.cats.find((c) => c.id === catId);
+      if (!cat) return { ok: false, msg: '找不到这只猫猫~' };
+      if ((this.inventory.tasteReset || 0) < 1) {
+        return { ok: false, msg: '背包里没有「🔮 性格口味魔法魔方」啦，去商店「🎒 道具」买一个吧！' };
+      }
+      this.inventory.tasteReset -= 1;
+      if (mode === 'mbti') {
+        const cur = String(cat.mbti || 'INFP');
+        const nextFirst = cur[0] === 'I' ? 'E' : 'I';
+        const nextMbti = nextFirst + cur.slice(1);
+        cat.mbti = nextMbti;
+        cat.mbtiInfo = MBTI.getInfo(nextMbti);
+        cat.mbtiMod = MBTI.getModifiers(nextMbti);
+        Audio.meow(cat.pitch, 'happy');
+        this._spawnSparkles(cat.x + 6, cat.y - cat.z - 6, 10);
+        const dirLbl = nextFirst === 'E' ? '变得更开朗社牛啦' : '变得更文静温柔啦';
+        this.spawnFloatingText(cat.x + 6, cat.y - cat.z - 12, `🔮 ${cat.name} → ${nextMbti}!`, '#c77dff');
+        this.save();
+        this._notifyUI();
+        return { ok: true, msg: `🔮 魔法生效！${cat.name} 的猫格从 ${cur} 微调为 ${nextMbti}（${dirLbl}）！` };
+      }
+      // 重置虾/牛/羊奶口味（75% 概率变为超爱！）
+      const rollNice = () => {
+        const r = Math.random();
+        return r < 0.75 ? 'love' : (r < 0.95 ? 'neutral' : 'dislike');
+      };
+      if (!cat.tastes) cat.tastes = { sour: 'hate', spicy: 'hate', shrimp: 'love', beef: 'love', milk: 'love' };
+      if (!cat.revealedTastes) cat.revealedTastes = {};
+      cat.tastes.shrimp = rollNice();
+      cat.tastes.beef = rollNice();
+      cat.tastes.milk = rollNice();
+      cat.revealedTastes.shrimp = true;
+      cat.revealedTastes.beef = true;
+      cat.revealedTastes.milk = true;
+      cat.mood = clamp(cat.mood + 15, 0, 100);
+      Audio.meow(cat.pitch, 'happy');
+      this._spawnHearts(cat.x + 6, cat.y - cat.z - 6, 5);
+      const tMap = { love: '超爱', neutral: '一般', dislike: '挑食' };
+      const summary = `虾:${tMap[cat.tastes.shrimp]} · 牛:${tMap[cat.tastes.beef]} · 奶:${tMap[cat.tastes.milk]}`;
+      this.spawnFloatingText(cat.x + 6, cat.y - cat.z - 12, `🔮 ${cat.name}口味焕新!`, '#ffd166');
+      this.save();
+      this._notifyUI();
+      return { ok: true, msg: `🔮 ${cat.name} 的味蕾焕然一新（${summary}）！` };
     }
 
     /** 🎒 从背包消耗并使用物品（严格实现「购买 ≠ 使用」，全部消耗品在背包里按需使用！） */
@@ -2681,12 +2756,84 @@
         this.toast('💜 已插上「费洛蒙情绪安抚器」！全屋猫心情大涨，6 分钟内绝不打架哈气、贴贴率翻倍！');
       } else if (invKey === 'luckyBell') {
         this.inventory.luckyBell -= 1;
-        if (!this.buffs) this.buffs = { airFresh: 0, bugShield: 0, furnShield: 0, pheromone: 0, coinBoost: 0 };
+        if (!this.buffs) this.buffs = { airFresh: 0, bugShield: 0, furnShield: 0, pheromone: 0, coinBoost: 0, odorShield: 0, warmShield: 0, coolShield: 0 };
         this.buffs.coinBoost = Math.max(this.buffs.coinBoost || 0, 300);
         Audio.coin();
         this._spawnSparkles(this.cameraX + 72, 100, 14);
         this.spawnFloatingText(this.cameraX + 72, 90, '🔔 招财挂铃! 5分钟全额 2× 猫币!', '#ffd166');
         this.toast('🔔 已挂上「招财幸运挂铃」！接下来 5 分钟打工、铲屎、梳毛、洗地与撸猫收益全部翻倍（2×）！');
+      } else if (invKey === 'odorCapsule') {
+        this.inventory.odorCapsule -= 1;
+        if (!this.buffs) this.buffs = { airFresh: 0, bugShield: 0, furnShield: 0, pheromone: 0, coinBoost: 0, odorShield: 0, warmShield: 0, coolShield: 0 };
+        this.buffs.odorShield = Math.max(this.buffs.odorShield || 0, 360);
+        this.particles = (this.particles || []).filter((p) => p.type !== 'stink');
+        if (Audio.water) Audio.water();
+        else Audio.click();
+        this._spawnSparkles(this.cameraX + 72, 152, 12);
+        this.spawnFloatingText(this.cameraX + 72, 140, '🫧 除臭净化生效! 6分钟零异味!', '#72efdd');
+        this.toast('🫧 已放入「静音除臭净化胶囊」！猫砂盆异味瞬间消失，6 分钟内未及时铲屎也不扣猫猫心情！');
+      } else if (invKey === 'warmPatch') {
+        this.inventory.warmPatch -= 1;
+        if (!this.buffs) this.buffs = { airFresh: 0, bugShield: 0, furnShield: 0, pheromone: 0, coinBoost: 0, odorShield: 0, warmShield: 0, coolShield: 0 };
+        this.buffs.warmShield = Math.max(this.buffs.warmShield || 0, 300);
+        Audio.purr();
+        for (const c of this.cats) {
+          if (c.state === 'at_vet' || c.state === 'escaped') continue;
+          if (c.state === 'shiver') { c.state = 'loaf'; c.stateTimer = 8; }
+          c.mood = clamp(c.mood + 10, 0, 100);
+          this._spawnHearts(c.x + 6, c.y - c.z - 5, 2);
+        }
+        this._spawnSparkles(this.cameraX + 72, 118, 12);
+        this.spawnFloatingText(this.cameraX + 72, 106, '🌡️ 暖暖贴保温中! 5分钟不怕冷!', '#ffb703');
+        this.toast('🌡️ 已贴上「恒温宠物暖暖贴」！接下来 5 分钟全屋猫猫暖洋洋，绝不发抖打喷嚏或冻感冒！');
+      } else if (invKey === 'coolMist') {
+        this.inventory.coolMist -= 1;
+        if (!this.buffs) this.buffs = { airFresh: 0, bugShield: 0, furnShield: 0, pheromone: 0, coinBoost: 0, odorShield: 0, warmShield: 0, coolShield: 0 };
+        this.buffs.coolShield = Math.max(this.buffs.coolShield || 0, 300);
+        if (Audio.water) Audio.water();
+        else Audio.click();
+        for (const c of this.cats) {
+          if (c.state === 'at_vet' || c.state === 'escaped') continue;
+          c.mood = clamp(c.mood + 12, 0, 100);
+          this._spawnSparkles(c.x + 6, c.y - c.z - 5, 3);
+        }
+        this.spawnFloatingText(this.cameraX + 72, 106, '🧊 冰丝凉感喷雾! 5分钟清凉解暑!', '#90e0ef');
+        this.toast('🧊 已喷洒「冰丝凉感降温喷雾」！全屋猫瞬间清凉舒爽，5 分钟内酷暑不嫌热、心情 +12！');
+      } else if (invKey === 'furRoller') {
+        this.inventory.furRoller -= 1;
+        const worldW = this.getWorldWidth();
+        this.furRoller.active = true;
+        this.furRoller.timer = Math.max(this.furRoller.timer || 0, 60);
+        this.furRoller.x = clamp(this.cameraX + 72, 16, worldW - 16);
+        this.furRoller.y = 150;
+        const ang = rand(0, Math.PI * 2);
+        this.furRoller.vx = Math.cos(ang) * 44;
+        this.furRoller.vy = Math.sin(ang) * 30;
+        Audio.click();
+        this._spawnSparkles(this.furRoller.x, this.furRoller.y, 10);
+        this.spawnFloatingText(this.furRoller.x, this.furRoller.y - 10, '🧲 自动吸尘球滚起来啦 (60s)!', '#ff8fab');
+        this.toast('🧲 已放出「自动滚毛吸尘球」！接下来 60 秒它会在全屋自动翻滚粘净浮毛和脏污~');
+      } else if (invKey === 'photoFilm') {
+        this.inventory.photoFilm -= 1;
+        this.photoFlashTimer = 0.62;
+        if (Audio.cameraShutter) Audio.cameraShutter();
+        else Audio.coin();
+        Platform.vibrateShort();
+        let activeCount = 0;
+        for (const c of this.cats) {
+          if (c.state === 'at_vet' || c.state === 'escaped') continue;
+          activeCount += 1;
+          c.mood = clamp(c.mood + 15, 0, 100);
+          c.affection = clamp(c.affection + 10, 0, 100);
+          c.squash = 0.30;
+          c.winkTimer = Math.max(c.winkTimer || 0, 1.8);
+          this._setBubble(c, 'heart', 3.2);
+          this._spawnHearts(c.x + 6, c.y - c.z - 6, 4);
+        }
+        const tip = Math.round((20 + activeCount * 4) * this.getCoinMult());
+        this.coins += tip;
+        this.spawnFloatingText(this.cameraX + 72, 92, `📸 咔嚓! 萌宠大片打赏 +${tip}💰`, '#ffd166');
+        this.toast(`📸 咔嚓！拍下了 ${activeCount} 只猫猫的超萌合影大片！全屋好感 +10、心情 +15，获粉丝打赏 +${tip} 猫币！`);
       } else if (invKey === 'litterBags') {
         return this.pourLitter();
       } else {
@@ -3142,6 +3289,7 @@
     }
 
     isColdForCat(cat) {
+      if (this.buffs && (this.buffs.warmShield || 0) > 0) return false;
       const indoor = this.getIndoorTemp();
       const wearingWarm = cat && (cat.outfitId === 'stripe_sweater' || cat.outfitId === 'red_scarf' || cat.outfitId === 'berry_cape');
       if (cat && cat.breedMeta && cat.breedMeta.coldSensitive && !this.furniture.sphynxSweater && !wearingWarm) {
@@ -3151,6 +3299,7 @@
     }
 
     isHotForCat() {
+      if (this.buffs && (this.buffs.coolShield || 0) > 0) return false;
       return this.getIndoorTemp() >= 30;
     }
 
@@ -4119,7 +4268,9 @@
         }
         const tag = source === 'robot'
           ? (underHit ? `🤖 钻底吸净 +${totalReward}` : `🤖 自动清洁 +${totalReward}`)
-          : (underHit ? `🧼 探底洗净 +${totalReward}` : `🧼 洗脱干净 +${totalReward}`);
+          : source === 'roller'
+            ? `🧲 滚球粘净 +${totalReward}`
+            : (underHit ? `🧼 探底洗净 +${totalReward}` : `🧼 洗脱干净 +${totalReward}`);
         this.spawnFloatingText(pxX, Math.max(24, pxY - 10), tag, '#72efdd');
         this.save();
         this._notifyUI();
@@ -4219,6 +4370,51 @@
           this.spawnFloatingText(rider.x + 6, rider.y - 10, `🐾 ${rider.name} 满意下车啦~`, '#ffe6a7');
         }
       }
+    }
+
+    _updateFurRoller(dt) {
+      const r = this.furRoller;
+      if (!r || !r.active) return;
+      r.timer = (Number.isFinite(r.timer) ? r.timer : 0) - dt;
+      r.spinPhase = (r.spinPhase || 0) + dt * 16;
+      if (r.timer <= 0) {
+        r.active = false;
+        r.timer = 0;
+        this._spawnSparkles(r.x, r.y, 6);
+        this.spawnFloatingText(r.x, r.y - 10, '🧲 吸尘球电量耗尽收工啦~', '#adb5bd');
+        this._notifyUI();
+        return;
+      }
+      const worldW = this.getWorldWidth();
+      // 优先自动滚向全屋最近的浮毛团或脏污！
+      let target = null;
+      let bestD = 9999;
+      for (const f of this.furballs || []) {
+        const d = dist(r.x, r.y, f.x + 2, f.y + 1);
+        if (d < bestD) { bestD = d; target = { x: f.x + 2, y: clamp(f.y + 1, 108, C.FLOOR_BOUNDS.maxY - 4) }; }
+      }
+      for (const s of this.floorStains || []) {
+        const d = dist(r.x, r.y, s.x + 2, s.y + 1);
+        if (d < bestD) { bestD = d; target = { x: s.x + 2, y: clamp(s.y + 1, 108, C.FLOOR_BOUNDS.maxY - 4) }; }
+      }
+      if (target && bestD > 3) {
+        const dx = target.x - r.x;
+        const dy = target.y - r.y;
+        const d = Math.sqrt(dx * dx + dy * dy) || 1;
+        r.vx = r.vx * 0.8 + (dx / d) * 48 * 0.2;
+        r.vy = r.vy * 0.8 + (dy / d) * 48 * 0.2;
+      }
+      r.x += r.vx * dt;
+      r.y += r.vy * dt;
+      if (r.x < 14 || r.x > worldW - 14) {
+        r.vx = -r.vx;
+        r.x = clamp(r.x, 14, worldW - 14);
+      }
+      if (r.y < 108 || r.y > C.FLOOR_BOUNDS.maxY - 4) {
+        r.vy = -r.vy;
+        r.y = clamp(r.y, 108, C.FLOOR_BOUNDS.maxY - 4);
+      }
+      this.cleanAtPoint(r.x, r.y, 'roller');
     }
 
     _updateRobotVac(dt) {
@@ -6486,7 +6682,7 @@
           Audio.meow(cat.pitch, 'angry');
           this.spawnFloatingText(cat.x + 6, cat.y - cat.z - 12, '🪨 所有盆都没猫砂了!', '#ff5e7e');
           this.toast(`🪨 全屋猫砂盆都用完啦！${cat.name} 蹲在空盆前抗议，快点「🧹 铲屎」或去商店买新猫砂！`);
-        } else if (this.poops.length >= this.getMaxPoops() || ((this.getFurnitureCount('litterBox') + this.getFurnitureCount('smartLitter')) === 1 && this.poops.length >= mod.dirtyThreshold + 2)) {
+        } else if (!(this.buffs && (this.buffs.odorShield || 0) > 0) && (this.poops.length >= this.getMaxPoops() || ((this.getFurnitureCount('litterBox') + this.getFurnitureCount('smartLitter')) === 1 && this.poops.length >= mod.dirtyThreshold + 2))) {
           cat.mood = clamp(cat.mood - 12, 0, 100);
           this._setBubble(cat, 'angry', 2.6);
           Audio.meow(cat.pitch, 'angry');
@@ -7041,7 +7237,8 @@
         cat.thirst = clamp((cat.thirst || 80) - 0.14 * dt, 0, 100);
         cat.energy = clamp(cat.energy - 0.26 * cat.statsMod.energyDrain * cat.mbtiMod.energyMult * dt, 0, 100);
         if (!isDoraCat) cat.bladder = clamp(cat.bladder + 0.10 * dt, 0, 100);
-        if (this.poops.length >= cat.mbtiMod.dirtyThreshold || this.furballs.length >= 4) {
+        const odorProtected = Boolean(this.buffs && (this.buffs.odorShield || 0) > 0);
+        if ((!odorProtected && this.poops.length >= cat.mbtiMod.dirtyThreshold) || this.furballs.length >= 4) {
           cat.mood = clamp(cat.mood - 0.7 * dt, 0, 100);
         }
         if (this.furniture.castleTree) {
@@ -8984,11 +9181,14 @@
         this.inspectTimer = Math.max(0, this.inspectTimer - dt);
       }
       if (this.shakeTime > 0) this.shakeTime = Math.max(0, this.shakeTime - dt);
-      // 🎒 道具持续增益倒计时（清新剂 / 驱虫盾 / 防抓盾 / 费洛蒙 / 招财挂铃）
+      // 🎒 道具持续增益倒计时（清新剂 / 驱虫盾 / 防抓盾 / 费洛蒙 / 招财挂铃 / 除臭 / 暖暖贴 / 凉感喷雾）
       if (this.buffs) {
-        for (const bk of ['airFresh', 'bugShield', 'furnShield', 'pheromone', 'coinBoost']) {
+        for (const bk of ['airFresh', 'bugShield', 'furnShield', 'pheromone', 'coinBoost', 'odorShield', 'warmShield', 'coolShield']) {
           if (this.buffs[bk] > 0) this.buffs[bk] = Math.max(0, this.buffs[bk] - dt);
         }
+      }
+      if (this.photoFlashTimer > 0) {
+        this.photoFlashTimer = Math.max(0, this.photoFlashTimer - dt);
       }
 
       // 🐭 极速灵巧电动小老鼠：全屋扩建区高速乱窜 + 躲猫急转 + 超高凌空跳跃 + 频繁钻洞穿梭，极难捉住！
@@ -9440,8 +9640,9 @@
         }
       }
 
-      // 🤖 智能扫地机器人自主巡航清污 + 猫咪骑乘互动！
+      // 🤖 智能扫地机器人自主巡航清污 + 🧲 限时自动滚毛吸尘球！
       this._updateRobotVac(dt);
+      this._updateFurRoller(dt);
 
       // 更新每只猫
       for (const cat of this.cats) {
@@ -9661,8 +9862,8 @@
         }
       }
 
-      // 便便偶尔飘出像素臭气粒子
-      if (this.poops.length > 0 && Math.random() < 0.08 * this.poops.length) {
+      // 便便偶尔飘出像素臭气粒子（静音除臭胶囊生效期内零臭气！）
+      if (!(this.buffs && (this.buffs.odorShield || 0) > 0) && this.poops.length > 0 && Math.random() < 0.08 * this.poops.length) {
         const p = pick(this.poops);
         this.particles.push({
           type: 'stink',

@@ -1257,7 +1257,14 @@
         const bugCnt = game.inventory.bugSpray || 0;
         const scrCnt = game.inventory.scratchShield || 0;
         const pheroCnt = game.inventory.peacePheromone || 0;
+        const odorCnt = game.inventory.odorCapsule || 0;
+        const warmCnt = game.inventory.warmPatch || 0;
+        const coolCnt = game.inventory.coolMist || 0;
+        const rollCnt = game.inventory.furRoller || 0;
+        const filmCnt = game.inventory.photoFilm || 0;
+        const cubeCnt = game.inventory.tasteReset || 0;
         const bellCnt = game.inventory.luckyBell || 0;
+        const rollerLeft = (game.furRoller && game.furRoller.active) ? (game.furRoller.timer || 0) : 0;
         const vacOn = Boolean(game.robotVac && game.robotVac.active);
         const vacRider = (game.robotVac && game.robotVac.riderCatId)
           ? game.cats.find((c) => c.id === game.robotVac.riderCatId)
@@ -1300,6 +1307,48 @@
                 <div class="card-sub">瞬间劝和打架并缓解应激，6 分钟内零打架、贴贴率翻倍！</div>
               </div>
               <button class="mini-btn ${pheroCnt > 0 ? 'primary' : ''}" data-bag-use="peacePheromone" ${pheroCnt <= 0 ? 'disabled' : ''}>使用 1 个</button>
+            </div>
+            <div class="card-item">
+              <div class="card-left">
+                <div class="card-title">🫧 静音除臭净化胶囊 <span class="owned-tag">× ${odorCnt} 颗</span> ${fmtCd(buffs.odorShield)}</div>
+                <div class="card-sub">消除猫砂盆臭味粒子，6 分钟内未及时铲屎也不扣猫猫心情！</div>
+              </div>
+              <button class="mini-btn ${odorCnt > 0 ? 'primary' : ''}" data-bag-use="odorCapsule" ${odorCnt <= 0 ? 'disabled' : ''}>使用 1 颗</button>
+            </div>
+            <div class="card-item">
+              <div class="card-left">
+                <div class="card-title">🌡️ 恒温宠物暖暖贴 <span class="owned-tag">× ${warmCnt} 贴</span> ${fmtCd(buffs.warmShield)}</div>
+                <div class="card-sub">冬季应急保温！5 分钟内全屋猫不怕冷、不打喷嚏、绝不冻感冒</div>
+              </div>
+              <button class="mini-btn ${warmCnt > 0 ? 'primary' : ''}" data-bag-use="warmPatch" ${warmCnt <= 0 ? 'disabled' : ''}>使用 1 贴</button>
+            </div>
+            <div class="card-item">
+              <div class="card-left">
+                <div class="card-title">🧊 冰丝凉感降温喷雾 <span class="owned-tag">× ${coolCnt} 瓶</span> ${fmtCd(buffs.coolShield)}</div>
+                <div class="card-sub">酷暑应急解暑！5 分钟内全屋猫清凉不嫌热，瞬间全屋心情 +12</div>
+              </div>
+              <button class="mini-btn ${coolCnt > 0 ? 'primary' : ''}" data-bag-use="coolMist" ${coolCnt <= 0 ? 'disabled' : ''}>使用 1 瓶</button>
+            </div>
+            <div class="card-item">
+              <div class="card-left">
+                <div class="card-title">🧲 自动滚毛吸尘球 <span class="owned-tag">× ${rollCnt} 个</span> ${fmtCd(rollerLeft)}</div>
+                <div class="card-sub">放出后在全屋地板自动翻滚 60 秒，帮你粘净沿途浮毛和脏污！</div>
+              </div>
+              <button class="mini-btn ${rollCnt > 0 ? 'primary' : ''}" data-bag-use="furRoller" ${rollCnt <= 0 ? 'disabled' : ''}>放出 1 个</button>
+            </div>
+            <div class="card-item">
+              <div class="card-left">
+                <div class="card-title">📸 萌宠抓拍相机胶卷 <span class="owned-tag">× ${filmCnt} 卷</span></div>
+                <div class="card-sub">咔嚓闪光抓拍全屋合影大片！全屋好感 +10、心情 +15 并获打赏猫币</div>
+              </div>
+              <button class="mini-btn ${filmCnt > 0 ? 'gold-btn' : ''}" data-bag-use="photoFilm" ${filmCnt <= 0 ? 'disabled' : ''}>咔嚓抓拍</button>
+            </div>
+            <div class="card-item">
+              <div class="card-left">
+                <div class="card-title">🔮 性格口味魔法魔方 <span class="owned-tag">× ${cubeCnt} 个</span></div>
+                <div class="card-sub">任选一只猫重置虾/牛/羊奶挑食口味，或温和切换社恐/社牛(I↔E)性格</div>
+              </div>
+              <button id="btnBagMagicCube" class="mini-btn ${cubeCnt > 0 ? 'gold-btn' : ''}" ${cubeCnt <= 0 ? 'disabled' : ''}>选猫施法</button>
             </div>
             <div class="card-item">
               <div class="card-left">
@@ -1408,7 +1457,7 @@
         b.onclick = () => {
           const k = b.dataset.bagUse;
           if (game.useInventoryItem(k)) {
-            if (k === 'catnip' || k === 'catnipBall') closeModal();
+            if (k === 'catnip' || k === 'catnipBall' || k === 'furRoller' || k === 'photoFilm') closeModal();
             else openBagModal(tab);
           }
         };
@@ -1439,6 +1488,8 @@
       });
       const bRen = document.getElementById('btnBagRenameCard');
       if (bRen) bRen.onclick = () => openRenameCardPickerModal();
+      const bCube = document.getElementById('btnBagMagicCube');
+      if (bCube) bCube.onclick = () => openMagicCubePickerModal();
       const bShopFood = document.getElementById('btnBagGoShopFood');
       if (bShopFood) bShopFood.onclick = () => openShopModal('food');
       const bShopToy = document.getElementById('btnBagGoShopToy');
@@ -1959,6 +2010,68 @@
         if (res.ok) openCatsModal('owned');
       };
       document.getElementById('btnBackShop').onclick = () => openBagModal('prop');
+    }
+
+    // ============ 🔮 道具「性格口味魔法魔方」选猫施法弹窗 ============
+    function openMagicCubePickerModal(selectedId = null) {
+      const cubes = (game.inventory && game.inventory.tasteReset) || 0;
+      if (cubes < 1) {
+        showToast('背包里还没有「🔮 性格口味魔法魔方」，去商店「🎒 道具」买一个吧！');
+        return;
+      }
+      const activeId = selectedId || (game.cats[0] && game.cats[0].id);
+      const activeCat = game.cats.find((c) => c.id === activeId) || game.cats[0];
+      if (!activeCat) return;
+
+      const tMap = { love: '超爱❤️', neutral: '一般😋', dislike: '挑食💢' };
+      const ts = activeCat.tastes || {};
+      const curMbti = String(activeCat.mbti || 'INFP');
+      const flipMbti = (curMbti[0] === 'I' ? 'E' : 'I') + curMbti.slice(1);
+      const pickBtns = game.cats.map((c) => `
+        <button class="cat-pick-btn ${c.id === activeCat.id ? 'selected' : ''}" data-cubecat="${c.id}">
+          <span class="cat-dot" style="background:${c.palette.body}; border-color:${c.palette.stripe}"></span>
+          <span>${c.name} (${c.mbti})</span>
+        </button>
+      `).join('');
+
+      openModal('🔮 性格口味魔法魔方', `
+        <p class="modal-tip">当前持有魔方：<strong>${cubes}</strong> 个 · 选择目标猫咪（每次施法消耗 1 个）：</p>
+        <div class="cat-pick-grid" style="margin-bottom:8px">${pickBtns}</div>
+        <div class="card-list">
+          <div class="card-item">
+            <div class="card-left">
+              <div class="card-title">🍽️ 重置挑食口味（${activeCat.name}）</div>
+              <div class="card-sub">当前：虾 ${tMap[ts.shrimp] || '未知'} · 牛 ${tMap[ts.beef] || '未知'} · 奶 ${tMap[ts.milk] || '未知'} → 重新随机（75% 变超爱！）</div>
+            </div>
+            <button id="btnCubeTaste" class="mini-btn primary">重置口味</button>
+          </div>
+          <div class="card-item">
+            <div class="card-left">
+              <div class="card-title">🧠 性格温和微调（${curMbti} → ${flipMbti}）</div>
+              <div class="card-sub">${curMbti[0] === 'I' ? '把偏社恐内向的 I 型猫温和调成更爱粘人互动的 E 型猫！' : '把超级精力社牛的 E 型猫温和调成文静优雅的 I 型猫！'}</div>
+            </div>
+            <button id="btnCubeMbti" class="mini-btn gold-btn">微调性格</button>
+          </div>
+        </div>
+        <div style="margin-top:8px;display:flex;justify-content:flex-end">
+          <button id="btnCubeBack" class="mini-btn">返回背包</button>
+        </div>
+      `);
+
+      modalBody.querySelectorAll('[data-cubecat]').forEach((b) => {
+        b.onclick = () => openMagicCubePickerModal(b.dataset.cubecat);
+      });
+      document.getElementById('btnCubeTaste').onclick = () => {
+        const res = game.applyMagicCubeToCat(activeCat.id, 'taste');
+        showToast(res.msg);
+        if (res.ok) openBagModal('prop');
+      };
+      document.getElementById('btnCubeMbti').onclick = () => {
+        const res = game.applyMagicCubeToCat(activeCat.id, 'mbti');
+        showToast(res.msg);
+        if (res.ok) openBagModal('prop');
+      };
+      document.getElementById('btnCubeBack').onclick = () => openBagModal('prop');
     }
 
     // ============ 惊喜盲盒揭晓 & 领养当场唯一命名弹窗 ============
