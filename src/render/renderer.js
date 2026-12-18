@@ -5310,21 +5310,24 @@
       }
     }
 
-    /** 🔌 智能扫地机器人专属一对一充电底座家具（带充电触点 + 实时电量条 + 装修净空区虚线！） */
+    /** 🔌 V0.8.5 靠墙插电式扫地机专属充电基座（含墙面两孔/三孔电源插座 + 插头电源线 + 实时电量条 + 点击召回回充！） */
     drawRobotDock(game, t, pos = null, dockId = 'robotDock') {
       const vacList = (game.robotVacs && game.robotVacs.length > 0) ? game.robotVacs : (game.robotVac ? [game.robotVac] : []);
       const v = vacList.find((r) => r && r.dockUid === dockId) || vacList[0] || {};
-      const dx = Math.round(pos ? (pos.x + 8) : (v.dockX || 18));
-      const dy = Math.round(pos ? (pos.y + 8) : (v.dockY || 120));
+      const bx = Math.round(pos ? pos.x : ((v.dockX || 18) - 8));
+      const by = Math.round(pos ? pos.y : ((v.dockY || 106) - 8));
+      const dx = bx + 8;
+      const dy = by + 10;
       const bat = Math.max(0, Math.min(100, Number.isFinite(v.battery) ? v.battery : 100));
       const charging = v.mode === 'charging';
-      // 🛠️ 装修模式下画出四周回充净空区虚线框，提醒玩家周围别摆其他家具挡住机器人！
+
+      // 🛠️ 装修模式下画出靠墙两侧与前方回充净空区虚线框，提醒玩家前方和左右不要紧贴其他家具！
       if (game.editMode && pos) {
-        const cx = Math.round(pos.x) - 10;
-        const cy = Math.round(pos.y) - 6;
-        const cw = 36, ch = 30;
+        const cx = bx - 8;
+        const cy = by - 2;
+        const cw = 32, ch = 28;
         const ok = game.isRobotDockClear ? game.isRobotDockClear(pos.x, pos.y, dockId) : true;
-        const col = ok ? 'rgba(0, 245, 212, 0.72)' : 'rgba(255, 94, 126, 0.9)';
+        const col = ok ? 'rgba(0, 245, 212, 0.78)' : 'rgba(255, 94, 126, 0.92)';
         for (let i = 0; i < cw; i += 4) {
           this.px(cx + i, cy, 2, 1, col);
           this.px(cx + i, cy + ch, 2, 1, col);
@@ -5334,21 +5337,43 @@
           this.px(cx + cw, cy + j, 1, 2, col);
         }
       }
-      // 底座底盘与立式贴墙背板
-      this.px(dx - 8, dy - 1, 16, 4, '#2b2d42');
-      this.px(dx - 6, dy - 8, 12, 8, '#343a40');
-      this.px(dx - 5, dy - 7, 10, 6, '#495057');
-      // 银色金属充电触片
-      this.px(dx - 3, dy - 1, 2, 1, '#ffd166');
-      this.px(dx + 1, dy - 1, 2, 1, '#ffd166');
-      // 顶部状态呼吸灯（充电中绿闪 / 满电青绿 / 卡住红闪 / 工作中蓝）
+
+      // === 1. 墙面电源插座（86型标准白面板 + 两孔插槽 + 通电指示红/绿微灯 + 黑色插头与弯折电源线！） ===
+      const sx = dx - 4;
+      const sy = by - 11;
+      // 面板阴影与白色外壳
+      this.px(sx - 1, sy + 1, 10, 7, 'rgba(35,18,10,0.16)');
+      this.px(sx, sy, 8, 7, '#f8f9fa');
+      this.px(sx, sy, 8, 1, '#ffffff');
+      this.px(sx, sy + 6, 8, 1, '#ced4da');
+      this.px(sx + 7, sy, 1, 7, '#dee2e6');
+      // 面板上半部两孔插槽 + 通电指示微灯
+      this.px(sx + 2, sy + 1, 1, 2, '#2b2d42');
+      this.px(sx + 5, sy + 1, 1, 2, '#2b2d42');
+      this.px(sx + 6, sy + 1, 1, 1, charging ? '#52b788' : '#e63946');
+      // 下半部已插紧的黑色电源插头 + 向下垂入基座背板的电源线！
+      this.px(sx + 2, sy + 4, 4, 3, '#2b2d42');
+      this.px(sx + 3, sy + 4, 2, 1, '#495057');
+      this.px(dx - 1, sy + 7, 2, 3, '#212529');
+      this.px(dx, sy + 9, 1, 3, '#2b2d42');
+
+      // === 2. 靠墙立式基座本体 + 贴地回充坡道底盘 ===
+      this.px(dx - 8, dy, 16, 4, '#2b2d42');
+      this.px(dx - 7, dy + 1, 14, 2, '#3d405b');
+      this.px(dx - 6, dy - 8, 12, 9, '#343a40');
+      this.px(dx - 5, dy - 7, 10, 7, '#495057');
+      // 顶部圆角高光与底部金色充电触片
+      this.px(dx - 5, dy - 8, 10, 1, '#6c757d');
+      this.px(dx - 3, dy, 2, 1, '#ffd166');
+      this.px(dx + 1, dy, 2, 1, '#ffd166');
+
+      // === 3. 顶部呼吸状态灯 + 实时电量槽 ===
       const led = v.mode === 'stuck'
         ? (Math.floor(t * 7) % 2 === 0 ? '#ff5e7e' : '#ffd166')
         : charging
           ? (Math.floor(t * 4) % 2 === 0 ? '#52b788' : '#b7e4c7')
-          : (v.mode === 'docked' ? '#72efdd' : '#48cae4');
+          : (v.mode === 'returning' ? '#ffd166' : (v.mode === 'docked' ? '#72efdd' : '#48cae4'));
       this.px(dx - 1, dy - 6, 2, 1, led);
-      // 迷你电量槽（8px 宽，按真实电量实时亮起！）
       this.px(dx - 4, dy - 4, 8, 2, '#1b1d24');
       const fillW = Math.max(1, Math.round((bat / 100) * 8));
       const barCol = bat <= 20 ? '#ff5e7e' : (bat <= 50 ? '#ffd166' : '#52b788');
@@ -5586,7 +5611,7 @@
           });
         } else if (f.kind === 'robotDock') {
           const dkId = f.id;
-          queue.push({ sortY: f.y + 9, z: 0, draw: () => this.drawRobotDock(game, t, pos, dkId) });
+          queue.push({ sortY: f.y + 12, z: 0, draw: () => this.drawRobotDock(game, t, pos, dkId) });
         } else if (f.kind === 'catTent') {
           const tentSpotId = f.isExtra ? `${f.id}_tent` : 'base_catTent_tent';
           queue.push({ sortY: f.y + 17, z: 0, draw: () => this.drawCatTent(pos) });

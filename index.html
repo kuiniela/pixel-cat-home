@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>像素猫窝 PixelCatHome · V0.8.4</title>
+  <title>像素猫窝 PixelCatHome · V0.8.5</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     body {
@@ -379,6 +379,12 @@
       border-color: #72efdd;
       background: #2b5954;
     }
+    .cat-pick-btn.clear-flash,
+    #btnFeedClearAll:active {
+      border-color: #60a5fa;
+      background: #2563eb;
+      color: #ffffff;
+    }
 
     /* 轻提示 Toast（位于快捷梳毛按钮下方，避免重叠） */
     .toast {
@@ -487,6 +493,9 @@
       overflow: hidden;
       box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
     }
+    .modal-card.modal-fixed-h {
+      height: 82%;
+    }
     .modal-head {
       padding: 12px 14px;
       background: #442d24;
@@ -508,9 +517,11 @@
     .modal-body {
       padding: 12px;
       overflow-y: auto;
+      scrollbar-gutter: stable;
       display: flex;
       flex-direction: column;
       gap: 10px;
+      flex: 1;
     }
     .modal-tip {
       font-size: 12px;
@@ -806,17 +817,24 @@
       border: 1px solid #261813;
     }
 
-    /* V0.7.0 商店多栏标签 + 子分类胶囊 + 顶部金色镇店精选卡片 */
+    /* V0.7.0~V0.8.5 商店多栏固定等宽网格标签（切换「隐藏猫」等任何标签顶部绝不跳动/错行！） */
     .shop-tab-bar {
-      display: flex;
-      flex-wrap: wrap;
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
       gap: 5px;
+      flex-shrink: 0;
+    }
+    .shop-tab-bar.bag-tabs {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
     }
     .shop-tab-bar .tab-btn {
-      flex: 1 1 auto;
-      padding: 6px 7px;
+      width: 100%;
+      padding: 6px 2px;
       font-size: 11px;
       white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-align: center;
     }
     .subcat-bar {
       display: flex;

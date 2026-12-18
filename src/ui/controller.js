@@ -781,7 +781,7 @@
     if (vetStatusChip) vetStatusChip.onclick = () => openHospitalModal();
 
     // 底部 5 大高频操作（喂食 / 铲屎 / 梳毛 / 逗猫 / 猫舍） + 左侧抽屉入口
-    btnFeed.onclick = () => openFeedModal('all');
+    btnFeed.onclick = () => openFeedModal([]);
     btnScoop.onclick = () => {
       if (game.poops.length > 0) {
         game.scoopPoop();
@@ -789,9 +789,10 @@
         openLitterModal();
       }
     };
-    game.onOpenFeedModal = () => openFeedModal('all');
+    game.onOpenFeedModal = () => openFeedModal([]);
     game.onOpenLitterModal = openLitterModal;
     game.onOpenShopTab = (tab) => openShopModal(tab);
+    game.onKittensBorn = (mom, babies) => openNewbornNamingModal(mom, babies);
     if (btnWindowAirQuick) btnWindowAirQuick.onclick = () => game.toggleWindow();
     btnWand.onclick = () => openPlayModal();
     btnWork.onclick = () => openWorkModal();
@@ -960,9 +961,13 @@
           const dewMin = Math.ceil((c.dewormTimer || 0) / 60);
           const chkMin = Math.ceil((c.checkupBuff || 0) / 60);
           const doses = Number.isFinite(c.vaccineDoses) ? c.vaccineDoses : (c.vaccinated ? 3 : 0);
+          const vacCd = game.getVaccineCooldownRemaining ? game.getVaccineCooldownRemaining(c) : 0;
+          const vacCdText = vacCd > 0 ? `${Math.floor(vacCd / 60)}分${String(vacCd % 60).padStart(2, '0')}秒` : '';
+          const recSec = Math.ceil(c.postMedicalTimer || 0);
           const tags = [
             c.isBaby ? '<span class="baby-tag">🍼 娇弱奶猫</span>' : '',
             doses >= 3 ? '<span class="vet-pill-tag">💉 3/3全免疫</span>' : (doses > 0 ? `<span class="vet-pill-tag">💉 已打${doses}/3针</span>` : '<span class="card-sub" style="color:#f4a261">未打疫苗</span>'),
+            recSec > 0 ? `<span class="preg-tag">💤 ${c.postMedicalReason === 'vaccine' ? '疫苗后嗜睡' : '出院静养'}${recSec}s</span>` : '',
             dewMin > 0 ? `<span class="vet-pill-tag">🐛 驱虫余${dewMin}分</span>` : '',
             chkMin > 0 ? `<span class="vet-pill-tag">🩺 免疫盾${chkMin}分</span>` : '',
           ].filter(Boolean).join(' ');
@@ -974,26 +979,38 @@
                   ${game.getDisplayName(c)}
                   ${tags}
                 </div>
-                <div class="card-sub">${game.formatCatAge ? game.formatCatAge(c) : ''} · 体重 ${(c.weight || 4.2).toFixed(1)}kg · ${c.sick ? sickLabel(c.sick) : '💚 健康'}</div>
+                <div class="card-sub">${game.formatCatAge ? game.formatCatAge(c) : ''} · 体重 ${(c.weight || 4.2).toFixed(1)}kg · ${c.sick ? sickLabel(c.sick) : (recSec > 0 ? '💤 医疗休养(嗜睡/胃口淡)' : '💚 健康')}</div>
               </div>
               <div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end">
                 <button class="mini-btn primary" data-hosp-checkup="${c.id}">🩺 体检 💰${chkPrice}</button>
                 <button class="mini-btn ad-btn" data-hosp-deworm="${c.id}">🐛 驱虫 💰${dewPrice}</button>
                 ${doses >= 3
                   ? '<span class="owned-tag">💉 3/3 已满</span>'
-                  : `<button class="mini-btn gold-btn" data-hosp-vaccine="${c.id}">💉 第${doses + 1}针 💰${vacPrice}</button>`}
+                  : (vacCd > 0
+                    ? `<button class="mini-btn" disabled style="opacity:0.65" title="猫三联每针临床建议间隔 21~28 天（游戏内间隔 5 分钟）">⏳ 第${doses + 1}针 ${vacCdText}</button>`
+                    : `<button class="mini-btn gold-btn" data-hosp-vaccine="${c.id}">💉 第${doses + 1}针 💰${vacPrice}</button>`)}
               </div>
             </div>
           `;
         }).join('');
         bodyHtml = `
-          <p class="modal-tip">🩺 <strong>全面体检</strong>：出具报告并获 10 分钟免疫护盾(-75%生病)；🐛 <strong>体内外驱虫</strong>：20 分钟防虫护盾；💉 <strong>猫三联疫苗</strong>：永久增强抗寒抗病力！</p>
+          <p class="modal-tip">🩺 <strong>全面体检</strong>：10 分钟免疫盾(-75%生病)；🐛 <strong>驱虫</strong>：20 分钟防虫盾；💉 <strong>猫三联疫苗</strong>：共 3 针，按临床标准每针之间需间隔免疫建立期（现实 21~28 天 / 游戏内 5 分钟，不可连打！），打针或出院后一小段时间猫咪会更嗜睡、胃口偏淡~</p>
           ${reportHtml}
           <div class="card-list">${listHtml || '<div class="card-item"><div class="card-title">当前没有在家的猫猫~</div></div>'}</div>
         `;
       } else {
         const neuPrice = svcs.neuter ? svcs.neuter.price : 60;
-        const listHtml = activeCats.map((c) => {
+        // ✂️ V0.8.5 科学绝育严格排序：先展示可以绝育的 → 暂不可(孕/病) → 未成年 → 隐藏款 → 已绝育
+        const getNeuterRank = (c) => {
+          const isHidden = game.isHiddenCat && game.isHiddenCat(c);
+          if (isHidden) return 3;
+          if (c.neutered) return 4;
+          if (c.isBaby || c.ageStage === 'kitten') return 2;
+          if (c.pregnant || c.sick) return 1;
+          return 0;
+        };
+        const sortedNeuterCats = activeCats.slice().sort((a, b) => getNeuterRank(a) - getNeuterRank(b));
+        const listHtml = sortedNeuterCats.map((c) => {
           const isHidden = game.isHiddenCat && game.isHiddenCat(c);
           let statusHtml = '';
           let canDo = false;
@@ -1025,7 +1042,7 @@
         `;
       }
 
-      openModal('🏥 像素宠物医院', tabsHtml + bodyHtml);
+      openModal('🏥 像素宠物医院', tabsHtml + bodyHtml, { fixedHeight: true });
 
       modalBody.querySelectorAll('[data-hosp-tab]').forEach((b) => {
         b.onclick = () => openHospitalModal(b.dataset.hospTab);
@@ -1133,7 +1150,7 @@
       modalBody.querySelectorAll('[data-cal-go]').forEach((b) => {
         b.onclick = () => {
           const to = b.dataset.calGo;
-          if (to === 'feed') openFeedModal('all');
+          if (to === 'feed') openFeedModal([]);
           else if (to === 'hosp_care') openHospitalModal('care');
           else if (to === 'hosp_clinic') openHospitalModal('clinic');
         };
@@ -1141,10 +1158,12 @@
     }
 
     // 弹窗控制
-    function openModal(title, html) {
+    function openModal(title, html, opts = {}) {
       game.toggleWandMode(false);
       modalTitle.textContent = title;
       modalBody.innerHTML = html;
+      const modalCard = modalOverlay.querySelector('.modal-card');
+      if (modalCard) modalCard.classList.toggle('modal-fixed-h', Boolean(opts && opts.fixedHeight));
       modalOverlay.classList.add('open');
       Audio.click();
     }
@@ -1157,12 +1176,14 @@
       if (e.target === modalOverlay) closeModal();
     });
 
-    // ============ 🥣 喂食弹窗（猫粮碗 / 400g自动喂食器 / 400ml饮水机 + 多选小猫 + 背包零食投喂！） ============
-    function openFeedModal(selectedIds = 'all') {
+    // ============ 🥣 喂食弹窗（默认 0 只选中，选中不加勾，清空仅点击瞬间变蓝后立即恢复默认底色！） ============
+    function openFeedModal(selectedIds = [], flashClear = false) {
       const eligibleCats = game.cats.filter((c) => c.state !== 'at_vet' && c.state !== 'escaped' && c.state !== 'stress' && c.state !== 'fight');
       let selSet;
-      if (selectedIds === 'all' || selectedIds == null) {
+      if (selectedIds === 'all') {
         selSet = new Set(eligibleCats.map((c) => c.id));
+      } else if (selectedIds == null) {
+        selSet = new Set();
       } else if (Array.isArray(selectedIds)) {
         selSet = new Set(selectedIds.filter((id) => eligibleCats.some((c) => c.id === id)));
       } else if (selectedIds instanceof Set) {
@@ -1190,8 +1211,8 @@
         : (litBags > 0 ? `倒背包1袋 (余${litBags})` : `买并倒满 💰${C.LITTER_BAG_PRICE || 24}`);
 
       const targetBtns = `
-        <button class="cat-pick-btn ${allSelected ? 'selected' : ''}" id="btnFeedSelectAll">✅ 全选 (${eligibleCats.length})</button>
-        <button class="cat-pick-btn ${selCount === 0 ? 'selected' : ''}" id="btnFeedClearAll">清空</button>
+        <button class="cat-pick-btn ${allSelected ? 'selected' : ''}" id="btnFeedSelectAll">全选 (${eligibleCats.length})</button>
+        <button class="cat-pick-btn" id="btnFeedClearAll">清空</button>
         ${game.cats.map((c) => {
           const disabled = c.state === 'at_vet' || c.state === 'escaped' || c.state === 'stress' || c.state === 'fight';
           const isSel = selSet.has(c.id);
@@ -1199,7 +1220,7 @@
           return `
             <button class="cat-pick-btn ${isSel ? 'selected' : ''}" data-feedcat="${c.id}" ${disabled ? 'disabled style="opacity:0.45"' : ''}>
               <span class="cat-dot" style="background:${c.palette.body}; border-color:${c.palette.stripe}"></span>
-              <span>${isSel ? '✓ ' : ''}${tag}${c.name}</span>
+              <span>${tag}${c.name}</span>
             </button>
           `;
         }).join('')}
@@ -1309,7 +1330,13 @@
       const btnAll = document.getElementById('btnFeedSelectAll');
       if (btnAll) btnAll.onclick = () => openFeedModal(eligibleCats.map((c) => c.id));
       const btnClr = document.getElementById('btnFeedClearAll');
-      if (btnClr) btnClr.onclick = () => openFeedModal([]);
+      if (btnClr) {
+        if (flashClear) {
+          btnClr.classList.add('clear-flash');
+          setTimeout(() => { btnClr.classList.remove('clear-flash'); }, 220);
+        }
+        btnClr.onclick = () => openFeedModal([], true);
+      }
 
       modalBody.querySelectorAll('[data-feedcat]').forEach((b) => {
         b.onclick = () => {
@@ -1853,7 +1880,7 @@
       }
 
       const tabs = `
-        <div class="shop-tab-bar" style="margin-bottom:8px">
+        <div class="shop-tab-bar bag-tabs" style="margin-bottom:8px">
           <button class="tab-btn ${tab === 'furniture' ? 'active' : ''}" data-bag-tab="furniture">🏠 家具</button>
           <button class="tab-btn ${tab === 'food' ? 'active' : ''}" data-bag-tab="food">🍖 零食</button>
           <button class="tab-btn ${tab === 'toy' ? 'active' : ''}" data-bag-tab="toy">🧸 玩具</button>
@@ -1864,7 +1891,7 @@
         </div>
       `;
 
-      openModal('🎒 我的像素背包', tabs + content);
+      openModal('🎒 我的像素背包', tabs + content, { fixedHeight: true });
 
       modalBody.querySelectorAll('[data-bag-tab]').forEach((b) => {
         b.onclick = () => openBagModal(b.dataset.bagTab);
@@ -1931,7 +1958,7 @@
         openBagModal('prop');
       };
       modalBody.querySelectorAll('[data-bag-gofeed]').forEach((b) => {
-        b.onclick = () => openFeedModal('all');
+        b.onclick = () => openFeedModal([]);
       });
       const bRen = document.getElementById('btnBagRenameCard');
       if (bRen) bRen.onclick = () => openRenameCardPickerModal();
@@ -2343,7 +2370,7 @@
             ? repairTabHtml
             : `<p class="modal-tip">余额：💰 ${Math.floor(game.coins)} 猫币 · 🐟 ${Math.floor(game.goldFish)} 金鱼干 · 购买后均存入 🎒 背包使用</p>${furnSubcatBar}${renderCatalog(tab)}`;
 
-      openModal('🛍️ 像素猫窝商店', tabs + bodyHtml);
+      openModal('🛍️ 像素猫窝商店', tabs + bodyHtml, { fixedHeight: true });
 
       modalBody.querySelectorAll('canvas[data-icon]').forEach((cv) => {
         PixelCat.PixelRenderer.drawShopIcon(cv, cv.dataset.icon);
@@ -2460,6 +2487,95 @@
         if (res.ok) openCatsModal('owned');
       };
       document.getElementById('btnBackShop').onclick = () => openBagModal('prop');
+    }
+
+    // ============ 🍼 V0.8.5 新生小奶猫免费起名弹窗（生娃落地自动弹出，支持每只小猫自定义或随机骰子起名！） ============
+    function openNewbornNamingModal(mom, babies) {
+      const list = Array.isArray(babies) ? babies.filter(Boolean) : [];
+      if (list.length === 0) return;
+      const momName = (mom && mom.name) ? mom.name : '猫妈妈';
+      const inheritLabel = (t) => (t === 'father' ? '全像爸爸' : (t === 'mother' ? '全像妈妈' : '双亲混色'));
+      const cutePool = ['奶团', '糯米', '汤圆', '布丁', '泡芙', '麻薯', '糖豆', '芋圆', '可颂', '奶盖', '团子', '雪球', '豆包', '奶昔', '桃桃', '椰椰', '米糕', '小橘', '点点', '绵绵'];
+
+      const rowsHtml = list.map((b, idx) => `
+        <div class="card-item" style="flex-direction:column;align-items:stretch;gap:7px">
+          <div style="display:flex;align-items:center;gap:8px">
+            <canvas class="cat-avatar-canvas" width="32" height="32" data-baby-portrait="${b.id}"></canvas>
+            <div style="flex:1;min-width:0">
+              <div class="card-title">
+                <span class="cat-dot" style="background:${b.palette.body};border-color:${b.palette.stripe}"></span>
+                第 ${idx + 1} 只小奶猫
+                <span class="gender-tag ${b.gender !== 'female' ? 'male' : 'female'}">${b.gender !== 'female' ? '♂' : '♀'}</span>
+                ${b.oddEyes ? '<span class="preg-tag">👁️ 稀有异瞳</span>' : ''}
+              </div>
+              <div class="card-sub">${b.breed} · ${b.mbti} · 基因：${inheritLabel(b.inheritType)}</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center">
+            <input class="name-input" data-baby-name-input="${b.id}" maxlength="8" value="${b.name}" placeholder="输入 1~8 字可爱名字" style="flex:1;margin:0" />
+            <button class="mini-btn" data-baby-rand="${b.id}" type="button">🎲 随机</button>
+          </div>
+        </div>
+      `).join('');
+
+      openModal('🍼 喜迎新生小奶猫 · 免费起名', `
+        <p class="modal-tip">🎉 恭喜！<strong>${momName}</strong> 平安生下了 <strong>${list.length}</strong> 只可爱小奶猫！快给小宝贝起个专属名字吧（如果不急，之后也能在「🐾 猫舍」免费改一次哦~）：</p>
+        <div class="card-list">${rowsHtml}</div>
+        <div class="reward-actions" style="margin-top:8px">
+          <button id="btnConfirmBabyNames" class="mini-btn gold-btn">✨ 确认命名</button>
+          <button id="btnSkipBabyNames" class="mini-btn">先用乳名，稍后再起</button>
+        </div>
+      `);
+
+      modalBody.querySelectorAll('canvas[data-baby-portrait]').forEach((cv) => {
+        const b = game.cats.find((x) => x.id === cv.dataset.babyPortrait);
+        if (b) drawCatPortraitOnCanvas(cv, b);
+      });
+      modalBody.querySelectorAll('[data-baby-rand]').forEach((btn) => {
+        btn.onclick = () => {
+          const inp = modalBody.querySelector(`[data-baby-name-input="${btn.dataset.babyRand}"]`);
+          if (!inp) return;
+          const used = new Set(game.cats.map((c) => c.name));
+          modalBody.querySelectorAll('[data-baby-name-input]').forEach((el) => used.add(el.value.trim()));
+          const avail = cutePool.filter((n) => !used.has(n));
+          const pickName = avail.length > 0 ? avail[Math.floor(Math.random() * avail.length)] : `小奶${Math.floor(Math.random() * 90 + 10)}`;
+          inp.value = pickName;
+          Audio.click();
+        };
+      });
+      const btnOk = document.getElementById('btnConfirmBabyNames');
+      if (btnOk) {
+        btnOk.onclick = () => {
+          const inputs = Array.from(modalBody.querySelectorAll('[data-baby-name-input]'));
+          const seen = new Set();
+          for (const inp of inputs) {
+            const val = String(inp.value || '').trim().slice(0, 8);
+            if (!val) {
+              showToast('每只小猫的名字都不能为空哦~');
+              inp.focus();
+              return;
+            }
+            if (seen.has(val)) {
+              showToast(`两只小猫不能重名「${val}」哦，各起一个专属名字吧！`);
+              inp.focus();
+              return;
+            }
+            seen.add(val);
+          }
+          for (const inp of inputs) {
+            const cid = inp.dataset.babyNameInput;
+            const res = game.renameBabyKitten(cid, inp.value);
+            if (!res.ok) {
+              showToast(res.reason || '命名失败');
+              inp.focus();
+              return;
+            }
+          }
+          closeModal();
+        };
+      }
+      const btnSkip = document.getElementById('btnSkipBabyNames');
+      if (btnSkip) btnSkip.onclick = () => closeModal();
     }
 
     // ============ 🔮 道具「性格口味魔法魔方」选猫施法弹窗 ============
@@ -2654,8 +2770,15 @@
         const bdayText = game.formatCatBirthday ? game.formatCatBirthday(c) : '神秘日期';
         const isBdayToday = game.isCatBirthdayToday ? game.isCatBirthdayToday(c) : false;
         const bdayBadge = isBdayToday ? `<span class="preg-tag">🎉 今天过生日!</span>` : '';
+        const recSec = Math.ceil(c.postMedicalTimer || 0);
+        const recoveryLine = recSec > 0
+          ? `<div class="cat-trait" style="color:#ffd166">💤 ${c.postMedicalReason === 'vaccine' ? '疫苗接种后正常免疫休养中' : '刚出院静养恢复中'}（余 ${recSec}s）：会比较嗜睡、暂时胃口偏淡，可用罐头/猫条/羊奶温柔诱食哦~</div>`
+          : '';
+        const freeNameBtn = c.freeNamePending
+          ? `<div style="margin-top:6px;display:flex;justify-content:flex-end"><button class="mini-btn gold-btn" data-name-baby="${c.id}">✏️ 给新生小猫起名 (免费)</button></div>`
+          : '';
         const lineageLine = `<div class="cat-trait" style="color:#ffb3c6">📜 来源：${originText}</div>
-          <div class="cat-trait" style="color:#a8f0e4">🎂 生日：${bdayText} ${isBdayToday ? '（快去商店买🎂宠物肉泥蛋糕给它庆生吧！）' : '（商店可买🎂宠物肉泥蛋糕投喂~）'}</div>`;
+          <div class="cat-trait" style="color:#a8f0e4">🎂 生日：${bdayText} ${isBdayToday ? '（快去商店买🎂宠物肉泥蛋糕给它庆生吧！）' : '（商店可买🎂宠物肉泥蛋糕投喂~）'}</div>${recoveryLine}${freeNameBtn}`;
         const babyTrainHtml = c.isBaby ? `
           <div style="margin-top:6px;padding:7px 9px;border-radius:9px;background:#36231c;border:1px solid #6b4c3e;display:flex;flex-direction:column;gap:4px">
             <div style="font-size:11px;font-weight:800;color:#ffd166">🍼 小奶猫成长课堂（由猫妈妈亲自教学）</div>
@@ -2959,7 +3082,7 @@
       `;
 
       const content = tab === 'owned' ? ownedHtml : tab === 'breed' ? breedHtml : tab === 'adopt' ? adoptHtml : toolsHtml;
-      openModal('🐾 我的像素猫舍', tabs + content);
+      openModal('🐾 我的像素猫舍', tabs + content, { fixedHeight: true });
 
       // 渲染每一只猫咪的实时高清像素肖像（带当前真实品种/服装/老大皇冠！）
       modalBody.querySelectorAll('canvas[data-cat-portrait]').forEach((cv) => {
@@ -2968,6 +3091,15 @@
       });
       modalBody.querySelectorAll('[data-open-cat]').forEach((b) => {
         b.onclick = () => openCatsModal('owned', b.dataset.openCat);
+      });
+      modalBody.querySelectorAll('[data-name-baby]').forEach((b) => {
+        b.onclick = () => {
+          const baby = game.cats.find((x) => x.id === b.dataset.nameBaby);
+          if (baby) {
+            const mom = game.cats.find((x) => x.id === baby.motherId) || { name: baby.motherName || '猫妈妈' };
+            openNewbornNamingModal(mom, [baby]);
+          }
+        };
       });
       modalBody.querySelectorAll('[data-rescue-cat]').forEach((b) => {
         b.onclick = () => { if (game.rescueEscapedCat(b.dataset.rescueCat)) openCatsModal('owned'); };
