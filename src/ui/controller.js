@@ -1585,6 +1585,27 @@
         `
         : ownedSnacks.map((s) => {
             const stock = (game.inventory && game.inventory[s.invKey]) || 0;
+            const isStrip = s.invKey === 'catStrip';
+            if (isStrip) {
+              const noCat = eligibleCats.length === 0;
+              const disabled = noCat || stock < 1;
+              const pickedName = selCount === 1
+                ? (() => {
+                    const c = eligibleCats.find((x) => selSet.has(x.id));
+                    return c ? c.name : '';
+                  })()
+                : '';
+              const btnLabel = noCat ? '暂无可用猫' : (pickedName ? `🍡 亲喂 ${pickedName}` : '🍡 去亲喂猫条');
+              return `
+                <div class="card-item" style="border-color:rgba(255,209,102,0.5);background:rgba(255,209,102,0.07)">
+                  <div class="card-left">
+                    <div class="card-title">${s.icon} ${s.name} <span class="owned-tag">余 ${stock} 份</span></div>
+                    <div class="card-sub">${s.desc}（支持近景撕袋手喂互动，S 级双倍好感！）</div>
+                  </div>
+                  <button class="mini-btn ${disabled ? '' : 'gold-btn'}" data-feedsnack="catStrip" ${disabled ? 'disabled' : ''}>${btnLabel}</button>
+                </div>
+              `;
+            }
             const notEnough = selCount === 0 || stock < selCount;
             const btnLabel = selCount === 0
               ? '请先选猫'
@@ -1697,7 +1718,17 @@
       });
       modalBody.querySelectorAll('[data-feedsnack]').forEach((b) => {
         b.onclick = () => {
-          if (game.feedSnackToCats(b.dataset.feedsnack, Array.from(selSet))) closeModal();
+          const key = b.dataset.feedsnack;
+          if (key === 'catStrip' && careStage) {
+            const pickedIds = Array.from(selSet);
+            const targetId = pickedIds[0]
+              || (eligibleCats.some((c) => c.id === game.selectedCatId) ? game.selectedCatId : (eligibleCats[0] && eligibleCats[0].id));
+            if (!targetId) return;
+            closeModal();
+            careStage.open(targetId, 'strip');
+            return;
+          }
+          if (game.feedSnackToCats(key, Array.from(selSet))) closeModal();
         };
       });
       const btnShopEmpty = document.getElementById('btnFeedGoShopEmpty');

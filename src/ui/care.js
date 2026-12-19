@@ -121,6 +121,7 @@
     const elTabs = document.getElementById('careTabs');
     const elMeters = document.getElementById('careMeters');
     const elZonePill = document.getElementById('careZonePill');
+    const elFxLayer = document.getElementById('careFxLayer');
     const elResultCard = document.getElementById('careResultCard');
     const elBottomBar = document.getElementById('careBottomBar');
 
@@ -245,8 +246,24 @@
       state.particles.push({ x, y, vx, vy, color, size, life, maxLife: life, kind });
     }
 
+    function clearFloaters() {
+      state.floaters = [];
+      if (elFxLayer) elFxLayer.innerHTML = '';
+    }
+
     function spawnFloater(x, y, text, color = '#ffe6a7') {
-      state.floaters.push({ x, y, text, color, life: 1.05, maxLife: 1.05 });
+      if (!elFxLayer) return;
+      const pctX = clamp((x / W) * 100, 20, 80);
+      const pctY = clamp((y / H) * 100, 22, 80);
+      const el = document.createElement('div');
+      el.className = 'care-floater';
+      el.textContent = text;
+      el.style.color = color;
+      el.style.left = `${pctX.toFixed(1)}%`;
+      el.style.top = `${pctY.toFixed(1)}%`;
+      el.style.opacity = '1';
+      elFxLayer.appendChild(el);
+      state.floaters.push({ el, pctX, pctY, life: 1.15, maxLife: 1.15 });
     }
 
     function resetPetRound(cat) {
@@ -266,7 +283,7 @@
       p.qualityAcc = 1.0;
       p.happyPulse = 0;
       state.particles = [];
-      state.floaters = [];
+      clearFloaters();
       hideResultCard();
     }
 
@@ -310,7 +327,7 @@
       s.pawBatTimer = 0;
       s.finished = false;
       state.particles = [];
-      state.floaters = [];
+      clearFloaters();
       hideResultCard();
     }
 
@@ -862,9 +879,15 @@
       }
       for (let i = state.floaters.length - 1; i >= 0; i--) {
         const fl = state.floaters[i];
-        fl.y -= 9 * dt;
+        fl.pctY = Math.max(15, fl.pctY - 12 * dt);
         fl.life -= dt;
-        if (fl.life <= 0) state.floaters.splice(i, 1);
+        if (fl.life <= 0) {
+          if (fl.el && fl.el.parentNode) fl.el.parentNode.removeChild(fl.el);
+          state.floaters.splice(i, 1);
+        } else if (fl.el) {
+          fl.el.style.top = `${fl.pctY.toFixed(1)}%`;
+          fl.el.style.opacity = clamp(fl.life / (fl.maxLife * 0.45), 0, 1).toFixed(2);
+        }
       }
 
       const cat = getCat();
@@ -2023,7 +2046,7 @@
         drawPetHand();
       }
 
-      // 像素粒子（爱心/星星）
+      // 像素粒子（爱心/星星；高清飘字由独立 DOM 层 #careFxLayer 渲染，避免被 56×56 放大糊掉！）
       for (let i = 0; i < state.particles.length; i++) {
         const pt = state.particles[i];
         if (pt.kind === 'heart') {
@@ -2032,19 +2055,6 @@
           px(pt.x, pt.y, pt.size, pt.size, pt.color);
         }
       }
-
-      // 轻巧飘字
-      ctx.font = 'bold 6px sans-serif';
-      ctx.textAlign = 'center';
-      for (let i = 0; i < state.floaters.length; i++) {
-        const fl = state.floaters[i];
-        ctx.globalAlpha = clamp(fl.life / fl.maxLife, 0, 1);
-        ctx.fillStyle = '#1a1412';
-        ctx.fillText(fl.text, Math.round(fl.x) + 1, Math.round(fl.y) + 1);
-        ctx.fillStyle = fl.color;
-        ctx.fillText(fl.text, Math.round(fl.x), Math.round(fl.y));
-      }
-      ctx.globalAlpha = 1;
       ctx.restore();
     }
 
@@ -2061,6 +2071,7 @@
       const valid = ['pet', 'strip', 'nail', 'bath'];
       state.tab = valid.includes(tabKey) ? tabKey : 'pet';
       const cat = getCat();
+      clearFloaters();
       if (state.tab === 'pet' && cat) resetPetRound(cat);
       else if (state.tab === 'strip') resetStripRound();
       else hideResultCard();
@@ -2112,6 +2123,7 @@
         state.rafId = null;
       }
       overlay.classList.remove('show');
+      clearFloaters();
       hideResultCard();
       if (Audio.drawerToggle) Audio.drawerToggle(false);
       onRefreshUI();
