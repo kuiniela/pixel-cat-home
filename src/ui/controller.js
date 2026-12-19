@@ -301,15 +301,21 @@
         btnAirConQuick.classList.toggle('hot', rawMode === 'heat' || (rawMode === 'auto' && effMode === 'heat'));
       }
 
-      // 点击撸猫后展示 6 秒可交互 MBTI 名片（右侧直达「🤲 抱过来 / 💗 去摸摸 / ✂️ 去剪指甲 / 🛁 去洗澡 / 💧 去吹干」！）
+      // 点击撸猫后展示 6 秒可交互 MBTI 名片（右侧依次排开 🖐️ / 🍡 / ✂️ / 🛁(💧) 单 emoji 护理直达按钮！）
       const inspected = game.inspectTimer > 0 && game.cats.find((c) => c.id === game.selectedCatId);
       if (inspected && !(careStage && careStage.isOpen())) {
         const st = C.STATE_LABELS[inspected.state] || inspected.state;
         const shownName = game.getDisplayName(inspected);
         const ageStr = game.formatCatAge ? game.formatCatAge(inspected) : '2岁 (成年)';
-        const careNeed = game.getCatCareNeed ? game.getCatCareNeed(inspected) : { btnText: '🤲 抱过来', tab: 'pet', urgent: false };
         const canCare = inspected.state !== 'at_vet' && inspected.state !== 'escaped';
-        const cardKey = `${inspected.id}|${st}|${Math.round(inspected.affection)}|${careNeed.btnText}|${careNeed.urgent}|${canCare}`;
+        const careCfg = C.CARE || {};
+        const urgPet = Boolean(inspected.wantPetActive);
+        const urgTrim = (inspected.clawLength || 0) >= (careCfg.CLAW_LONG_THRESHOLD || 75);
+        const urgDry = (inspected.wetness || 0) >= (careCfg.WET_DRY_THRESHOLD || 35);
+        const urgBath = !urgDry && (inspected.dirtiness || 0) >= (careCfg.DIRT_BATH_THRESHOLD || 60);
+        const bathEmoji = urgDry ? '💧' : '🛁';
+        const bathTitle = urgDry ? '去吹干毛毛' : '去洗澡吹干';
+        const cardKey = `${inspected.id}|${st}|${Math.round(inspected.affection)}|${urgPet?1:0}${urgTrim?1:0}${urgDry?1:0}${urgBath?1:0}|${canCare}`;
         if (cardKey !== lastMiniCardKey) {
           lastMiniCardKey = cardKey;
           catMiniCard.innerHTML = `
@@ -321,7 +327,14 @@
               </div>
               <div class="cat-mini-quote">“${inspected.mbtiInfo.quote}” · 好感 ♥${Math.round(inspected.affection)}</div>
             </div>
-            ${canCare ? `<button class="cat-mini-care-btn ${careNeed.urgent ? 'urgent' : ''}" data-open-care-cat="${inspected.id}" data-open-care-tab="${careNeed.tab}">${careNeed.btnText}</button>` : ''}
+            ${canCare ? `
+              <div class="cat-mini-care-bar">
+                <button class="cat-mini-care-btn ${urgPet ? 'urgent' : ''}" data-open-care-cat="${inspected.id}" data-open-care-tab="pet" title="深度撸猫">${urgPet ? '💗' : '🖐️'}</button>
+                <button class="cat-mini-care-btn" data-open-care-cat="${inspected.id}" data-open-care-tab="strip" title="手喂猫条">🍡</button>
+                <button class="cat-mini-care-btn ${urgTrim ? 'urgent' : ''}" data-open-care-cat="${inspected.id}" data-open-care-tab="nail" title="剪指甲">✂️</button>
+                <button class="cat-mini-care-btn ${(urgDry || urgBath) ? 'urgent' : ''}" data-open-care-cat="${inspected.id}" data-open-care-tab="bath" title="${bathTitle}">${bathEmoji}</button>
+              </div>
+            ` : ''}
           `;
         }
         catMiniCard.classList.add('show');
@@ -3241,8 +3254,19 @@
               <div class="stat-row"><span>指甲</span><div class="bar"><i style="width:${Math.round(Number.isFinite(c.clawLength) ? c.clawLength : 25)}%;background:${(c.clawLength || 0) >= 75 ? '#ff5e7e' : '#ffd166'}"></i></div></div>
             </div>
             ${c.state !== 'at_vet' && c.state !== 'escaped' ? (() => {
-              const cn = game.getCatCareNeed ? game.getCatCareNeed(c) : { btnText: '🤲 抱过来深度互动', tab: 'pet', urgent: false };
-              return `<div style="margin-top:8px;display:flex"><button class="mini-btn ${cn.urgent ? 'gold-btn' : 'primary'}" style="flex:1;padding:8px" data-detail-care="${c.id}" data-detail-care-tab="${cn.tab}">🤲 抱过来深度互动（${cn.btnText.replace(/^[^\s]+\s*/, '')}）</button></div>`;
+              const cc = C.CARE || {};
+              const uPet = Boolean(c.wantPetActive);
+              const uTrim = (c.clawLength || 0) >= (cc.CLAW_LONG_THRESHOLD || 75);
+              const uDry = (c.wetness || 0) >= (cc.WET_DRY_THRESHOLD || 35);
+              const uBath = !uDry && (c.dirtiness || 0) >= (cc.DIRT_BATH_THRESHOLD || 60);
+              return `
+                <div style="margin-top:8px;display:grid;grid-template-columns:repeat(4,1fr);gap:6px">
+                  <button class="mini-btn ${uPet ? 'gold-btn' : 'primary'}" style="padding:7px 4px" data-detail-care="${c.id}" data-detail-care-tab="pet">${uPet ? '💗' : '🖐️'} 撸猫</button>
+                  <button class="mini-btn primary" style="padding:7px 4px" data-detail-care="${c.id}" data-detail-care-tab="strip">🍡 猫条</button>
+                  <button class="mini-btn ${uTrim ? 'gold-btn' : ''}" style="padding:7px 4px" data-detail-care="${c.id}" data-detail-care-tab="nail">✂️ 指甲</button>
+                  <button class="mini-btn ${(uDry || uBath) ? 'gold-btn' : ''}" style="padding:7px 4px" data-detail-care="${c.id}" data-detail-care-tab="bath">${uDry ? '💧 吹干' : '🛁 洗吹'}</button>
+                </div>
+              `;
             })() : ''}
             <div style="margin-top:8px;padding-top:8px;border-top:1px solid #593c30">
               <div style="font-size:11.5px;font-weight:800;color:#ffe6a7">🧣 换装衣橱（按实际购买件数分配）</div>

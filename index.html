@@ -196,30 +196,53 @@
       overflow: hidden;
       text-overflow: ellipsis;
     }
-    .cat-mini-care-btn {
+    .cat-mini-care-bar {
       flex-shrink: 0;
-      border: 1.5px solid #ff9eb5;
-      background: linear-gradient(180deg, #ff758f, #d94c6e);
-      color: #fffdf9;
-      font-size: 11.5px;
-      font-weight: 800;
-      padding: 7px 10px;
-      border-radius: 10px;
-      cursor: pointer;
-      white-space: nowrap;
-      box-shadow: 0 2px 8px rgba(217, 76, 110, 0.38);
-      transition: transform 0.1s ease, filter 0.12s ease;
+      display: flex;
+      align-items: center;
+      gap: 4px;
     }
-    .cat-mini-care-btn:active { transform: scale(0.95); }
+    .cat-mini-care-btn {
+      position: relative;
+      width: 28px;
+      height: 28px;
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 1.5px solid #7d5b4b;
+      background: linear-gradient(180deg, #54382c, #3d271e);
+      color: #fffdf9;
+      font-size: 14px;
+      line-height: 1;
+      padding: 0;
+      border-radius: 8px;
+      cursor: pointer;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+      transition: transform 0.1s ease, filter 0.12s ease, border-color 0.12s ease;
+    }
+    .cat-mini-care-btn:hover { filter: brightness(1.12); border-color: #d4a373; }
+    .cat-mini-care-btn:active { transform: scale(0.92); }
     .cat-mini-care-btn.urgent {
       border-color: #ffe6a7;
       background: linear-gradient(180deg, #f4a261, #e07a5f);
-      box-shadow: 0 0 10px rgba(255, 209, 102, 0.55);
+      box-shadow: 0 0 9px rgba(255, 209, 102, 0.6);
       animation: careBtnPulse 1.4s infinite ease-in-out;
+    }
+    .cat-mini-care-btn.urgent::after {
+      content: '';
+      position: absolute;
+      top: -2px;
+      right: -2px;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #ff4d6d;
+      border: 1px solid #fffdf7;
     }
     @keyframes careBtnPulse {
       0%, 100% { transform: scale(1); }
-      50% { transform: scale(1.04); }
+      50% { transform: scale(1.06); }
     }
 
     /* MBTI 彩色徽章与猫格信息 */
