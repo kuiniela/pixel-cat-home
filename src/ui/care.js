@@ -226,21 +226,22 @@
       },
     };
 
-    // 坐姿互动部位命中框（贴合 56×56 方案 D 猫体，优先精准命中手手与尾巴！）
+    // 坐姿互动部位命中框（贴合 56×56 方案 D 猫体，含趴地甩动尾巴区域！）
     const PET_ZONES_SIT = [
       { id: 'paws', label: '手手肉垫', x: 18, y: 38, w: 20, h: 9 },
-      { id: 'tail', label: '尾巴',     x: 37, y: 24, w: 16, h: 20 },
+      { id: 'tail', label: '尾巴',     x: 37, y: 26, w: 17, h: 20 },
       { id: 'chin', label: '下巴脸颊', x: 18, y: 26, w: 20, h: 6 },
       { id: 'head', label: '耳根头顶', x: 14, y: 9,  w: 28, h: 17 },
       { id: 'back', label: '后背肩胛', x: 15, y: 31, w: 23, h: 8 },
     ];
-    // 推倒露肚皮姿态命中框（头在左、大软肚皮居中、前爪手手在上方、尾巴在右侧！）
+    // 推倒露肚皮姿态命中框（头微微歪斜在上，大软肚皮在正中，两只蜷起前爪在胸侧，尾巴平贴地面！）
     const PET_ZONES_PUSHED = [
-      { id: 'paws',  label: '手手肉垫', x: 19, y: 18, w: 12, h: 10 },
-      { id: 'belly', label: '软肚皮',   x: 21, y: 27, w: 18, h: 15 },
-      { id: 'tail',  label: '尾巴',     x: 40, y: 24, w: 15, h: 18 },
-      { id: 'chin',  label: '下巴脸颊', x: 9,  y: 31, w: 13, h: 9 },
-      { id: 'head',  label: '耳根头顶', x: 5,  y: 17, w: 17, h: 15 },
+      { id: 'paws',  label: '手手肉垫', x: 12, y: 23, w: 10, h: 8 },
+      { id: 'paws',  label: '手手肉垫', x: 30, y: 20, w: 10, h: 8 },
+      { id: 'belly', label: '软肚皮',   x: 21, y: 25, w: 15, h: 14 },
+      { id: 'tail',  label: '尾巴',     x: 37, y: 37, w: 18, h: 11 },
+      { id: 'chin',  label: '下巴脸颊', x: 15, y: 20, w: 16, h: 5 },
+      { id: 'head',  label: '耳根头顶', x: 11, y: 7,  w: 24, h: 14 },
     ];
     const PET_ZONE_TAGS = [
       { id: 'chin',  label: '下巴' },
@@ -1263,7 +1264,8 @@
       const facing = isStrip ? (s.facing || 0) : 0;
       const gaze = isStrip ? facing : 0;
       const bob = Math.round(Math.sin(t * 2.6) * 0.6);
-      const tailSw = Math.round(Math.sin(t * (tailWhipping ? 18 : 3.8)) * (tailWhipping ? 5.2 : 2));
+      const tailSw = Math.round(Math.sin(t * (tailWhipping ? 16 : 3.8)) * (tailWhipping ? 4 : 2));
+      const floorWhipSnap = tailWhipping ? Math.tanh(Math.sin(t * 14.5) * 2.2) : 0;
       const baseCx = isStrip && s.phase === 'tear' ? 21 : 28;
       const standLift = isStrip ? Math.round((s.standLerp || 0) * 4) : 0;
       const baseCy = 23 + bob + (happy && isPet ? 1 : 0) - standLift;
@@ -1671,7 +1673,17 @@
       else if (meta.specialGarfield) {
         s._muzzleCol = '#ffdd99';
         const org = '#f77f00', hiO = '#ff9f1c', dk = '#2b211e', crm = '#ffdd99', pk = '#ff8fab';
-        if (!isStrip) { catLayer.ell(cx + 11, bodyY, 5, 3, org); catLayer.ell(cx + 14 + tailSw * 0.4, bodyY - 4, 3, 4.5, dk); }
+        if (!isStrip) {
+          if (tailWhipping) {
+            const wx = floorWhipSnap * 17;
+            catLayer.ell(cx + wx * 0.45, bodyY + 6, 4.2, 2.2, org);
+            catLayer.ell(cx + wx * 0.78, bodyY + 6.4, 3.6, 2.1, dk);
+            catLayer.ell(cx + wx, bodyY + 5.6, 3.2, 2.0, org);
+          } else {
+            catLayer.ell(cx + 11, bodyY + 1, 5, 3, org);
+            catLayer.ell(cx + 14 + tailSw * 0.4, bodyY - 3, 3, 4.2, dk);
+          }
+        }
         catLayer.ell(cx, bodyY, 11.0, 8.2, org);
         catLayer.px(cx - 7, bodyY - 3, 4, 2, dk); catLayer.px(cx + 4, bodyY - 3, 4, 2, dk);
         catLayer.ell(cx, bodyY + 2, 7.2, 5.2, hiO);
@@ -1747,10 +1759,15 @@
         const bodyRx = isBaby ? 8.4 : 10.2;
         const bodyRy = isBaby ? 6.2 : 7.5;
 
-        // 尾巴（在喂猫条时自动绕到猫条反方向，避免遮挡！）
+        // 尾巴（喂猫条时绕反方向；烦躁甩尾时尾巴压低平贴地面左右啪啪扫地，绝不翘着甩！）
         const tailCol = (isRagdoll || isSiamese) ? stripe : body;
         const tailLeft = isStrip && facing >= 0;
-        if (tailLeft) {
+        if (tailWhipping && !isStrip) {
+          const wx = floorWhipSnap * 17.5;
+          catLayer.ell(cx + wx * 0.42, bY + 5.6, isRagdoll ? 4.6 : 3.8, 2.3, tailCol);
+          catLayer.ell(cx + wx * 0.74, bY + 6.4, isRagdoll ? 4.0 : 3.4, 2.2, stripe);
+          catLayer.ell(cx + wx, bY + 5.5 + Math.abs(floorWhipSnap) * 0.8, isRagdoll ? 3.5 : 3.0, 2.1, tailCol);
+        } else if (tailLeft) {
           catLayer.ell(cx - 10, bY + 1, isRagdoll ? 5.5 : 4.5, isRagdoll ? 3.5 : 2.8, tailCol);
           catLayer.ell(cx - 13 - tailSw * 0.4, bY - 3, isRagdoll ? 3.5 : 2.8, 4.2, stripe);
           catLayer.ell(cx - 12 - tailSw, bY - 7, 3.0, 2.5, tailCol);
@@ -1944,12 +1961,13 @@
         px(cx - 10, cy + 4 + dOff, 1, 2, '#90e0ef');
         px(cx + 9, cy + 2 + ((dOff + 2) % 4), 1, 2, '#48cae4');
       }
-      if (tailWhipping && !isStrip) {
-        // 💢 烦躁大幅甩尾的动感残影线！
-        const arcOn = Math.floor(t * 14) % 2 === 0;
-        const tipX = cx + 14 + tailSw;
-        px(tipX + (tailSw >= 0 ? 3 : -4), bodyY - 8, 2, 1, arcOn ? '#ffe6a7' : '#ff8fab');
-        px(tipX + (tailSw >= 0 ? 4 : -5), bodyY - 5, 1, 2, arcOn ? '#ff8fab' : '#ffe6a7');
+      if (tailWhipping && !isStrip && Math.abs(floorWhipSnap) > 0.65) {
+        // 💢 尾巴在地上左右拍打的地面尘星与速度线！
+        const sgn = floorWhipSnap >= 0 ? 1 : -1;
+        const tipX = Math.round(cx + floorWhipSnap * 17.5);
+        px(tipX + sgn * 3, bodyY + 4, 2, 1, '#ffe6a7');
+        px(tipX + sgn * 4, bodyY + 6, 1, 1, '#ff8fab');
+        px(tipX - sgn * 2, bodyY + 8, 2, 1, 'rgba(255, 230, 167, 0.7)');
       }
       if (pawPulling) {
         // 🐾 抽走手手的白色嗖嗖速度残影！
@@ -1963,7 +1981,7 @@
       }
     }
 
-    /** 🤸 推倒露肚皮姿态（方案 D 56×56 复古大像素：支持高亲密敞肚踩奶 + 低亲密前爪抱住后脚狂踢 + 摸手抽走 + 烦躁甩尾！） */
+    /** 🤸 推倒露肚皮姿态（自然微歪头仰躺，头身同轴绝不 90° 扭头！支持高亲密敞肚踩奶 + 低亲密抱脚兔踢 + 摸手抽走 + 贴地左右甩尾！） */
     function drawPushedOverCat(cat) {
       const pal = cat.palette || { body: '#f4a261', stripe: '#c9712e', belly: '#fff3d6', ear: '#ffafcc', eye: '#1a1412' };
       const meta = cat.breedMeta || {};
@@ -1976,12 +1994,12 @@
       const happy = !kicking && !tailWhipping && !pawPulling && (p.happyPulse > 0 || p.finished);
       const blink = !kicking && !happy && !tailWhipping && (Math.floor(t * 2.2) % 8 === 0);
       const bob = Math.round(Math.sin(t * 2.6) * 0.5);
-      const tailSw = Math.round(Math.sin(t * (tailWhipping ? 19 : 3.8)) * (tailWhipping ? 5.2 : 2));
+      const floorWhipSnap = tailWhipping ? Math.tanh(Math.sin(t * 14.5) * 2.2) : 0;
 
       // 宽敞温暖软垫
-      px(7, 39, 42, 8, '#8d5b4c');
-      px(9, 38, 38, 5, '#b57b66');
-      px(12, 39, 32, 2, '#cf9880');
+      px(8, 39, 40, 8, '#8d5b4c');
+      px(10, 38, 36, 5, '#b57b66');
+      px(13, 39, 30, 2, '#cf9880');
 
       let body = pal.body || '#f4a261';
       let stripe = pal.stripe || shadeHex(body, -36);
@@ -2006,160 +2024,174 @@
       else if (meta.specialManeki) { body = '#fffdf7'; stripe = '#f77f00'; belly = '#ffffff'; nose = '#e63946'; pawCol = '#ffffff'; }
       else if (meta.specialChi) { body = '#c8ccd0'; stripe = '#5c636a'; belly = '#ffffff'; nose = '#ff9ebb'; pawCol = '#ffffff'; }
 
-      const hx = 15;
-      const hy = 29 + bob + (kicking ? (Math.floor(t * 14) % 2) : 0);
-      const bx = 30;
-      const by = 33 + Math.round(bob * 0.5);
+      // 自然 ~20° 微斜仰躺轴线：头在上方偏左 (23, 18) → 顺滑连到居中软肚皮 (28, 31) → 后腿在下两侧，绝无 90° 扭头！
+      const hx = 23;
+      const hy = 18 + bob + (kicking ? (Math.floor(t * 14) % 2) : 0);
+      const bx = 28;
+      const by = 31 + Math.round(bob * 0.5);
 
       catLayer.clear();
 
-      // 1) 右侧伸出的尾巴（不喜欢/兔踢时大幅甩动！）
+      // 1) 尾巴平贴在地面上：平静时轻搭右地面，摸到不该摸的地方则在地上左右来回猛甩！
       if (!meta.specialDora && !meta.specialPanda && !meta.specialKitty && !meta.specialTotoro) {
         const tCol = (isRagdoll || bid === 'siamese') ? stripe : body;
-        catLayer.ell(bx + 12, by + 2, 4.5, 2.6, tCol);
-        catLayer.ell(bx + 15, by - 1 + Math.round(tailSw * 0.5), 3.4, 3.0, stripe);
-        catLayer.ell(bx + 17 + Math.round(tailSw * 0.3), by - 4 + tailSw, 3.0, 2.4, tCol);
-      }
-
-      // 2) 横躺仰翻的圆滚滚大肚皮身体！
-      catLayer.ell(bx, by, 12.6, 8.2, body);
-      if (isCalico) {
-        catLayer.ell(bx - 5, by + 3, 4.5, 3.5, '#e76f51');
-        catLayer.ell(bx + 6, by + 2, 4.2, 3.5, '#3d405b');
-      }
-      if (meta.specialPanda) {
-        catLayer.px(bx - 10, by - 7, 5, 14, '#1e1e24');
-      }
-      if (meta.specialKitty) {
-        catLayer.px(bx - 9, by - 6, 4, 12, '#e63946');
-      }
-      // 软乎乎大肚皮核心区域
-      catLayer.ell(bx, by - 0.5, 9.2, 6.2, belly);
-      if (meta.specialDora) {
-        catLayer.px(bx - 4, by - 1, 8, 1, '#5c677d');
-        catLayer.ell(bx, by + 1, 4.2, 2.6, '#e9ecef');
-        catLayer.px(bx - 10, by - 7, 2, 14, '#e63946');
-        catLayer.ell(bx - 9, by, 2.0, 2.0, '#ffd166');
-      } else if (meta.specialTotoro) {
-        [-4, 0, 4].forEach((ox) => {
-          catLayer.px(bx + ox - 1, by - 3, 3, 1, '#5a626a');
-          catLayer.px(bx + ox - 1, by + 1, 3, 1, '#5a626a');
-        });
-      } else if (meta.specialKitty) {
-        catLayer.px(bx - 4, by - 3, 2, 2, '#ffd166');
-        catLayer.px(bx - 4, by + 2, 2, 2, '#ffd166');
-      } else if (meta.specialManeki) {
-        catLayer.ell(bx - 3, by, 3.6, 4.2, '#ffd166');
-        catLayer.px(bx - 4, by - 1, 2, 3, '#d4822a');
-      }
-
-      // 3) 左侧大圆头 + 耳朵（飞机耳时向外压扁！）
-      if (!meta.specialDora) {
-        if (meta.specialPanda) {
-          catLayer.ell(hx - 6, hy - 8 + (kicking ? 2 : 0), 3.2, 3.0, '#1e1e24');
-          catLayer.ell(hx + 5, hy - 8 + (kicking ? 2 : 0), 3.2, 3.0, '#1e1e24');
-        } else if (kicking || tailWhipping) {
-          catLayer.px(hx - 12, hy - 4, 5, 3, isRagdoll ? stripe : body);
-          catLayer.px(hx + 6, hy - 5, 5, 3, isRagdoll ? stripe : body);
+        if (tailWhipping) {
+          const wx = floorWhipSnap * 18.5;
+          catLayer.ell(bx + wx * 0.42, 41.5, 4.2, 2.2, tCol);
+          catLayer.ell(bx + wx * 0.74, 42.3, 3.6, 2.1, stripe);
+          catLayer.ell(bx + wx, 41.6 + Math.abs(floorWhipSnap) * 0.7, 3.2, 2.0, tCol);
         } else {
-          const eCol = (isRagdoll || bid === 'siamese') ? stripe : body;
-          catLayer.tri(hx - 7, hy - 12, hx - 9, hy - 3, hx - 2, hy - 6, eCol);
-          catLayer.px(hx - 7, hy - 9, 2, 3, ear);
-          catLayer.tri(hx + 6, hy - 12, hx + 8, hy - 3, hx + 1, hy - 6, eCol);
-          catLayer.px(hx + 4, hy - 9, 2, 3, ear);
+          const calmTw = Math.round(Math.sin(t * 3.5) * 1.4);
+          catLayer.ell(bx + 10, 41.2, 4.5, 2.3, tCol);
+          catLayer.ell(bx + 15, 41.8, 3.6, 2.1, stripe);
+          catLayer.ell(bx + 18 + calmTw, 41.0, 3.0, 2.0, tCol);
         }
       }
-      catLayer.ell(hx, hy, 9.6, 8.2, body);
+
+      // 2) 仰躺露出的软乎乎大肚皮身体（自然衔接微歪的头颈！）
+      catLayer.ell(25.5, 24.5, 7.2, 5.2, body); // 顺滑脖肩过渡
+      catLayer.ell(bx, by, 10.6, 9.4, body);
+      if (isCalico) {
+        catLayer.ell(bx - 6, by + 2, 4.2, 3.8, '#e76f51');
+        catLayer.ell(bx + 6, by + 1, 4.2, 3.8, '#3d405b');
+      }
+      if (meta.specialPanda) {
+        catLayer.px(bx - 10, by - 7, 20, 4, '#1e1e24');
+      }
+      if (meta.specialKitty) {
+        catLayer.px(bx - 8, by - 7, 16, 4, '#e63946');
+      }
+      // 软乎乎大肚皮核心区域
+      catLayer.ell(bx, by + 0.5, 7.4, 6.8, belly);
       if (meta.specialDora) {
-        catLayer.ell(hx, hy + 1.5, 7.8, 6.2, '#ffffff');
+        catLayer.px(bx - 4, by, 8, 1, '#5c677d');
+        catLayer.ell(bx, by + 2, 4.0, 2.6, '#e9ecef');
+        catLayer.px(bx - 7, by - 8, 14, 2, '#e63946');
+        catLayer.ell(bx - 1, by - 6, 2.0, 2.0, '#ffd166');
+      } else if (meta.specialTotoro) {
+        [-4, 0, 4].forEach((ox) => {
+          catLayer.px(bx + ox - 1, by - 2, 3, 1, '#5a626a');
+          catLayer.px(bx + ox - 1, by + 2, 3, 1, '#5a626a');
+        });
       } else if (meta.specialKitty) {
-        catLayer.ell(hx + 5, hy - 7, 2.4, 2.0, '#e63946');
-        catLayer.ell(hx + 8, hy - 5, 2.4, 2.0, '#e63946');
+        catLayer.px(bx - 5, by - 2, 2, 2, '#ffd166');
+        catLayer.px(bx + 3, by - 2, 2, 2, '#ffd166');
+      } else if (meta.specialManeki) {
+        catLayer.ell(bx, by, 3.8, 4.2, '#ffd166');
+        catLayer.px(bx - 1, by - 1, 2, 3, '#d4822a');
+      }
+
+      // 3) 微微歪着的小脑袋（左耳略低、右耳略高，约 20° 自然倾角顺着脊柱躺下！）
+      if (!meta.specialDora) {
+        if (meta.specialPanda) {
+          catLayer.ell(hx - 8, hy - 6 + (kicking ? 2 : 0), 3.3, 3.1, '#1e1e24');
+          catLayer.ell(hx + 6, hy - 8 + (kicking ? 2 : 0), 3.3, 3.1, '#1e1e24');
+        } else if (kicking || tailWhipping) {
+          catLayer.px(hx - 14, hy - 2, 5, 3, isRagdoll ? stripe : body);
+          catLayer.px(hx + 7, hy - 5, 5, 3, isRagdoll ? stripe : body);
+        } else {
+          const eCol = (isRagdoll || bid === 'siamese') ? stripe : body;
+          catLayer.tri(hx - 10, hy - 8, hx - 10, hy + 1, hx - 3, hy - 4, eCol);
+          catLayer.px(hx - 9, hy - 5, 2, 3, ear);
+          catLayer.tri(hx + 7, hy - 11, hx + 10, hy - 2, hx + 1, hy - 6, eCol);
+          catLayer.px(hx + 5, hy - 8, 2, 3, ear);
+        }
+      }
+      catLayer.ell(hx, hy, 10.6, 8.3, body);
+      if (meta.specialDora) {
+        catLayer.ell(hx + 0.5, hy + 1.5, 8.6, 6.4, '#ffffff');
+      } else if (meta.specialKitty) {
+        catLayer.ell(hx + 4, hy - 8, 2.5, 2.1, '#e63946');
+        catLayer.ell(hx + 8, hy - 7, 2.5, 2.1, '#e63946');
       } else if (meta.specialTotoro) {
         catLayer.px(hx - 2, hy - 9, 4, 2, '#52b788');
       } else if (isRagdoll) {
-        catLayer.tri(hx, hy - 3, hx - 6, hy + 6, hx + 6, hy + 6, '#ffffff');
+        catLayer.tri(hx, hy - 3, hx - 6, hy + 6, hx + 7, hy + 5, '#ffffff');
       } else if (!meta.specialPanda && !meta.specialGarfield) {
-        catLayer.ell(hx, hy + 3, 4.8, 2.8, belly);
+        catLayer.px(hx - 3, hy - 7, 2, 2, stripe);
+        catLayer.px(hx, hy - 8, 1, 3, stripe);
+        catLayer.px(hx + 2, hy - 8, 2, 2, stripe);
+        catLayer.ell(hx + 0.5, hy + 3, 5.0, 2.8, belly);
       }
 
-      // 眼睛与嘴（高亲密露肚皮眯眼 ^ ^；低亲密兔踢张牙瞪眼！）
+      // 眼睛顺着微微歪斜的头型排布（左眼略低 1px、右眼略高 1px，可爱自然不扭曲！）
       if (meta.specialPanda) {
-        catLayer.ell(hx - 4, hy - 1, 2.6, 3.0, '#1e1e24');
-        catLayer.ell(hx + 4, hy - 1, 2.6, 3.0, '#1e1e24');
+        catLayer.ell(hx - 4.5, hy, 2.6, 3.0, '#1e1e24');
+        catLayer.ell(hx + 3.5, hy - 1.5, 2.6, 3.0, '#1e1e24');
       }
       const eyeInk = meta.specialPanda ? '#ffffff' : '#1a1412';
       if (happy) {
-        catLayer.px(hx - 6, hy - 1, 3, 1, eyeInk); catLayer.px(hx - 5, hy - 2, 1, 1, eyeInk);
-        catLayer.px(hx + 3, hy - 1, 3, 1, eyeInk); catLayer.px(hx + 4, hy - 2, 1, 1, eyeInk);
-        catLayer.px(hx - 8, hy + 2, 2, 2, '#ff8fab'); catLayer.px(hx + 6, hy + 2, 2, 2, '#ff8fab');
+        catLayer.px(hx - 6, hy, 3, 1, eyeInk); catLayer.px(hx - 5, hy - 1, 1, 1, eyeInk);
+        catLayer.px(hx + 2, hy - 1, 3, 1, eyeInk); catLayer.px(hx + 3, hy - 2, 1, 1, eyeInk);
+        catLayer.px(hx - 8, hy + 2, 2, 2, '#ff8fab'); catLayer.px(hx + 5, hy + 1, 2, 2, '#ff8fab');
       } else if (blink) {
-        catLayer.px(hx - 6, hy - 1, 3, 1, eyeInk); catLayer.px(hx + 3, hy - 1, 3, 1, eyeInk);
+        catLayer.px(hx - 6, hy, 3, 1, eyeInk); catLayer.px(hx + 2, hy - 1, 3, 1, eyeInk);
       } else {
         if (meta.specialDora || meta.specialGarfield || meta.specialTotoro) {
-          catLayer.ell(hx - 3.2, hy - 2, 2.4, 2.6, '#ffffff');
-          catLayer.ell(hx + 3.2, hy - 2, 2.4, 2.6, '#ffffff');
-          catLayer.px(hx - 3, hy - 2, 2, 2, '#1a1412');
+          catLayer.ell(hx - 3.2, hy - 1, 2.5, 2.7, '#ffffff');
+          catLayer.ell(hx + 3.0, hy - 2, 2.5, 2.7, '#ffffff');
+          catLayer.px(hx - 3, hy - 1, 2, 2, '#1a1412');
           catLayer.px(hx + 2, hy - 2, 2, 2, '#1a1412');
         } else {
-          catLayer.px(hx - 6, hy - 2, 3, 3, useColoredEye ? eyeL : eyeInk);
-          catLayer.px(hx + 3, hy - 2, 3, 3, useColoredEye ? eyeR : eyeInk);
-          catLayer.px(hx - 5, hy - 2, 1, 1, '#ffffff');
-          catLayer.px(hx + 4, hy - 2, 1, 1, '#ffffff');
+          catLayer.px(hx - 6, hy - 1, 3, 3, useColoredEye ? eyeL : eyeInk);
+          catLayer.px(hx + 2, hy - 2, 3, 3, useColoredEye ? eyeR : eyeInk);
+          catLayer.px(hx - 5, hy - 1, 1, 1, '#ffffff');
+          catLayer.px(hx + 3, hy - 2, 1, 1, '#ffffff');
         }
         if (kicking || tailWhipping) {
-          catLayer.px(hx - 6, hy - 4, 3, 1, '#1a1412');
-          catLayer.px(hx + 3, hy - 4, 3, 1, '#1a1412');
+          catLayer.px(hx - 6, hy - 3, 3, 1, '#1a1412');
+          catLayer.px(hx + 2, hy - 4, 3, 1, '#1a1412');
         }
       }
       catLayer.px(hx - 1, hy + 1, 2, 1, nose);
       if (kicking || p.biteTimer > 0) {
-        catLayer.px(hx - 2, hy + 3, 4, 3, '#a4161a');
-        catLayer.px(hx - 2, hy + 3, 1, 1, '#ffffff');
-        catLayer.px(hx + 1, hy + 3, 1, 1, '#ffffff');
+        catLayer.px(hx - 1, hy + 3, 4, 3, '#a4161a');
+        catLayer.px(hx - 1, hy + 3, 1, 1, '#ffffff');
+        catLayer.px(hx + 2, hy + 3, 1, 1, '#ffffff');
       } else {
         catLayer.px(hx - 2, hy + 3, 2, 1, '#4a2e28');
         catLayer.px(hx + 1, hy + 3, 2, 1, '#4a2e28');
       }
 
-      // 4) 前爪小手手（正常惬意翘起 / 高亲密踩奶 / 摸手手嗖地抽回 / 低亲密兔踢时死死抱住！）
+      // 4) 前爪小手手（蜷在胸前两侧 / 高亲密踩奶 / 摸手手缩回 / 低亲密兔踢时合拢抱住！）
       if (kicking) {
-        // 前爪紧紧向肚皮上方合拢抱住你的手！
         const hugBob = Math.round(Math.sin(t * 22) * 1.2);
-        catLayer.ell(bx - 5, by - 7 + hugBob, 3.2, 2.5, body);
-        catLayer.ell(bx - 3, by - 6 + hugBob, 2.6, 2.2, pawCol);
-        catLayer.px(bx - 3, by - 6 + hugBob, 1, 1, padCol);
-        catLayer.ell(bx - 4, by - 2 - hugBob, 3.0, 2.4, pawCol);
+        catLayer.ell(bx - 5, by - 4 + hugBob, 3.0, 2.4, body);
+        catLayer.ell(bx - 3, by - 3 + hugBob, 2.6, 2.2, pawCol);
+        catLayer.px(bx - 3, by - 3 + hugBob, 1, 1, padCol);
+        catLayer.ell(bx + 5, by - 5 - hugBob, 3.0, 2.4, body);
+        catLayer.ell(bx + 3, by - 4 - hugBob, 2.6, 2.2, pawCol);
+        catLayer.px(bx + 2, by - 4 - hugBob, 1, 1, padCol);
       } else if (pawPulling) {
-        // 摸手手瞬间把小爪子抽缩到下巴边藏起来！
-        catLayer.ell(hx + 5, hy + 4, 2.6, 2.2, pawCol);
-        catLayer.ell(hx + 7, hy + 6, 2.4, 2.0, pawCol);
+        // 摸手手嗖地把爪子缩到下巴下面藏好！
+        catLayer.ell(hx - 1, hy + 7, 2.5, 2.1, pawCol);
+        catLayer.ell(hx + 5, hy + 6, 2.5, 2.1, pawCol);
       } else {
-        const knead = happy ? Math.round(Math.sin(t * 8) * 1.6) : 0;
-        catLayer.ell(bx - 7, by - 8 + knead, 2.8, 2.4, pawCol);
-        catLayer.px(bx - 7, by - 9 + knead, 2, 1, padCol);
-        catLayer.ell(bx - 2, by - 9 - knead, 2.8, 2.4, pawCol);
-        catLayer.px(bx - 2, by - 10 - knead, 2, 1, padCol);
+        const knead = happy ? Math.round(Math.sin(t * 8) * 1.5) : 0;
+        catLayer.ell(bx - 10, by - 4 + knead, 2.8, 2.4, pawCol);
+        catLayer.px(bx - 10, by - 5 + knead, 2, 1, padCol);
+        catLayer.ell(bx + 6, by - 7 - knead, 2.8, 2.4, pawCol);
+        catLayer.px(bx + 6, by - 8 - knead, 2, 1, padCol);
       }
 
-      // 5) 后腿小脚脚（低亲密度摸肚子时疯狂交替蹬踢「兔子蹬鹰」！！）
+      // 5) 后腿小脚脚（平时惬意敞在下方两侧；低亲密摸肚时蜷起向肚皮正中疯狂交替兔子蹬！）
       if (kicking) {
-        const k1 = Math.round(Math.sin(t * 30) * 3.6);
+        const k1 = Math.round(Math.sin(t * 30) * 3.5);
         const k2 = -k1;
-        // 左后脚猛踢
-        catLayer.ell(bx + 7, by - 2 + k1 * 0.4, 3.6, 2.8, body);
-        catLayer.ell(bx + 3 + Math.round(k1 * 0.5), by - 5 + k1, 3.2, 2.6, pawCol);
-        catLayer.px(bx + 2 + Math.round(k1 * 0.5), by - 5 + k1, 2, 2, padCol);
-        // 右后脚交替猛踢
-        catLayer.ell(bx + 8, by + 3 + k2 * 0.4, 3.6, 2.8, body);
-        catLayer.ell(bx + 4 + Math.round(k2 * 0.5), by + 1 + k2, 3.2, 2.6, pawCol);
-        catLayer.px(bx + 3 + Math.round(k2 * 0.5), by + 1 + k2, 2, 2, padCol);
+        // 左后脚向上猛蹬
+        catLayer.ell(bx - 6, by + 6 + Math.round(k1 * 0.3), 3.4, 2.8, body);
+        catLayer.ell(bx - 4, by + 2 + k1, 3.2, 2.6, pawCol);
+        catLayer.px(bx - 5, by + 1 + k1, 2, 2, padCol);
+        // 右后脚交替向上猛蹬
+        catLayer.ell(bx + 6, by + 5 + Math.round(k2 * 0.3), 3.4, 2.8, body);
+        catLayer.ell(bx + 4, by + 1 + k2, 3.2, 2.6, pawCol);
+        catLayer.px(bx + 3, by + k2, 2, 2, padCol);
       } else {
         const restW = happy ? Math.round(Math.sin(t * 5) * 1) : 0;
-        catLayer.ell(bx + 8, by - 6 + restW, 3.4, 2.6, pawCol);
-        catLayer.px(bx + 8, by - 7 + restW, 2, 1, padCol);
-        catLayer.ell(bx + 10, by + 3 - restW, 3.6, 2.8, pawCol);
-        catLayer.px(bx + 10, by + 2 - restW, 2, 1, padCol);
+        catLayer.ell(bx - 7, by + 8 + restW, 3.4, 2.6, pawCol);
+        catLayer.px(bx - 8, by + 7 + restW, 2, 1, padCol);
+        catLayer.ell(bx + 8, by + 7 - restW, 3.5, 2.6, pawCol);
+        catLayer.px(bx + 7, by + 6 - restW, 2, 1, padCol);
       }
 
       // 脏污微暗沉 + 一次性 1px 黑边合成
@@ -2167,23 +2199,25 @@
       catLayer.applyDirtTint(dirt);
       catLayer.blitOutlined(ctx, '#1a1412');
 
-      // 兔踢速度线火花 / 甩尾残影 / 抽手速度线！
+      // 兔踢火花 / 贴地甩尾尘星 / 抽手速度线！
       if (kicking) {
         const sp = Math.floor(t * 18) % 2;
-        px(bx - 1, by - 9 + sp * 2, 2, 1, '#fffdf7');
-        px(bx + 1, by - 11 - sp, 1, 2, '#ff5e7e');
-        px(bx + 6, by - 9 - sp, 2, 1, '#ffd166');
-        px(hx + 7, hy - 11, 4, 4, '#ff4d6d');
-        px(hx + 8, hy - 10, 2, 2, '#2f201b');
+        px(bx - 1, by - 1 + sp * 2, 2, 1, '#fffdf7');
+        px(bx + 1, by - 3 - sp, 1, 2, '#ff5e7e');
+        px(bx - 3, by + 1 - sp, 2, 1, '#ffd166');
+        px(hx + 9, hy - 9, 4, 4, '#ff4d6d');
+        px(hx + 10, hy - 8, 2, 2, '#2f201b');
       }
-      if (tailWhipping) {
-        const arcOn = Math.floor(t * 14) % 2 === 0;
-        px(bx + 18, by - 8 + tailSw, 2, 1, arcOn ? '#ffe6a7' : '#ff8fab');
-        px(bx + 19, by - 5 + tailSw, 1, 2, arcOn ? '#ff8fab' : '#ffe6a7');
+      if (tailWhipping && Math.abs(floorWhipSnap) > 0.65) {
+        const sgn = floorWhipSnap >= 0 ? 1 : -1;
+        const tipX = Math.round(bx + floorWhipSnap * 18.5);
+        px(tipX + sgn * 3, 40, 2, 1, '#ffe6a7');
+        px(tipX + sgn * 4, 42, 1, 1, '#ff8fab');
+        px(tipX - sgn * 2, 44, 2, 1, 'rgba(255, 230, 167, 0.7)');
       }
       if (pawPulling) {
-        px(bx - 5, by - 9, 2, 1, '#fffdf7');
-        px(bx - 3, by - 7, 1, 2, '#ffe6a7');
+        px(bx - 10, by - 4, 2, 1, '#fffdf7');
+        px(bx + 6, by - 7, 2, 1, '#ffe6a7');
       }
     }
 
