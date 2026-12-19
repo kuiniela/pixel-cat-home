@@ -2008,6 +2008,9 @@
           this.drawAlphaCrown(cat, gx, oy, squishY, t);
         }
         this._endCatBuffer(true);
+        if (game.isCatBirthdayToday && game.isCatBirthdayToday(cat)) {
+          this.drawBirthdayCakeHalo(cat, gx, oy, t);
+        }
         if (cat.bubble) {
           this.drawBubble(gx + 1, oy - 16, cat.bubble, t);
         }
@@ -2023,6 +2026,9 @@
           this.drawAlphaCrown(cat, gx, oy, squishY, t);
         }
         this._endCatBuffer(true);
+        if (game.isCatBirthdayToday && game.isCatBirthdayToday(cat)) {
+          this.drawBirthdayCakeHalo(cat, gx, oy, t);
+        }
         if (cat.bubble) {
           this.drawBubble(gx + 1, oy - 16, cat.bubble, t);
         }
@@ -2041,6 +2047,9 @@
           this.drawAlphaCrown(cat, gx, oy, squishY, t);
         }
         this._endCatBuffer(true);
+        if (game.isCatBirthdayToday && game.isCatBirthdayToday(cat)) {
+          this.drawBirthdayCakeHalo(cat, gx, oy, t);
+        }
         if (cat.bubble) {
           this.drawBubble(gx + 1, oy - 16, cat.bubble, t);
         }
@@ -2052,6 +2061,9 @@
         this._beginCatBuffer(gx, oy);
         this.drawBabyKitten(cat, gx, oy, squishY, body, stripe, belly, ear, eye, t);
         this._endCatBuffer(!nightStealthActive);
+        if (game.isCatBirthdayToday && game.isCatBirthdayToday(cat)) {
+          this.drawBirthdayCakeHalo(cat, gx, oy, t);
+        }
         if (cat.bubble) {
           this.drawBubble(gx, oy - 11, cat.bubble, t);
         }
@@ -2999,10 +3011,40 @@
       // 刷出 1px 经典像素黑边 + 猫咪本体（以及延迟的 Zzz / 绿十字特效）
       this._endCatBuffer(!nightStealthActive);
 
+      // 🎂 V0.8.9 生日当天专属（方案 G）：斜上方悬浮点蜡烛迷你小蛋糕徽章（与猫老大皇冠/帽子零冲突！）
+      if (game.isCatBirthdayToday && game.isCatBirthdayToday(cat)) {
+        this.drawBirthdayCakeHalo(cat, gx, oy, t);
+      }
+
       // 头顶心情/状态气泡
       if (cat.bubble) {
         this.drawBubble(gx + 1, oy - 13, cat.bubble, t);
       }
+    }
+
+    /** 🎂 V0.8.9 方案 G：猫咪生日当天斜上方悬浮伴飞「点蜡烛迷你小蛋糕徽章」（与猫老大皇冠/圣诞帽/巫师帽完全零冲突！） */
+    drawBirthdayCakeHalo(cat, gx, oy, t) {
+      if (!cat) return;
+      const meta = cat.breedMeta || {};
+      const isSpecialTall = Boolean(meta.specialDora || meta.specialPanda || meta.specialTotoro);
+      const floatY = Math.round(Math.sin(t * 3.4 + (gx * 0.1)) * 1.1);
+      const pulse = Math.floor(t * 3.5) % 2;
+      const cx = cat.isBaby ? (gx + 5.5) : (gx + 6);
+      const headTopY = isSpecialTall ? (oy - 7) : (cat.isBaby ? (oy - 3) : (oy - 2));
+      const bx = Math.round(cx) + 6;
+      const by = headTopY - 4 + floatY;
+
+      // 柔和暖白小光晕底衬
+      this.px(bx - 1, by - 2, 8, 7, 'rgba(255, 248, 232, 0.48)');
+      // 精致 6×5 像素点蜡烛迷你生日蛋糕
+      this.px(bx, by + 3, 6, 1, '#e9d8a6');         // 金色蛋糕托盘
+      this.px(bx + 1, by, 4, 3, '#fff8f0');         // 蓬松奶油胚
+      this.px(bx + 1, by + 1, 4, 1, '#ff8fab');     // 草莓粉夹层
+      this.px(bx + 3, by - 2, 1, 2, '#72efdd');     // 迷你生日蜡烛
+      this.px(bx + 3, by - 3, 1, 1, pulse ? '#ffd166' : '#ff5e7e'); // 摇曳小烛火
+      // 交替闪烁的寿星小星芒
+      if (pulse) this.px(bx + 6, by - 3, 1, 1, '#ffd166');
+      else this.px(bx - 1, by - 3, 1, 1, '#ff8fab');
     }
 
     /**
