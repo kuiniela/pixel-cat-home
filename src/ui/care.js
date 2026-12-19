@@ -1996,10 +1996,23 @@
       const bob = Math.round(Math.sin(t * 2.6) * 0.5);
       const floorWhipSnap = tailWhipping ? Math.tanh(Math.sin(t * 14.5) * 2.2) : 0;
 
-      // 宽敞温暖软垫
-      px(8, 39, 40, 8, '#8d5b4c');
-      px(10, 38, 36, 5, '#b57b66');
-      px(13, 39, 30, 2, '#cf9880');
+      // 俯视整张大号圆角软垫（从上往下看猫猫整只平躺在软垫上 + 贴垫接触阴影！）
+      px(7, 8, 44, 42, 'rgba(20, 11, 8, 0.42)');
+      px(6, 7, 44, 42, '#633e32');
+      px(7, 6, 42, 44, '#633e32');
+      px(7, 7, 42, 42, '#8d5b4c');
+      px(10, 10, 36, 36, '#b57b66');
+      px(11, 10, 34, 2, '#cf9880');
+      px(11, 44, 34, 2, '#9a6554');
+      // 软垫四角绗缝小走线细节，强化俯视平面感
+      px(12, 12, 2, 1, '#d9a790'); px(12, 12, 1, 2, '#d9a790');
+      px(42, 12, 2, 1, '#d9a790'); px(43, 12, 1, 2, '#d9a790');
+      px(12, 43, 2, 1, '#9a6554'); px(12, 42, 1, 2, '#9a6554');
+      px(42, 43, 2, 1, '#9a6554'); px(43, 42, 1, 2, '#9a6554');
+      // 猫猫躺垫接触阴影（头下 + 背下 + 臀下，牢牢贴在垫面上！）
+      ctx.fillStyle = 'rgba(38, 21, 15, 0.32)';
+      ctx.beginPath(); ctx.ellipse(24, 20, 11, 8.5, -0.2, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(29, 32.5, 11.8, 10, 0, 0, Math.PI * 2); ctx.fill();
 
       let body = pal.body || '#f4a261';
       let stripe = pal.stripe || shadeHex(body, -36);
@@ -2466,20 +2479,33 @@
         ctx.translate(Math.round((Math.random() - 0.5) * mag), Math.round((Math.random() - 0.5) * mag));
       }
 
-      // 温暖复古房间背景 + 柔光聚光 + 木桌面
-      px(0, 0, W, H, '#2f201b');
-      px(0, 0, W, 38, '#382620');
-      ctx.fillStyle = 'rgba(255, 228, 178, 0.10)';
-      ctx.beginPath();
-      ctx.arc(28, 26, 22, 0, Math.PI * 2);
-      ctx.fill();
-      px(0, 40, W, H - 40, '#4a3026');
-      px(0, 40, W, 1, '#634133');
-
-      // 方案 D 复古大像素猫咪（深度撸猫支持「推倒露肚皮」仰躺姿态！）
-      if (state.tab === 'pet' && state.pet.pushedOver) {
+      // 背景视角随姿态自然切换：推倒露肚皮=俯视木地板+整张大软垫；坐姿/喂猫条=正视房间木桌！
+      const isTopDown = state.tab === 'pet' && state.pet.pushedOver;
+      if (isTopDown) {
+        // 俯视温暖木地板纹理（无墙壁地平线，100% 从上往下看猫躺在软垫上！）
+        for (let py = 0; py < H; py += 11) {
+          const alt = ((py / 11) | 0) % 2;
+          px(0, py, W, 11, alt ? '#4c3226' : '#54382b');
+          px(0, py, W, 1, '#39231a');
+          const jointX = alt ? 18 : 37;
+          px(jointX, py, 1, 11, '#3d261c');
+          px((jointX + 9) % W, py + 4, 4, 1, '#5e4032');
+        }
+        ctx.fillStyle = 'rgba(255, 232, 190, 0.08)';
+        ctx.beginPath();
+        ctx.arc(28, 28, 25, 0, Math.PI * 2);
+        ctx.fill();
         drawPushedOverCat(cat);
       } else {
+        // 温暖复古房间背景 + 柔光聚光 + 木桌面
+        px(0, 0, W, H, '#2f201b');
+        px(0, 0, W, 38, '#382620');
+        ctx.fillStyle = 'rgba(255, 228, 178, 0.10)';
+        ctx.beginPath();
+        ctx.arc(28, 26, 22, 0, Math.PI * 2);
+        ctx.fill();
+        px(0, 40, W, H - 40, '#4a3026');
+        px(0, 40, W, 1, '#634133');
         drawStyleDCat(cat, state.tab);
       }
 
