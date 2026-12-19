@@ -195,6 +195,7 @@
       // 选中猫猫名片 / 领养池 / 调试辅助
       this.selectedCatId = null;
       this.inspectTimer = 0;
+      this.inspectCardPinned = false;
       this.adoptionPool = [];
       this.cuddleCooldown = 12;
       this.showZGuide = false;
@@ -1815,6 +1816,15 @@
         postMedicalTimer: (saved && Number.isFinite(saved.postMedicalTimer)) ? Math.max(0, saved.postMedicalTimer) : 0,
         postMedicalReason: (saved && saved.postMedicalReason) ? saved.postMedicalReason : null,
         freeNamePending: Boolean(saved && saved.freeNamePending),
+        // 🤲 V0.9.1 每只猫独立护理指标（指甲长度 / 脏污度 / 淋湿值 / 深度撸猫收益递减）
+        clawLength: (saved && Number.isFinite(saved.clawLength)) ? clamp(saved.clawLength, 0, 100) : (isBaby ? 15 : 28),
+        dirtiness: (saved && Number.isFinite(saved.dirtiness)) ? clamp(saved.dirtiness, 0, 100) : 0,
+        wetness: (saved && Number.isFinite(saved.wetness)) ? clamp(saved.wetness, 0, 100) : 0,
+        deepPetCount: (saved && Number.isFinite(saved.deepPetCount)) ? Math.max(0, Math.round(saved.deepPetCount)) : 0,
+        deepPetResetTimer: (saved && Number.isFinite(saved.deepPetResetTimer)) ? Math.max(0, saved.deepPetResetTimer) : 0,
+        careBubbleCd: rand(8, 18),
+        wantPetActive: false,
+        wantPetTimer: 0,
         carryingKittenId: null,
         carriedByMomId: null,
         carePartnerId: null,
@@ -2203,6 +2213,11 @@
           postMedicalTimer: Math.max(0, Math.round(c.postMedicalTimer || 0)),
           postMedicalReason: c.postMedicalReason || null,
           freeNamePending: Boolean(c.freeNamePending),
+          clawLength: Math.round(Number.isFinite(c.clawLength) ? c.clawLength : 25),
+          dirtiness: Math.round(Number.isFinite(c.dirtiness) ? c.dirtiness : 0),
+          wetness: Math.round(Number.isFinite(c.wetness) ? c.wetness : 0),
+          deepPetCount: Math.max(0, Math.round(Number.isFinite(c.deepPetCount) ? c.deepPetCount : 0)),
+          deepPetResetTimer: Math.max(0, Math.round(Number.isFinite(c.deepPetResetTimer) ? c.deepPetResetTimer : 0)),
         })),
       };
       Platform.saveData(payload);
@@ -3196,6 +3211,11 @@
           if (c.state === 'at_vet' || c.state === 'escaped') continue;
           c.mood = clamp(c.mood + 12, 0, 100);
           c.affection = clamp(c.affection + 3, 0, 100);
+          c.dirtiness = clamp((Number.isFinite(c.dirtiness) ? c.dirtiness : 0) - 35, 0, 100);
+          if (c.bubble === 'need_bath' && c.dirtiness < ((C.CARE && C.CARE.DIRT_BATH_THRESHOLD) || 60)) {
+            c.bubble = null;
+            c.bubbleTimer = 0;
+          }
           this._spawnSparkles(c.x + 6, c.y - c.z - 4, 4);
         }
         this.spawnFloatingText(this.cameraX + 72, 118, '🧻 湿巾洁毛! 新风 +15!', '#72efdd');
@@ -5527,6 +5547,8 @@
       Audio.click();
       for (const c of this.cats) {
         if (c.state === 'at_vet' || c.state === 'escaped') continue;
+        c.clawLength = 0;
+        if (c.bubble === 'need_trim') { c.bubble = null; c.bubbleTimer = 0; }
         c.affection = clamp(c.affection + 2, 0, 100);
         this._spawnSparkles(c.x + 6, c.y - c.z - 4, 4);
       }
@@ -7753,7 +7775,7 @@
 
     _petCat(cat) {
       this.selectedCatId = cat.id;
-      this.inspectTimer = 4.2;
+      this.inspectTimer = 6.0;
       cat.squash = 0.28;
       Platform.vibrateShort();
 
@@ -10935,9 +10957,9 @@
         }
         // 普通防蚊纱窗（A/C款）：调皮猫在窗台吹风时偶尔会手痒抓几下纱窗，消耗耐久！（防抓保护喷雾期内 0 损耗，剪过指甲保护期内损耗降 75%！）
         const hasFurnShield = Boolean(this.buffs && (this.buffs.furnShield || 0) > 0);
-        if (!hasFurnShield && this.isNylonScreen() && !(cat.breedMeta && cat.breedMeta.specialDora) && Math.random() < (this.clawTrimTimer > 0 ? 0.002 : 0.008)) {
+        if (!hasFurnShield && this.isNylonScreen() && !(cat.breedMeta && cat.breedMeta.specialDora) && Math.random() < (this.getCatClawWearMult(cat) < 0.5 ? 0.002 : (this.getCatClawWearMult(cat) > 1.2 ? 0.013 : 0.008))) {
           const cur = (this.durability && typeof this.durability.screen === 'number') ? this.durability.screen : 100;
-          const clawMult = this.clawTrimTimer > 0 ? 0.25 : 1.0;
+          const clawMult = this.getCatClawWearMult(cat);
           const nextDur = Math.max(0, Math.round(cur - rand(14, 24) * clawMult));
           this.durability.screen = nextDur;
           if (Audio.scratch) Audio.scratch();
@@ -11617,7 +11639,7 @@
           : 100;
         const hasFurnShield = Boolean(this.buffs && (this.buffs.furnShield || 0) > 0);
         if (!hasFurnShield) {
-          const clawMult = this.clawTrimTimer > 0 ? 0.25 : 1.0;
+          const clawMult = this.getCatClawWearMult(cat);
           const baseRate = target === 'screen'
             ? 3.2
             : target === 'curtain'
@@ -11943,7 +11965,7 @@
       if (this.cuddleCooldown > 0) this.cuddleCooldown = Math.max(0, this.cuddleCooldown - dt * pheroMult);
       if (this.boxMagicTimer > 0) this.boxMagicTimer = Math.max(0, this.boxMagicTimer - dt);
       if (this.cupKnockCooldown > 0) this.cupKnockCooldown = Math.max(0, this.cupKnockCooldown - dt);
-      if (this.inspectTimer > 0) {
+      if (this.inspectTimer > 0 && !this.inspectCardPinned) {
         this.inspectTimer = Math.max(0, this.inspectTimer - dt);
       }
       if (this.shakeTime > 0) this.shakeTime = Math.max(0, this.shakeTime - dt);
@@ -12405,6 +12427,9 @@
         this.clawTrimTimer = Math.max(0, this.clawTrimTimer - dt);
       }
 
+      // 🤲 V0.9.1 每只猫独立指甲生长、脏污积累、淋湿干燥与需求气泡驱动
+      this._updateCatCareStates(dt);
+
       // 🤖 智能自动喂食器（400g 超大粮仓）：有普通猫粮碗且碗快空时，消耗自身粮仓自动给猫粮碗补满！用光则提醒补粮！
       if (this.getFurnitureCount('autoFeeder') > 0) {
         if (this.autoFeederCd > 0) this.autoFeederCd = Math.max(0, this.autoFeederCd - dt);
@@ -12796,6 +12821,7 @@
           if (onWinSill || underOpenWin) {
             const prevWet = cat.wetTimer || 0;
             cat.wetTimer = prevWet + dt * rate * (onWinSill ? 1.4 : 1.0);
+            cat.wetness = clamp((Number.isFinite(cat.wetness) ? cat.wetness : 0) + dt * 10 * rate * (onWinSill ? 1.3 : 1.0), 0, 100);
             if (Math.random() < 0.14) {
               this.particles.push({
                 type: 'sparkle',
@@ -13004,6 +13030,281 @@
           }
         }
       }
+    }
+
+    // ============ 🤲 V0.9.1 深度护理生态：独立指甲生长 / 脏污联动 / 需求气泡 / 一期小游戏结算 ============
+
+    /** 根据单只猫的指甲长度返回抓挠家具磨损倍率（太长加速 1.8 倍磨损！） */
+    getCatClawWearMult(cat) {
+      const CARE = C.CARE || {};
+      const longTh = CARE.CLAW_LONG_THRESHOLD || 75;
+      const longMult = CARE.CLAW_LONG_WEAR_MULT || 1.8;
+      const cl = Number.isFinite(cat && cat.clawLength) ? cat.clawLength : 25;
+      if (this.clawTrimTimer > 0 && cl < 35) return 0.25;
+      if (cl >= longTh) return longMult;
+      if (cl <= 20) return 0.45;
+      return 1.0;
+    }
+
+    /** 实时驱动每只猫的指甲生长周期、随屋子脏污变脏、雨水干燥与需求气泡 */
+    _updateCatCareStates(dt) {
+      const CARE = C.CARE || {};
+      const clawRate = Number.isFinite(CARE.CLAW_GROW_PER_SEC) ? CARE.CLAW_GROW_PER_SEC : 0.18;
+      const clawTh = CARE.CLAW_LONG_THRESHOLD || 75;
+      const bathTh = CARE.DIRT_BATH_THRESHOLD || 60;
+      const wetTh = CARE.WET_DRY_THRESHOLD || 35;
+
+      const stains = (this.floorStains && this.floorStains.length) || 0;
+      const poops = (this.poops && this.poops.length) || 0;
+      const furs = (this.furballs && this.furballs.length) || 0;
+      const roomDirtyRate = (CARE.DIRT_BASE_PER_SEC || 0.012)
+        + stains * (CARE.DIRT_STAIN_PER_SEC || 0.095)
+        + poops * (CARE.DIRT_POOP_PER_SEC || 0.115)
+        + furs * (CARE.DIRT_FUR_PER_SEC || 0.04);
+
+      const busyStates = new Set(['sleep', 'eat', 'drink', 'poop', 'bury', 'fight', 'stress', 'hide_box', 'hide_under', 'jump', 'jump_prep', 'jump_slip', 'jump_fall', 'window_danger', 'carry_kitten', 'carried_by_mom', 'nurse_baby']);
+
+      for (const cat of this.cats) {
+        if (cat.state === 'at_vet' || cat.state === 'escaped') continue;
+
+        // 1. 固定指甲生长周期（全品种统一参与）
+        const curClaw = Number.isFinite(cat.clawLength) ? cat.clawLength : 25;
+        cat.clawLength = clamp(curClaw + clawRate * dt, 0, 100);
+
+        // 2. 屋子脏污联动猫咪脏污度（在地板跑跳/刨砂脏得更快，高处睡觉较慢）
+        const curDirt = Number.isFinite(cat.dirtiness) ? cat.dirtiness : 0;
+        const actMult = (cat.state === 'sleep' && (cat.z || 0) > 10)
+          ? 0.42
+          : ((cat.state === 'wander' || cat.state === 'play_chase' || cat.state === 'bury' || cat.state === 'zoom') ? 1.25 : 0.85);
+        cat.dirtiness = clamp(curDirt + roomDirtyRate * actMult * dt, 0, 100);
+
+        // 3. 淋湿值自然缓干（开暖炉干得更快）
+        const curWet = Number.isFinite(cat.wetness) ? cat.wetness : 0;
+        if (curWet > 0) {
+          const dryRate = this.heaterOn ? 0.65 : 0.22;
+          cat.wetness = Math.max(0, curWet - dryRate * dt);
+        }
+
+        // 4. 深度撸猫收益递减倒计时重置
+        if (Number.isFinite(cat.deepPetResetTimer) && cat.deepPetResetTimer > 0) {
+          cat.deepPetResetTimer = Math.max(0, cat.deepPetResetTimer - dt);
+          if (cat.deepPetResetTimer === 0) cat.deepPetCount = 0;
+        }
+
+        // 5. 「求摸摸」持续倒计时
+        if (Number.isFinite(cat.wantPetTimer) && cat.wantPetTimer > 0) {
+          cat.wantPetTimer = Math.max(0, cat.wantPetTimer - dt);
+          if (cat.wantPetTimer === 0) cat.wantPetActive = false;
+        }
+
+        // 6. 需求气泡驱动（不覆盖饥饿/生病/应激等高优气泡）
+        const cd = Number.isFinite(cat.careBubbleCd) ? cat.careBubbleCd : 14;
+        cat.careBubbleCd = cd - dt;
+        if (cat.careBubbleCd <= 0) {
+          cat.careBubbleCd = rand(18, 28);
+          if (!cat.sick && !cat.bubble && !busyStates.has(cat.state)) {
+            if (cat.wetness >= wetTh) {
+              this._setBubble(cat, 'need_dry', 5.8);
+            } else if (cat.clawLength >= clawTh) {
+              this._setBubble(cat, 'need_trim', 5.8);
+            } else if (cat.dirtiness >= bathTh) {
+              this._setBubble(cat, 'need_bath', 5.8);
+            } else if ((cat.mood || 0) >= 62 && (cat.affection || 0) >= 12 && Math.random() < 0.36) {
+              cat.wantPetActive = true;
+              cat.wantPetTimer = 20;
+              this._setBubble(cat, 'want_pet', 6.0);
+            }
+          }
+        }
+      }
+    }
+
+    /** 获取单只猫当前最优先的护理需求（驱动点猫名片按钮文案与目标 Tab） */
+    getCatCareNeed(cat) {
+      if (!cat) return { kind: 'none', btnText: '🤲 抱过来', tab: 'pet', urgent: false };
+      const CARE = C.CARE || {};
+      const wet = Number.isFinite(cat.wetness) ? cat.wetness : 0;
+      const claw = Number.isFinite(cat.clawLength) ? cat.clawLength : 25;
+      const dirt = Number.isFinite(cat.dirtiness) ? cat.dirtiness : 0;
+      if (wet >= (CARE.WET_DRY_THRESHOLD || 35)) {
+        return { kind: 'dry', btnText: '💧 去吹干', tab: 'bath', urgent: true };
+      }
+      if (claw >= (CARE.CLAW_LONG_THRESHOLD || 75)) {
+        return { kind: 'trim', btnText: '✂️ 去剪指甲', tab: 'nail', urgent: true };
+      }
+      if (dirt >= (CARE.DIRT_BATH_THRESHOLD || 60)) {
+        return { kind: 'bath', btnText: '🛁 去洗澡', tab: 'bath', urgent: true };
+      }
+      if (cat.wantPetActive || cat.bubble === 'want_pet') {
+        return { kind: 'pet', btnText: '💗 去摸摸', tab: 'pet', urgent: false };
+      }
+      return { kind: 'none', btnText: '🤲 抱过来', tab: 'pet', urgent: false };
+    }
+
+    /** 按猫咪 ID + MBTI 生成稳定的 5 大部位撸猫偏好（love / like / hate） */
+    getCatPetZonePrefs(cat) {
+      const mbti = String((cat && cat.mbti) || 'ENFP').toUpperCase();
+      const idStr = String((cat && cat.id) || 'cat');
+      let h = 0;
+      for (let i = 0; i < idStr.length; i++) h = (h * 31 + idStr.charCodeAt(i)) | 0;
+      h = Math.abs(h);
+      const isE = mbti[0] === 'E';
+      const isF = mbti[2] === 'F';
+      const isP = mbti[3] === 'P';
+      const highAff = (cat && (cat.affection || 0) >= 58);
+
+      const prefs = {
+        head: 'like',
+        chin: 'love',
+        back: 'like',
+        belly: 'hate',
+        tailBase: 'like',
+      };
+
+      // 外向/感性且高好感猫猫可能允许摸肚皮，反而嫌弃拍屁股或耳尖；高冷猫坚决护肚皮！
+      if (isE && isF && (highAff || h % 3 === 0)) {
+        prefs.belly = 'like';
+        prefs.head = 'love';
+        prefs.tailBase = isP ? 'love' : 'hate';
+        if (prefs.tailBase !== 'hate') prefs.back = 'hate';
+      } else if (isE && isP) {
+        // 社牛显眼包超爱拍屁股（tailBase）和挠下巴，肚皮禁区
+        prefs.tailBase = 'love';
+        prefs.chin = 'love';
+        prefs.belly = 'hate';
+      } else if (!isE && !isP) {
+        // 高冷 I+J 猫只给摸下巴/头顶，摸肚皮和屁股都容易飞机耳！
+        prefs.head = 'love';
+        prefs.chin = 'like';
+        prefs.belly = 'hate';
+        prefs.tailBase = h % 2 === 0 ? 'hate' : 'like';
+      } else {
+        prefs.chin = 'love';
+        prefs.head = h % 2 === 0 ? 'love' : 'like';
+        prefs.belly = 'hate';
+      }
+      return prefs;
+    }
+
+    /** 获取某只猫当前深度撸猫的收益递减倍率（随时可玩，连续刷同猫温和递减） */
+    getDeepPetRewardMult(cat) {
+      const cnt = Math.max(0, Number.isFinite(cat && cat.deepPetCount) ? cat.deepPetCount : 0);
+      if (cnt === 0) return 1.0;
+      if (cnt === 1) return 0.65;
+      if (cnt === 2) return 0.35;
+      return 0.15;
+    }
+
+    /** 🖐️ 完成一次「深度撸猫」小游戏结算 */
+    completeDeepPetCare(catId, quality = 1.0) {
+      const cat = this.cats.find((c) => c.id === catId);
+      if (!cat) return null;
+      const CARE = C.CARE || {};
+      const mult = this.getDeepPetRewardMult(cat);
+      const q = clamp(Number.isFinite(quality) ? quality : 1.0, 0.5, 1.25);
+      const wantBonus = cat.wantPetActive ? 1.35 : 1.0;
+
+      const affectionGain = Math.max(1, Math.round(8 * q * mult * wantBonus));
+      const moodGain = Math.max(4, Math.round(22 * q * mult * wantBonus));
+      const coinGain = Math.max(1, Math.round(6 * q * mult * wantBonus));
+
+      cat.affection = clamp((cat.affection || 0) + affectionGain, 0, 100);
+      cat.mood = clamp((cat.mood || 0) + moodGain, 0, 100);
+      cat.stressLevel = Math.max(0, (cat.stressLevel || 0) - 25);
+      cat.deepPetCount = (Number.isFinite(cat.deepPetCount) ? cat.deepPetCount : 0) + 1;
+      cat.deepPetResetTimer = CARE.DEEP_PET_COOLDOWN_SEC || 180;
+      cat.wantPetActive = false;
+      cat.wantPetTimer = 0;
+      if (cat.bubble === 'want_pet') { cat.bubble = null; cat.bubbleTimer = 0; }
+      this._setBubble(cat, 'heart', 3.5);
+      this.coins += coinGain;
+      this.stats.totalPets = (this.stats.totalPets || 0) + 3;
+      this.stats.totalCoinsEarned = (this.stats.totalCoinsEarned || 0) + coinGain;
+      this._spawnHearts(cat.x + 6, cat.y - (cat.z || 0) - 6, 7);
+      this.spawnFloatingText(cat.x + 6, cat.y - (cat.z || 0) - 14, `💖 呼噜满分! ♥+${affectionGain} 💰+${coinGain}`, '#ff8fab');
+      this.save();
+      this._notifyUI();
+      return { affectionGain, moodGain, coinGain, mult, wantBonus: wantBonus > 1 };
+    }
+
+    /** 🍡 快捷购入 1 根猫条（在手喂猫条界面库存为 0 时直接购买） */
+    buyQuickCatStrip() {
+      const price = (C.CARE && C.CARE.QUICK_STRIP_PRICE) || 12;
+      if (this.coins < price) {
+        this.toast(`猫币不足（需要 💰${price}），先去打工或撸猫赚点猫币吧~`);
+        return false;
+      }
+      this.coins -= price;
+      this.inventory.catStrip = (this.inventory.catStrip || 0) + 1;
+      Audio.coin();
+      this.save();
+      this._notifyUI();
+      return true;
+    }
+
+    /** 🍡 正式开始挤猫条时扣除 1 根库存 */
+    consumeCatStripForCare() {
+      if ((this.inventory.catStrip || 0) <= 0) return false;
+      this.inventory.catStrip -= 1;
+      this.save();
+      this._notifyUI();
+      return true;
+    }
+
+    /** 🍡 完成一次「手喂猫条」小游戏结算（S 级双倍好感！） */
+    completeCatStripCare(catId, grade = 'S', alreadyConsumed = false) {
+      const cat = this.cats.find((c) => c.id === catId);
+      if (!cat) return null;
+      if (!alreadyConsumed) {
+        if (!this.consumeCatStripForCare()) return null;
+      }
+      const g = grade === 'S' ? 'S' : (grade === 'A' ? 'A' : 'B');
+      const affectionGain = g === 'S' ? 18 : (g === 'A' ? 13 : 9);
+      const hungerGain = g === 'S' ? 38 : (g === 'A' ? 34 : 30);
+      const moodGain = g === 'S' ? 32 : (g === 'A' ? 26 : 20);
+      const coinGain = g === 'S' ? 10 : (g === 'A' ? 6 : 3);
+
+      cat.affection = clamp((cat.affection || 0) + affectionGain, 0, 100);
+      cat.hunger = clamp((cat.hunger || 0) + hungerGain, 0, 100);
+      cat.mood = clamp((cat.mood || 0) + moodGain, 0, 100);
+      cat.stressLevel = Math.max(0, (cat.stressLevel || 0) - 45);
+      this._setBubble(cat, 'heart', 4.0);
+      this.coins += coinGain;
+      this.stats.totalCoinsEarned = (this.stats.totalCoinsEarned || 0) + coinGain;
+      this._spawnHearts(cat.x + 6, cat.y - (cat.z || 0) - 6, 9);
+      this._spawnSparkles(cat.x + 6, cat.y - (cat.z || 0) - 4, 8);
+      this.spawnFloatingText(cat.x + 6, cat.y - (cat.z || 0) - 14, `🍡 ${g}级亲喂! ♥+${affectionGain} 💰+${coinGain}`, '#ffd166');
+      this.save();
+      this._notifyUI();
+      return { grade: g, affectionGain, hungerGain, moodGain, coinGain };
+    }
+
+    /** 🧪 导演测试工具：一键触发护理需求状态（变脏/长指甲/求摸摸/淋湿） */
+    triggerCareDemo(mode = 'dirty') {
+      const cat = this.cats.find((c) => c.state !== 'at_vet' && c.state !== 'escaped') || this.cats[0];
+      if (!cat) return null;
+      this.selectedCatId = cat.id;
+      this.inspectTimer = 6.5;
+      if (mode === 'dirty') {
+        cat.dirtiness = 78;
+        this._setBubble(cat, 'need_bath', 8.0);
+        this.toast(`🛁 ${cat.name} 滚了一身灰（脏污 78%，毛色变暗沉），快点它名片体验需求气泡！`);
+      } else if (mode === 'claws') {
+        cat.clawLength = 88;
+        this._setBubble(cat, 'need_trim', 8.0);
+        this.toast(`✂️ ${cat.name} 的指甲长到 88% 啦（抓挠家具磨损 1.8×）！`);
+      } else if (mode === 'wet') {
+        cat.wetness = 72;
+        this._setBubble(cat, 'need_dry', 8.0);
+        this.toast(`💧 ${cat.name} 淋得湿漉漉啦（湿度 72%）！`);
+      } else {
+        cat.wantPetActive = true;
+        cat.wantPetTimer = 25;
+        this._setBubble(cat, 'want_pet', 8.0);
+        this.toast(`💗 ${cat.name} 正在撒娇求摸摸！点下方名片「💗 去摸摸」立刻进近景撸猫！`);
+      }
+      this._notifyUI();
+      return cat;
     }
   }
 

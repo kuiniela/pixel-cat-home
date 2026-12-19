@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>像素猫窝 PixelCatHome · V0.9.0</title>
+  <title>像素猫窝 PixelCatHome · V0.9.1</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     body {
@@ -149,31 +149,45 @@
       to   { transform: translate(-50%, -106%) scale(1.06); }
     }
 
-    /* 点击猫猫时弹出的轻量 MBTI 名片 */
+    /* 点击猫猫时弹出的轻量 MBTI 名片 + V0.9.1 「抱过来」深度互动快捷入口 */
     .cat-mini-card {
       position: absolute;
       left: 8px;
       right: 8px;
       bottom: 8px;
-      background: rgba(38, 24, 19, 0.92);
-      border: 1.5px solid #8d6e63;
+      background: rgba(38, 24, 19, 0.95);
+      border: 1.5px solid #9c7a6b;
       border-radius: 12px;
-      padding: 7px 10px;
+      padding: 7px 9px;
       display: none;
-      flex-direction: column;
-      gap: 3px;
-      pointer-events: none;
-      z-index: 14;
-      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+      flex-direction: row;
+      align-items: center;
+      gap: 8px;
+      pointer-events: auto;
+      z-index: 16;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
     }
     .cat-mini-card.show { display: flex; }
+    .cat-mini-info {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
     .cat-mini-top {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 5px;
       font-size: 12px;
       font-weight: 700;
       color: #ffe6a7;
+      min-width: 0;
+    }
+    .cat-mini-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
     .cat-mini-quote {
       font-size: 11px;
@@ -181,6 +195,31 @@
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+    }
+    .cat-mini-care-btn {
+      flex-shrink: 0;
+      border: 1.5px solid #ff9eb5;
+      background: linear-gradient(180deg, #ff758f, #d94c6e);
+      color: #fffdf9;
+      font-size: 11.5px;
+      font-weight: 800;
+      padding: 7px 10px;
+      border-radius: 10px;
+      cursor: pointer;
+      white-space: nowrap;
+      box-shadow: 0 2px 8px rgba(217, 76, 110, 0.38);
+      transition: transform 0.1s ease, filter 0.12s ease;
+    }
+    .cat-mini-care-btn:active { transform: scale(0.95); }
+    .cat-mini-care-btn.urgent {
+      border-color: #ffe6a7;
+      background: linear-gradient(180deg, #f4a261, #e07a5f);
+      box-shadow: 0 0 10px rgba(255, 209, 102, 0.55);
+      animation: careBtnPulse 1.4s infinite ease-in-out;
+    }
+    @keyframes careBtnPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.04); }
     }
 
     /* MBTI 彩色徽章与猫格信息 */
@@ -1516,6 +1555,291 @@
       text-align: center;
       white-space: nowrap;
     }
+
+    /* 🤲 V0.9.1 全屏近景深度护理互动台（独立于底部 modal-sheet，提供充裕触控与 4× 像素特写！） */
+    .care-overlay {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 50% 34%, #3d2922 0%, #241713 78%, #180f0c 100%);
+      z-index: 45;
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .care-overlay.show { display: flex; }
+    .care-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 9px 10px 7px;
+      background: rgba(24, 15, 12, 0.85);
+      border-bottom: 1.5px solid #593c30;
+      flex-shrink: 0;
+    }
+    .care-cat-switcher {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      flex: 1;
+    }
+    .care-nav-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      border: 1px solid #7f5539;
+      background: #3d2820;
+      color: #ffe6a7;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .care-nav-btn:active { transform: scale(0.92); }
+    .care-cat-pill {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+      flex: 1;
+      overflow: hidden;
+    }
+    .care-cat-title {
+      font-size: 13px;
+      font-weight: 800;
+      color: #fff3d6;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .care-close-btn {
+      border: 1px solid #8d6e63;
+      background: #472d24;
+      color: #ffe6a7;
+      border-radius: 9px;
+      padding: 5px 10px;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .care-close-btn:active { transform: scale(0.95); }
+
+    .care-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 5px;
+      padding: 7px 10px;
+      background: rgba(34, 21, 17, 0.9);
+      border-bottom: 1px solid #4d3228;
+      flex-shrink: 0;
+    }
+    .care-tab {
+      position: relative;
+      border: 1.5px solid #6b4c3e;
+      background: #36231c;
+      color: #dfd0be;
+      border-radius: 9px;
+      padding: 6px 2px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      text-align: center;
+      white-space: nowrap;
+    }
+    .care-tab.active {
+      border-color: #ffd166;
+      background: linear-gradient(180deg, #5e3b2e, #472a20);
+      color: #ffe6a7;
+      box-shadow: 0 0 8px rgba(255, 209, 102, 0.28);
+    }
+    .care-tab.phase2 {
+      opacity: 0.78;
+      border-style: dashed;
+    }
+    .care-tab .tab-dot {
+      position: absolute;
+      top: -4px;
+      right: -3px;
+      background: #ff5e7e;
+      color: #fff;
+      font-size: 9px;
+      font-weight: 800;
+      padding: 0 4px;
+      border-radius: 6px;
+      line-height: 13px;
+    }
+
+    .care-meters {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      padding: 7px 12px 6px;
+      background: rgba(30, 18, 14, 0.72);
+      border-bottom: 1px solid #442c23;
+      flex-shrink: 0;
+    }
+    .care-meter-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      color: #f5e6d3;
+      font-weight: 700;
+    }
+    .care-meter-label {
+      width: 68px;
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+    .care-meter-track {
+      flex: 1;
+      height: 10px;
+      background: #231510;
+      border: 1px solid #6b4c3e;
+      border-radius: 6px;
+      overflow: hidden;
+      position: relative;
+    }
+    .care-meter-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 5px;
+      transition: width 0.08s linear;
+    }
+    .care-meter-val {
+      width: 40px;
+      text-align: right;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      color: #ffe6a7;
+      flex-shrink: 0;
+    }
+
+    .care-stage-wrap {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 6px;
+      overflow: hidden;
+      touch-action: none;
+    }
+    #careCanvas {
+      width: 100%;
+      height: 100%;
+      max-width: 390px;
+      max-height: 410px;
+      border-radius: 14px;
+      border: 2px solid #6b4c3e;
+      background: #2c1d18;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      touch-action: none;
+      cursor: pointer;
+      box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.35), 0 6px 18px rgba(0, 0, 0, 0.4);
+    }
+    .care-zone-pill {
+      position: absolute;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 4px 11px;
+      border-radius: 999px;
+      background: rgba(24, 15, 12, 0.86);
+      border: 1px solid #8d6e63;
+      color: #ffe6a7;
+      font-size: 11.5px;
+      font-weight: 800;
+      pointer-events: none;
+      white-space: nowrap;
+      z-index: 3;
+      transition: transform 0.12s ease, border-color 0.12s ease;
+    }
+    .care-result-card {
+      position: absolute;
+      inset: 14px;
+      background: rgba(29, 18, 14, 0.94);
+      border: 2px solid #ffd166;
+      border-radius: 16px;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 18px 16px;
+      text-align: center;
+      z-index: 6;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+    }
+    .care-result-card.show { display: flex; }
+    .care-result-grade {
+      font-size: 32px;
+      font-weight: 900;
+      color: #ffd166;
+      text-shadow: 0 2px 10px rgba(255, 209, 102, 0.45);
+    }
+    .care-result-title {
+      font-size: 15px;
+      font-weight: 800;
+      color: #fff3d6;
+    }
+    .care-result-rewards {
+      font-size: 12.5px;
+      color: #a8f0e4;
+      line-height: 1.6;
+    }
+
+    .care-bottom-bar {
+      padding: 9px 12px 12px;
+      background: rgba(24, 15, 12, 0.92);
+      border-top: 1.5px solid #593c30;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      flex-shrink: 0;
+    }
+    .care-hint {
+      font-size: 11.5px;
+      color: #dfd0be;
+      text-align: center;
+      line-height: 1.45;
+    }
+    .care-action-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .care-hold-btn {
+      flex: 1;
+      min-height: 40px;
+      border: 2px solid #ffd166;
+      background: linear-gradient(180deg, #ff8fab, #e05780);
+      color: #fffdf9;
+      border-radius: 12px;
+      font-size: 13.5px;
+      font-weight: 800;
+      cursor: pointer;
+      touch-action: none;
+      box-shadow: 0 4px 12px rgba(224, 87, 128, 0.4);
+    }
+    .care-hold-btn:active, .care-hold-btn.pressing {
+      transform: scale(0.97);
+      background: linear-gradient(180deg, #ff758f, #c93d68);
+    }
+    .care-hold-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
   </style>
 </head>
 <body>
@@ -1670,6 +1994,34 @@
       </div>
     </div>
 
+    <!-- 🤲 V0.9.1 全屏近景深度护理互动台（1对1近景特写：深度撸猫 / 手喂猫条 / 二期剪指甲与洗澡吹干） -->
+    <div id="careOverlay" class="care-overlay">
+      <div class="care-topbar">
+        <div class="care-cat-switcher">
+          <button id="btnCarePrevCat" class="care-nav-btn" title="上一只猫">◀</button>
+          <div class="care-cat-pill">
+            <span id="careMbtiBadge" class="mbti-badge">ENFP</span>
+            <span id="careCatName" class="care-cat-title">小橘</span>
+          </div>
+          <button id="btnCareNextCat" class="care-nav-btn" title="下一只猫">▶</button>
+        </div>
+        <button id="btnCareClose" class="care-close-btn">✕ 返回猫窝</button>
+      </div>
+      <div id="careTabs" class="care-tabs">
+        <button class="care-tab active" data-care-tab="pet">🖐️ 撸猫</button>
+        <button class="care-tab" data-care-tab="strip">🍡 喂猫条</button>
+        <button class="care-tab phase2" data-care-tab="nail">✂️ 指甲</button>
+        <button class="care-tab phase2" data-care-tab="bath">🛁 洗吹</button>
+      </div>
+      <div id="careMeters" class="care-meters"></div>
+      <div id="careStageWrap" class="care-stage-wrap">
+        <div id="careZonePill" class="care-zone-pill">👆 在猫猫身上轻柔揉搓，找到最爱部位~</div>
+        <canvas id="careCanvas" width="56" height="56"></canvas>
+        <div id="careResultCard" class="care-result-card"></div>
+      </div>
+      <div id="careBottomBar" class="care-bottom-bar"></div>
+    </div>
+
     <!-- 模拟微信/抖音激励视频广告层 -->
     <div id="adOverlay" class="ad-overlay">
       <span class="ad-badge">IAA 激励视频预览</span>
@@ -1687,6 +2039,7 @@
   <script src="src/core/audio.js"></script>
   <script src="src/core/game.js"></script>
   <script src="src/render/renderer.js"></script>
+  <script src="src/ui/care.js"></script>
   <script src="src/ui/controller.js"></script>
 </body>
 </html>

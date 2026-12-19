@@ -93,6 +93,29 @@
     }
     game.onToast = showToast;
 
+    // 🤲 V0.9.1 全屏近景深度护理互动台控制器
+    let lastMiniCardKey = '';
+    const careStage = PixelCat.createCareStageController
+      ? PixelCat.createCareStageController(game, { showToast, onRefreshUI: () => syncHUD() })
+      : null;
+
+    if (catMiniCard) {
+      catMiniCard.addEventListener('pointerenter', () => { game.inspectCardPinned = true; });
+      catMiniCard.addEventListener('pointerleave', () => { game.inspectCardPinned = false; });
+      catMiniCard.addEventListener('pointerdown', (ev) => {
+        ev.stopPropagation();
+        game.inspectCardPinned = true;
+      });
+      catMiniCard.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const btn = ev.target && ev.target.closest ? ev.target.closest('[data-open-care-cat]') : null;
+        if (btn && careStage) {
+          game.inspectCardPinned = false;
+          careStage.open(btn.dataset.openCareCat, btn.dataset.openCareTab || null);
+        }
+      });
+    }
+
     // 接入模拟激励视频广告 UI（M1 体验 IAA 变现节奏）
     Platform.setAdUiHandler((placementName, onComplete) => {
       adLabel.textContent = `模拟微信/抖音激励视频 · ${placementName}`;
@@ -278,22 +301,33 @@
         btnAirConQuick.classList.toggle('hot', rawMode === 'heat' || (rawMode === 'auto' && effMode === 'heat'));
       }
 
-      // 点击撸猫后展示 4 秒轻量 MBTI 名片（展示大名+小名 + 具体岁数！）
+      // 点击撸猫后展示 6 秒可交互 MBTI 名片（右侧直达「🤲 抱过来 / 💗 去摸摸 / ✂️ 去剪指甲 / 🛁 去洗澡 / 💧 去吹干」！）
       const inspected = game.inspectTimer > 0 && game.cats.find((c) => c.id === game.selectedCatId);
-      if (inspected) {
+      if (inspected && !(careStage && careStage.isOpen())) {
         const st = C.STATE_LABELS[inspected.state] || inspected.state;
         const shownName = game.getDisplayName(inspected);
         const ageStr = game.formatCatAge ? game.formatCatAge(inspected) : '2岁 (成年)';
-        catMiniCard.innerHTML = `
-          <div class="cat-mini-top">
-            <span class="mbti-badge" style="background:${inspected.mbtiInfo.color}">${inspected.mbti}</span>
-            <span>${shownName} · ${ageStr}</span>
-            <span class="cat-state-tag">${st}</span>
-          </div>
-          <div class="cat-mini-quote">“${inspected.mbtiInfo.quote}” · 好感 ♥${Math.round(inspected.affection)}</div>
-        `;
+        const careNeed = game.getCatCareNeed ? game.getCatCareNeed(inspected) : { btnText: '🤲 抱过来', tab: 'pet', urgent: false };
+        const canCare = inspected.state !== 'at_vet' && inspected.state !== 'escaped';
+        const cardKey = `${inspected.id}|${st}|${Math.round(inspected.affection)}|${careNeed.btnText}|${careNeed.urgent}|${canCare}`;
+        if (cardKey !== lastMiniCardKey) {
+          lastMiniCardKey = cardKey;
+          catMiniCard.innerHTML = `
+            <div class="cat-mini-info">
+              <div class="cat-mini-top">
+                <span class="mbti-badge" style="background:${inspected.mbtiInfo.color}">${inspected.mbti}</span>
+                <span class="cat-mini-name">${shownName} · ${ageStr}</span>
+                <span class="cat-state-tag">${st}</span>
+              </div>
+              <div class="cat-mini-quote">“${inspected.mbtiInfo.quote}” · 好感 ♥${Math.round(inspected.affection)}</div>
+            </div>
+            ${canCare ? `<button class="cat-mini-care-btn ${careNeed.urgent ? 'urgent' : ''}" data-open-care-cat="${inspected.id}" data-open-care-tab="${careNeed.tab}">${careNeed.btnText}</button>` : ''}
+          `;
+        }
         catMiniCard.classList.add('show');
       } else {
+        if (lastMiniCardKey) lastMiniCardKey = '';
+        game.inspectCardPinned = false;
         catMiniCard.classList.remove('show');
       }
     }
@@ -3203,7 +3237,13 @@
               <div class="stat-row"><span>精力</span><div class="bar"><i style="width:${Math.round(c.energy)}%;background:#72efdd"></i></div></div>
               <div class="stat-row"><span>心情</span><div class="bar"><i style="width:${Math.round(c.mood)}%;background:#ff8fab"></i></div></div>
               <div class="stat-row"><span>便意</span><div class="bar"><i style="width:${Math.round(c.bladder)}%;background:#c68b59"></i></div></div>
+              <div class="stat-row"><span>洁净</span><div class="bar"><i style="width:${Math.max(0, 100 - Math.round(Number.isFinite(c.dirtiness) ? c.dirtiness : 0))}%;background:${(c.dirtiness || 0) >= 60 ? '#e07a5f' : '#90e0ef'}"></i></div></div>
+              <div class="stat-row"><span>指甲</span><div class="bar"><i style="width:${Math.round(Number.isFinite(c.clawLength) ? c.clawLength : 25)}%;background:${(c.clawLength || 0) >= 75 ? '#ff5e7e' : '#ffd166'}"></i></div></div>
             </div>
+            ${c.state !== 'at_vet' && c.state !== 'escaped' ? (() => {
+              const cn = game.getCatCareNeed ? game.getCatCareNeed(c) : { btnText: '🤲 抱过来深度互动', tab: 'pet', urgent: false };
+              return `<div style="margin-top:8px;display:flex"><button class="mini-btn ${cn.urgent ? 'gold-btn' : 'primary'}" style="flex:1;padding:8px" data-detail-care="${c.id}" data-detail-care-tab="${cn.tab}">🤲 抱过来深度互动（${cn.btnText.replace(/^[^\s]+\s*/, '')}）</button></div>`;
+            })() : ''}
             <div style="margin-top:8px;padding-top:8px;border-top:1px solid #593c30">
               <div style="font-size:11.5px;font-weight:800;color:#ffe6a7">🧣 换装衣橱（按实际购买件数分配）</div>
               ${outfitChipsHtml}
@@ -3385,6 +3425,10 @@
           <button id="btnTestTeachLitter" class="mini-btn">🪨 教用砂盆</button>
           <button id="btnTestTeachHunt" class="mini-btn">🎯 教捕猎</button>
           <button id="btnTestPoopOutside" class="mini-btn">💩 盆外拉屎</button>
+          <button id="btnTestCarePet" class="mini-btn primary">💗 求摸摸气泡</button>
+          <button id="btnTestCareDirty" class="mini-btn gold-btn">🛁 让猫变脏</button>
+          <button id="btnTestCareClaw" class="mini-btn danger">✂️ 指甲过长</button>
+          <button id="btnTestOpenCare" class="mini-btn primary">🤲 打开护理台</button>
         </div>
 
         <div class="test-section-title"><span>😸 猫咪单人动作演示</span><span style="font-size:10px;color:#d6c0aa">选中首只猫展示</span></div>
@@ -3448,6 +3492,12 @@
       });
       modalBody.querySelectorAll('[data-rescue-cat]').forEach((b) => {
         b.onclick = () => { if (game.rescueEscapedCat(b.dataset.rescueCat)) openCatsModal('owned'); };
+      });
+      modalBody.querySelectorAll('[data-detail-care]').forEach((b) => {
+        b.onclick = () => {
+          closeModal();
+          if (careStage) careStage.open(b.dataset.detailCare, b.dataset.detailCareTab || 'pet');
+        };
       });
       const btnBackCatGrid = document.getElementById('btnBackCatGrid');
       if (btnBackCatGrid) btnBackCatGrid.onclick = () => openCatsModal('owned', null);
@@ -3530,6 +3580,14 @@
       if (btnTestTeachHunt) btnTestTeachHunt.onclick = () => { closeModal(); game.triggerKittenDemo('hunt'); };
       const btnTestPoopOutside = document.getElementById('btnTestPoopOutside');
       if (btnTestPoopOutside) btnTestPoopOutside.onclick = () => { closeModal(); game.triggerKittenDemo('poop_outside'); };
+      const btnTestCarePet = document.getElementById('btnTestCarePet');
+      if (btnTestCarePet) btnTestCarePet.onclick = () => { closeModal(); if (game.triggerCareDemo) game.triggerCareDemo('want_pet'); };
+      const btnTestCareDirty = document.getElementById('btnTestCareDirty');
+      if (btnTestCareDirty) btnTestCareDirty.onclick = () => { closeModal(); if (game.triggerCareDemo) game.triggerCareDemo('dirty'); };
+      const btnTestCareClaw = document.getElementById('btnTestCareClaw');
+      if (btnTestCareClaw) btnTestCareClaw.onclick = () => { closeModal(); if (game.triggerCareDemo) game.triggerCareDemo('claws'); };
+      const btnTestOpenCare = document.getElementById('btnTestOpenCare');
+      if (btnTestOpenCare) btnTestOpenCare.onclick = () => { closeModal(); if (careStage) careStage.open(game.selectedCatId || (game.cats[0] && game.cats[0].id), 'pet'); };
       modalBody.querySelectorAll('[data-pick-male]').forEach((b) => {
         b.onclick = () => { selectedBreedMaleId = b.dataset.pickMale; openCatsModal('breed'); };
       });

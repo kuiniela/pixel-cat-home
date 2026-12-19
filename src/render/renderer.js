@@ -43,10 +43,12 @@
       this.ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
     }
 
-    _beginCatBuffer(gx, oy) {
+    _beginCatBuffer(gx, oy, dirtiness = 0, wetness = 0) {
       this._catCtx.clearRect(0, 0, this._bufW, this._bufH);
       this._bufOx = Math.round(gx) - this._bufPadX;
       this._bufOy = Math.round(oy) - this._bufPadY;
+      this._bufDirtiness = Number.isFinite(dirtiness) ? dirtiness : 0;
+      this._bufWetness = Number.isFinite(wetness) ? wetness : 0;
       this._targetCtx = this._catCtx;
       this._deferredEffects = [];
     }
@@ -55,6 +57,18 @@
       this._targetCtx = null;
       const dx = this._bufOx;
       const dy = this._bufOy;
+      const dirtyTh = (C.CARE && C.CARE.DIRT_VISUAL_THRESHOLD) || 30;
+      if (this._bufDirtiness >= dirtyTh) {
+        // 🛁 V0.9.1 脏污毛发轻微暗沉（source-atop 仅作用于猫体像素，绝不糊掉 1px 黑色像素描边！）
+        const ratio = Math.min(1, (this._bufDirtiness - dirtyTh) / (100 - dirtyTh));
+        const alpha = (0.10 + ratio * 0.17).toFixed(3);
+        const c = this._catCtx;
+        c.save();
+        c.globalCompositeOperation = 'source-atop';
+        c.fillStyle = `rgba(64, 52, 44, ${alpha})`;
+        c.fillRect(0, 0, this._bufW, this._bufH);
+        c.restore();
+      }
       if (drawOutline) {
         // 经典 1px 像素深炭黑 4 邻域十字描边（清晰分离同色猫与浅色家具，保持纯正像素锐利感！）
         const m = this._maskCtx;
@@ -72,6 +86,19 @@
         this.ctx.drawImage(this._maskBuf, dx, dy + 1);
       }
       this.ctx.drawImage(this._catBuf, dx, dy);
+      if (this._bufDirtiness >= 65) {
+        // 较脏时猫身旁添 2 粒细小像素微尘点，一眼看出该洗香香啦
+        this.px(dx + this._bufPadX + 1, dy + this._bufPadY + 2, 1, 1, 'rgba(122, 102, 86, 0.85)');
+        this.px(dx + this._bufPadX + 10, dy + this._bufPadY + 5, 1, 1, 'rgba(104, 86, 72, 0.85)');
+      }
+      if (this._bufWetness >= 35) {
+        // 淋湿时猫身旁透出细小蓝水滴
+        const dropOff = Math.floor(Date.now() / 220) % 3;
+        this.px(dx + this._bufPadX + 2, dy + this._bufPadY + 4 + dropOff, 1, 1, '#90e0ef');
+        this.px(dx + this._bufPadX + 9, dy + this._bufPadY + 2 + ((dropOff + 1) % 3), 1, 1, '#48cae4');
+      }
+      this._bufDirtiness = 0;
+      this._bufWetness = 0;
       if (this._deferredEffects.length > 0) {
         const list = this._deferredEffects;
         this._deferredEffects = [];
@@ -225,6 +252,45 @@
         // 🤰 孕期双粉心暖光气泡
         this.drawHeart(bx + 4, by + 2, '#ff8fab');
         this.px(bx + 9, by + 1, 2, 2, '#ffd166');
+      } else if (type === 'need_trim') {
+        // ✂️ V0.9.1 指甲过长需求气泡（粉红手柄 + 银钢交叉剪刀刃）
+        this.px(bx + 2, by + 1, 2, 2, '#ff5e7e');
+        this.px(bx + 2, by + 5, 2, 2, '#ff5e7e');
+        this.px(bx + 3, by + 2, 1, 1, '#fffdf7');
+        this.px(bx + 3, by + 6, 1, 1, '#fffdf7');
+        this.px(bx + 4, by + 3, 3, 2, '#6c757d');
+        this.px(bx + 6, by + 3, 1, 1, '#ffd166'); // 枢轴钉
+        this.px(bx + 7, by + 2, 3, 1, '#adb5bd');
+        this.px(bx + 9, by + 1, 2, 1, '#dee2e6');
+        this.px(bx + 7, by + 5, 3, 1, '#adb5bd');
+        this.px(bx + 9, by + 6, 2, 1, '#dee2e6');
+      } else if (type === 'need_bath') {
+        // 🛁 V0.9.1 脏污洗澡需求气泡（3 颗灵动青白肥皂泡泡）
+        const bob = Math.floor(t * 4) % 2;
+        this.px(bx + 2, by + 3, 4, 4, '#48cae4');
+        this.px(bx + 3, by + 4, 2, 2, '#caf0f8');
+        this.px(bx + 3, by + 3, 1, 1, '#ffffff');
+        this.px(bx + 7, by + 1 + bob, 3, 3, '#90e0ef');
+        this.px(bx + 8, by + 1 + bob, 1, 1, '#ffffff');
+        this.px(bx + 8, by + 5 - bob, 3, 3, '#48cae4');
+        this.px(bx + 9, by + 6 - bob, 1, 1, '#ffffff');
+      } else if (type === 'need_dry') {
+        // 💧 V0.9.1 淋湿吹干需求气泡（双颤水滴 + 暖风提示）
+        const dr = Math.floor(t * 5) % 2;
+        this.px(bx + 4, by + 1 + dr, 1, 1, '#90e0ef');
+        this.px(bx + 3, by + 2 + dr, 3, 3, '#00b4d8');
+        this.px(bx + 4, by + 5 + dr, 1, 1, '#0077b6');
+        this.px(bx + 3, by + 3 + dr, 1, 1, '#ffffff');
+        this.px(bx + 8, by + 2 - dr, 1, 1, '#90e0ef');
+        this.px(bx + 7, by + 3 - dr, 3, 3, '#48cae4');
+        this.px(bx + 8, by + 6 - dr, 1, 1, '#0077b6');
+        this.px(bx + 7, by + 4 - dr, 1, 1, '#ffffff');
+      } else if (type === 'want_pet') {
+        // 💗 V0.9.1 求摸摸撒娇气泡（脉冲粉心 + 双金星芒）
+        const pulse = Math.floor(t * 4) % 2;
+        this.drawHeart(bx + 4, by + 2, pulse ? '#ff4d6d' : '#ff758f');
+        this.px(bx + 2, by + 1 + pulse, 1, 1, '#ffd166');
+        this.px(bx + 10, by + 5 - pulse, 1, 1, '#ffd166');
       }
     }
 
@@ -2001,7 +2067,7 @@
 
       // 🌟 隐藏款「未来蓝胖子(机器猫)」全状态走专属像素绘师 + 穿戴套装 + 统一 1px 像素黑边！
       if (meta.specialDora) {
-        this._beginCatBuffer(gx, oy);
+        this._beginCatBuffer(gx, oy, cat.dirtiness, cat.wetness);
         this.drawDoraemon(cat, gx, oy, squishY, t);
         this.drawCatOutfit(cat, gx, oy, squishY, t);
         if (game.getAlphaCatId && game.getAlphaCatId() === cat.id && cat.state !== 'sleep') {
@@ -2019,7 +2085,7 @@
 
       // 🐼 隐藏款「国宝大熊猫(滚滚)」全状态走专属像素绘师 + 穿戴套装 + 统一 1px 像素黑边！
       if (meta.specialPanda) {
-        this._beginCatBuffer(gx, oy);
+        this._beginCatBuffer(gx, oy, cat.dirtiness, cat.wetness);
         this.drawPanda(cat, gx, oy, squishY, t);
         this.drawCatOutfit(cat, gx, oy, squishY, t);
         if (game.getAlphaCatId && game.getAlphaCatId() === cat.id && cat.state !== 'sleep') {
@@ -2040,7 +2106,7 @@
         meta.specialGarfield || meta.specialKitty || meta.specialXiaohei ||
         meta.specialManeki || meta.specialLuna || meta.specialChi || meta.specialTotoro
       ) {
-        this._beginCatBuffer(gx, oy);
+        this._beginCatBuffer(gx, oy, cat.dirtiness, cat.wetness);
         this.drawLegendSpecial(cat, gx, oy, squishY, game, t);
         this.drawCatOutfit(cat, gx, oy, squishY, t);
         if (game.getAlphaCatId && game.getAlphaCatId() === cat.id && cat.state !== 'sleep') {
@@ -2058,7 +2124,7 @@
 
       // 🍼 V0.8.0 新生迷你小奶猫专属绘制（紧凑圆润 8×6 奶猫体格，支持双亲遗传色/异瞳/被妈妈叼后颈/吃奶/学砂盆/学捕猎 + 统一 1px 像素黑边！）
       if (cat.isBaby) {
-        this._beginCatBuffer(gx, oy);
+        this._beginCatBuffer(gx, oy, cat.dirtiness, cat.wetness);
         this.drawBabyKitten(cat, gx, oy, squishY, body, stripe, belly, ear, eye, t);
         this._endCatBuffer(!nightStealthActive);
         if (game.isCatBirthdayToday && game.isCatBirthdayToday(cat)) {
@@ -2071,7 +2137,7 @@
       }
 
       // 开启猫猫本体离屏绘制（黑猫入夜隐身时自动跳过黑边，保留只剩两只亮黄大眼彩蛋！）
-      this._beginCatBuffer(gx, oy);
+      this._beginCatBuffer(gx, oy, cat.dirtiness, cat.wetness);
 
       if (cat.state === 'jump_prep' || cat.state === 'teach_hunt') {
         // 🦘 经典跳高前蓄力：前身压低贴地 + 后臀微翘扭动校准 + 尾巴左右摇动 + 抬头盯高台！
