@@ -2213,8 +2213,18 @@
       return Platform.exportSaveCode(this.save());
     }
 
-    importSaveCode(code) {
-      const parsed = Platform.importSaveCode(code);
+    async exportSaveCodeAsync() {
+      if (Platform.exportSaveCodeAsync) return Platform.exportSaveCodeAsync(this.save());
+      return Platform.exportSaveCode(this.save());
+    }
+
+    async exportSaveCodeMetaAsync() {
+      if (Platform.exportSaveCodeMetaAsync) return Platform.exportSaveCodeMetaAsync(this.save());
+      const code = Platform.exportSaveCode(this.save());
+      return { code, isCompressed: false, length: code.length, pch1Length: code.length, savedPct: 0 };
+    }
+
+    _applyImportedSave(parsed) {
       if (!parsed) return false;
       Platform.saveData(parsed);
       this.activeFight = null;
@@ -2225,6 +2235,17 @@
       this._initFromSaveOrFresh();
       this.toast(`✅ 存档恢复成功！欢迎回到你的 ${this.cats.length} 只猫猫身边！`);
       return true;
+    }
+
+    importSaveCode(code) {
+      return this._applyImportedSave(Platform.importSaveCode(code));
+    }
+
+    async importSaveCodeAsync(code) {
+      const parsed = Platform.importSaveCodeAsync
+        ? await Platform.importSaveCodeAsync(code)
+        : Platform.importSaveCode(code);
+      return this._applyImportedSave(parsed);
     }
 
     resetSave() {

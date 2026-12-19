@@ -3403,8 +3403,8 @@
         <div class="test-section-title"><span>🛡️ 存档护盾与重置</span></div>
         <div class="card-list">
           <div class="card-item" style="flex-direction:column;align-items:stretch;gap:6px">
-            <div class="card-sub">点「导出复制」把存档码存微信收藏；换设备时粘贴点「导入恢复」即可！</div>
-            <textarea id="inpSaveCode" class="save-textarea" placeholder="点下方导出生成存档码，或粘贴 PCH1_... 存档码到这里"></textarea>
+            <div class="card-sub">点「导出复制」生成无损压缩存档码存微信收藏；换设备粘贴点「导入恢复」（向下兼容旧 PCH1_）！</div>
+            <textarea id="inpSaveCode" class="save-textarea" placeholder="点下方导出生成无损压缩存档码，或粘贴 PCH2_ / PCH1_ 存档码到这里"></textarea>
             <div class="pool-actions">
               <button id="btnExportSave" class="mini-btn primary">📋 导出并复制存档码</button>
               <button id="btnImportSave" class="mini-btn gold-btn">📥 导入恢复存档</button>
@@ -3584,25 +3584,89 @@
       const btnTestAllFurn = document.getElementById('btnTestAllFurn');
       if (btnTestAllFurn) btnTestAllFurn.onclick = () => { closeModal(); game.unlockAllTestFurniture(); };
       const btnExportSave = document.getElementById('btnExportSave');
-      if (btnExportSave) btnExportSave.onclick = () => {
-        const code = game.exportSaveCode();
-        const box = document.getElementById('inpSaveCode');
-        if (box) { box.value = code; box.select(); }
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(code).then(
-            () => showToast('📋 存档码已复制！快发到微信收藏防丢吧~'),
-            () => showToast('📋 存档码已生成在输入框里，长按全选复制即可！')
-          );
-        } else {
-          showToast('📋 存档码已生成在输入框里，复制保存即可！');
+      if (btnExportSave) btnExportSave.onclick = async () => {
+        if (btnExportSave.disabled) return;
+        btnExportSave.disabled = true;
+        try {
+          const metaPromise = game.exportSaveCodeMetaAsync
+            ? game.exportSaveCodeMetaAsync()
+            : Promise.resolve((() => {
+              const code = game.exportSaveCode();
+              return { code, isCompressed: false, length: code.length, pch1Length: code.length, savedPct: 0 };
+            })());
+
+          // 优先在点击手势内同步触发 ClipboardItem（兼容 Safari/iOS 异步剪贴板限制）
+          let copiedViaItem = false;
+          let itemCopyPromise = null;
+          if (navigator.clipboard && typeof navigator.clipboard.write === 'function' && typeof ClipboardItem === 'function') {
+            try {
+              const item = new ClipboardItem({
+                'text/plain': metaPromise.then((m) => new Blob([m.code || ''], { type: 'text/plain' })),
+              });
+              itemCopyPromise = navigator.clipboard.write([item]).then(() => { copiedViaItem = true; }).catch(() => {});
+            } catch (_) {}
+          }
+
+          const meta = await metaPromise;
+          const code = meta && meta.code ? meta.code : '';
+          if (!code) {
+            showToast('❌ 存档码生成失败，请重试！');
+            return;
+          }
+          const box = document.getElementById('inpSaveCode');
+          if (box) { box.value = code; box.select(); }
+
+          if (itemCopyPromise) await itemCopyPromise;
+          let copied = copiedViaItem;
+          if (!copied && navigator.clipboard && navigator.clipboard.writeText) {
+            try {
+              await navigator.clipboard.writeText(code);
+              copied = true;
+            } catch (_) {}
+          }
+          if (!copied && box && document.execCommand) {
+            try {
+              box.focus();
+              box.select();
+              copied = Boolean(document.execCommand('copy'));
+            } catch (_) {}
+          }
+
+          const statTag = meta.isCompressed
+            ? `无损压缩 ${meta.savedPct}%，共 ${meta.length} 字`
+            : `共 ${meta.length} 字`;
+          if (copied) {
+            showToast(`📋 存档码已复制（${statTag}）！快存微信收藏防丢吧~`);
+          } else {
+            showToast(`📋 存档码已生成（${statTag}），全选输入框复制即可！`);
+          }
+        } finally {
+          btnExportSave.disabled = false;
         }
       };
       const btnImportSave = document.getElementById('btnImportSave');
-      if (btnImportSave) btnImportSave.onclick = () => {
-        const box = document.getElementById('inpSaveCode');
-        const ok = game.importSaveCode(box ? box.value : '');
-        if (ok) closeModal();
-        else showToast('❌ 存档码格式不对，请确认完整粘贴以 PCH1_ 开头的文本！');
+      if (btnImportSave) btnImportSave.onclick = async () => {
+        if (btnImportSave.disabled) return;
+        btnImportSave.disabled = true;
+        try {
+          const box = document.getElementById('inpSaveCode');
+          const raw = box ? box.value : '';
+          const ok = game.importSaveCodeAsync
+            ? await game.importSaveCodeAsync(raw)
+            : game.importSaveCode(raw);
+          if (ok) {
+            closeModal();
+          } else {
+            const clean = String(raw || '').replace(/\s+/g, '');
+            if (clean.startsWith('PCH2_') && Platform.supportsCompressedSave && !Platform.supportsCompressedSave()) {
+              showToast('❌ 当前浏览器版本较旧，不支持解压 PCH2_ 存档码，请升级浏览器或使用 PCH1_ 存档码！');
+            } else {
+              showToast('❌ 存档码格式不对或未粘贴完整，请确认完整粘贴以 PCH2_ 或 PCH1_ 开头的文本！');
+            }
+          }
+        } finally {
+          btnImportSave.disabled = false;
+        }
       };
       const btnReset = document.getElementById('btnReset');
       if (btnReset) btnReset.onclick = () => { closeModal(); game.resetSave(); };

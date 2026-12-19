@@ -98,34 +98,168 @@
       }
     },
 
-    /** 导出存档码（Base64 包装 UTF-8 JSON，跨手机/换浏览器/防清缓存一键恢复！） */
+    /** 导出存档码（同步旧版 PCH1_：Base64 包装 UTF-8 JSON，作为兜底与向下兼容格式） */
     exportSaveCode(data) {
       try {
         const json = JSON.stringify(data);
         const bytes = new TextEncoder().encode(json);
-        let bin = '';
-        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-        return 'PCH1_' + global.btoa(bin);
+        return 'PCH1_' + this._bytesToBase64(bytes, false);
       } catch (e) {
         console.warn('[Platform] exportSaveCode failed:', e);
         return '';
       }
     },
 
-    /** 解析并校验导入的存档码 */
+    /** 是否支持原生无损 DEFLATE 压缩（PCH2_ 存档码） */
+    supportsCompressedSave() {
+      const CS = global.CompressionStream || (typeof CompressionStream === 'function' ? CompressionStream : null);
+      const DS = global.DecompressionStream || (typeof DecompressionStream === 'function' ? DecompressionStream : null);
+      return Boolean(CS && DS);
+    },
+
+    _bytesToBase64(bytes, urlSafe) {
+      let bin = '';
+      const CHUNK = 0x8000;
+      for (let i = 0; i < bytes.length; i += CHUNK) {
+        const end = Math.min(i + CHUNK, bytes.length);
+        let part = '';
+        for (let j = i; j < end; j++) part += String.fromCharCode(bytes[j]);
+        bin += part;
+      }
+      let b64 = global.btoa(bin);
+      if (urlSafe) {
+        b64 = b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      }
+      return b64;
+    },
+
+    _base64ToBytes(str, urlSafe) {
+      let b64 = str;
+      if (urlSafe) {
+        b64 = b64.replace(/-/g, '+').replace(/_/g, '/');
+        const pad = b64.length % 4;
+        if (pad === 2) b64 += '==';
+        else if (pad === 3) b64 += '=';
+        else if (pad === 1) throw new Error('Invalid base64url length');
+      }
+      const bin = global.atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return bytes;
+    },
+
+    async _runDeflateStream(bytes, stream) {
+      const writer = stream.writable.getWriter();
+      const reader = stream.readable.getReader();
+      const chunks = [];
+      let total = 0;
+      const readAll = (async () => {
+        while (true) {
+          const res = await reader.read();
+          if (res.done) break;
+          if (res.value && res.value.length) {
+            chunks.push(res.value);
+            total += res.value.length;
+          }
+        }
+      })();
+      const writeAll = (async () => {
+        await writer.write(bytes);
+        await writer.close();
+      })();
+      await Promise.all([writeAll, readAll]);
+      const out = new Uint8Array(total);
+      let offset = 0;
+      for (let i = 0; i < chunks.length; i++) {
+        out.set(chunks[i], offset);
+        offset += chunks[i].length;
+      }
+      return out;
+    },
+
+    /** 导出无损 DEFLATE 压缩存档码（PCH2_，带即时解压自检；老环境自动降级为 PCH1_） */
+    async exportSaveCodeMetaAsync(data) {
+      try {
+        const json = JSON.stringify(data);
+        const rawBytes = new TextEncoder().encode(json);
+        const pch1 = 'PCH1_' + this._bytesToBase64(rawBytes, false);
+        const CS = global.CompressionStream || (typeof CompressionStream === 'function' ? CompressionStream : null);
+        const DS = global.DecompressionStream || (typeof DecompressionStream === 'function' ? DecompressionStream : null);
+        if (CS && DS) {
+          try {
+            const compressed = await this._runDeflateStream(rawBytes, new CS('deflate-raw'));
+            const pch2 = 'PCH2_' + this._bytesToBase64(compressed, true);
+            // 导出即时解压自检，确保 100% 字节级无损可导入
+            const verifyBytes = await this._runDeflateStream(
+              this._base64ToBytes(pch2.slice(5), true),
+              new DS('deflate-raw')
+            );
+            const verifyJson = new TextDecoder().decode(verifyBytes);
+            if (verifyJson === json && pch2.length < pch1.length) {
+              const savedPct = Math.max(0, Math.round((1 - pch2.length / pch1.length) * 100));
+              return {
+                code: pch2,
+                isCompressed: true,
+                length: pch2.length,
+                pch1Length: pch1.length,
+                savedPct,
+              };
+            }
+          } catch (e) {
+            console.warn('[Platform] PCH2 deflate fallback to PCH1:', e);
+          }
+        }
+        return {
+          code: pch1,
+          isCompressed: false,
+          length: pch1.length,
+          pch1Length: pch1.length,
+          savedPct: 0,
+        };
+      } catch (e) {
+        console.warn('[Platform] exportSaveCodeMetaAsync failed:', e);
+        return { code: '', isCompressed: false, length: 0, pch1Length: 0, savedPct: 0 };
+      }
+    },
+
+    async exportSaveCodeAsync(data) {
+      const meta = await this.exportSaveCodeMetaAsync(data);
+      return meta.code;
+    },
+
+    /** 解析并校验导入的存档码（同步仅处理旧版 PCH1_） */
     importSaveCode(code) {
       try {
-        const clean = String(code || '').trim();
+        const clean = String(code || '').replace(/\s+/g, '');
         if (!clean.startsWith('PCH1_')) return null;
-        const bin = global.atob(clean.slice(5));
-        const bytes = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const bytes = this._base64ToBytes(clean.slice(5), false);
         const json = new TextDecoder().decode(bytes);
         const parsed = JSON.parse(json);
         if (!parsed || !Array.isArray(parsed.cats) || parsed.cats.length === 0) return null;
         return parsed;
       } catch (e) {
         console.warn('[Platform] importSaveCode failed:', e);
+        return null;
+      }
+    },
+
+    /** 解析并校验导入的存档码（自动兼容新版无损压缩 PCH2_ 与旧版 PCH1_） */
+    async importSaveCodeAsync(code) {
+      try {
+        const clean = String(code || '').replace(/\s+/g, '');
+        if (!clean) return null;
+        if (clean.startsWith('PCH1_')) return this.importSaveCode(clean);
+        if (!clean.startsWith('PCH2_')) return null;
+        const DS = global.DecompressionStream || (typeof DecompressionStream === 'function' ? DecompressionStream : null);
+        if (!DS) return null;
+        const compressedBytes = this._base64ToBytes(clean.slice(5), true);
+        const rawBytes = await this._runDeflateStream(compressedBytes, new DS('deflate-raw'));
+        const json = new TextDecoder().decode(rawBytes);
+        const parsed = JSON.parse(json);
+        if (!parsed || !Array.isArray(parsed.cats) || parsed.cats.length === 0) return null;
+        return parsed;
+      } catch (e) {
+        console.warn('[Platform] importSaveCodeAsync failed:', e);
         return null;
       }
     },
