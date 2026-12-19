@@ -13141,7 +13141,7 @@
       return { kind: 'none', btnText: '🤲 抱过来', tab: 'pet', urgent: false };
     }
 
-    /** 按猫咪 ID + MBTI 生成稳定的 5 大部位撸猫偏好（love / like / hate） */
+    /** 按猫咪 ID + MBTI + 亲密度生成稳定的撸猫部位偏好（love / like / hate） */
     getCatPetZonePrefs(cat) {
       const mbti = String((cat && cat.mbti) || 'ENFP').toUpperCase();
       const idStr = String((cat && cat.id) || 'cat');
@@ -13151,38 +13151,42 @@
       const isE = mbti[0] === 'E';
       const isF = mbti[2] === 'F';
       const isP = mbti[3] === 'P';
-      const highAff = (cat && (cat.affection || 0) >= 58);
+      const highAff = (cat && (cat.affection || 0) >= 65);
 
       const prefs = {
         head: 'like',
         chin: 'love',
         back: 'like',
-        belly: 'hate',
+        belly: highAff ? 'love' : 'hate',
+        paws: 'hate',
+        tail: 'hate',
         tailBase: 'like',
       };
 
-      // 外向/感性且高好感猫猫可能允许摸肚皮，反而嫌弃拍屁股或耳尖；高冷猫坚决护肚皮！
-      if (isE && isF && (highAff || h % 3 === 0)) {
-        prefs.belly = 'like';
+      if (isE && isF) {
         prefs.head = 'love';
-        prefs.tailBase = isP ? 'love' : 'hate';
-        if (prefs.tailBase !== 'hate') prefs.back = 'hate';
+        prefs.chin = 'love';
+        prefs.back = 'love';
+        prefs.tailBase = isP ? 'love' : 'like';
       } else if (isE && isP) {
-        // 社牛显眼包超爱拍屁股（tailBase）和挠下巴，肚皮禁区
         prefs.tailBase = 'love';
         prefs.chin = 'love';
-        prefs.belly = 'hate';
+        prefs.back = 'like';
       } else if (!isE && !isP) {
-        // 高冷 I+J 猫只给摸下巴/头顶，摸肚皮和屁股都容易飞机耳！
+        // 高冷 I+J 猫最爱头顶耳根，摸后背/尾根较挑剔，手手/尾巴绝对禁区
         prefs.head = 'love';
         prefs.chin = 'like';
-        prefs.belly = 'hate';
-        prefs.tailBase = h % 2 === 0 ? 'hate' : 'like';
+        prefs.back = h % 2 === 0 ? 'hate' : 'like';
+        prefs.tailBase = 'hate';
       } else {
         prefs.chin = 'love';
         prefs.head = h % 2 === 0 ? 'love' : 'like';
-        prefs.belly = 'hate';
+        prefs.back = 'like';
       }
+      // 肚子严格看亲密度：高亲密度(>=65)可尽情撸肚皮，低亲密度(<65)必触发抱脚狂踢！
+      prefs.belly = highAff ? 'love' : 'hate';
+      prefs.paws = 'hate';
+      prefs.tail = 'hate';
       return prefs;
     }
 
